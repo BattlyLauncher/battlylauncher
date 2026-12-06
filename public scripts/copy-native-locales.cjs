@@ -19,3 +19,11 @@ fs.copyFileSync(
   path.resolve(__dirname, '../resources/worlds-lan/worlds-lan-agent.jar'),
   path.join(compatibilityOutput, 'worlds-lan-agent.jar'),
 );
+
+const { version, battlyUpdate } = require('../package.json');
+if (battlyUpdate.type === 'full' && battlyUpdate.notes) {
+  fs.writeFileSync(
+    path.resolve(__dirname, '../dist/main/updates/bundled-release-notes.json'),
+    JSON.stringify({ version, notes: battlyUpdate.notes }),
+  );
+}

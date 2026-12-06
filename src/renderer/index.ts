@@ -10711,6 +10711,10 @@ function renderModMarkdown(target: HTMLElement, markdown: string): void {
     FORBID_ATTR: ['style', 'srcset', 'poster', 'background', 'ping'],
     RETURN_DOM_FRAGMENT: true,
   });
+  if (!sanitized) {
+    target.replaceChildren();
+    return;
+  }
   sanitized.querySelectorAll<HTMLImageElement>('img').forEach((image) => {
     const src = catalogImageUrl(image.getAttribute('src') ?? '');
     if (src) {

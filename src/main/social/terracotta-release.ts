@@ -1,9 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { chmod, mkdir, open, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { Parser } from 'tar';
+import { list } from 'tar';
 import { readBoundedRegularFile } from '../files/atomic-file';
 
 export const terracottaVersion = '0.4.2-battly.3';
@@ -130,32 +128,24 @@ async function readReleaseFiles(
   windows: boolean,
 ): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>();
-  const parser = new Parser({
-    onReadEntry: (entry) => {
+  await list({
+    input: archive,
+    strict: true,
+    onEntry: async (entry) => {
       const runtimeLibrary = windows && entry.path === 'VCRUNTIME140.DLL';
       if (entry.path !== expectedExecutable && !runtimeLibrary) {
-        entry.resume();
         return;
       }
       if (entry.type !== 'File' || entry.size > maximumBinaryBytes || files.has(entry.path)) {
-        parser.abort(new Error('Invalid Terracotta archive entry'));
-        return;
+        throw new Error('Invalid Terracotta archive entry');
       }
-
-      const chunks: Buffer[] = [];
-      let size = 0;
-      entry.on('data', (bytes: Buffer) => {
-        size += bytes.length;
-        if (size > maximumBinaryBytes) {
-          parser.abort(new Error('Terracotta binary too large'));
-        } else {
-          chunks.push(bytes);
-        }
-      });
-      entry.on('end', () => files.set(entry.path, Buffer.concat(chunks)));
+      const bytes = await entry.bytes();
+      if (bytes.length !== entry.size) {
+        throw new Error('Invalid Terracotta archive entry');
+      }
+      files.set(entry.path, Buffer.from(bytes));
     },
   });
-  await pipeline(Readable.from([archive]), parser);
   if (!files.get(expectedExecutable)?.length) {
     throw new Error('Terracotta executable missing');
   }

@@ -1,7 +1,7 @@
 {
   "name": "BattlyLauncher",
   "productName": "Battly Launcher",
-  "version": "3.1.1",
+  "version": "3.1.2",
   "description": "El mejor Launcher Personalizado para Minecraft Premium y No premium",
   "author": "TECNO BROS Studios <contacto@tecnobros.es>",
   "license": "SEE LICENSE IN LICENSE.MD",
@@ -9,13 +9,10 @@
   "main": "bootstrap/entry.cjs",
   "battlyBuild": 1,
   "battlyUpdate": {
-    "type": "patch",
+    "type": "full",
     "channel": "stable",
     "repository": "BattlyLauncher/battlylauncher",
-    "baseTag": "v3.1.1",
-    "build": 3,
-    "patchVersion": "3.1.1-patch3",
-    "notes": "- **Battly Skins.** Busca skins de la comunidad, filtra por modelo y etiquetas, guarda tus favoritas y aplícalas desde el launcher.\n- **Battly Mods.** Mejoramos el catálogo y la búsqueda. Si juegas con una cuenta Microsoft, el panel usa Modrinth.\n- **Descargas de modpacks.** Battly admite ZIP más grandes de CurseForge y usa el icono del manifiesto cuando está disponible.\n- **Battly Worlds.** Mejoramos la detección de salas en la lista LAN de Minecraft, incluso si ya tenías el juego abierto.\n- **Horizon.** Battly puede usar el servidor de descargas alternativo de Horizon si falla la descarga principal.\n- **Registros con mclo.gs.** Puedes subir el registro de Minecraft desde Battly y compartir el enlace cuando pidas ayuda.\n"
+    "notes": "- **Seguridad.** Actualizamos las dependencias de Battly para corregir vulnerabilidades de gravedad alta.\n- **Battly Skins.** Busca skins de la comunidad, filtra por modelo y etiquetas, guarda tus favoritas y aplícalas desde el launcher.\n- **Battly Mods.** Mejoramos el catálogo y la búsqueda. Si juegas con una cuenta Microsoft, el panel usa Modrinth.\n- **Descargas de modpacks.** Battly admite ZIP más grandes de CurseForge y usa el icono del manifiesto cuando está disponible.\n- **Battly Worlds.** Mejoramos la detección de salas en la lista LAN de Minecraft, incluso si ya tenías el juego abierto.\n- **Horizon.** Battly puede usar el servidor de descargas alternativo de Horizon si falla la descarga principal.\n- **Registros con mclo.gs.** Puedes subir el registro de Minecraft desde Battly y compartir el enlace cuando pidas ayuda.\n"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -258,7 +255,7 @@
     "patches:keygen": "node \"public scripts/build-patches.cjs\" keygen",
     "patches:release": "node \"public scripts/build-patches.cjs\" release",
     "patches:plan": "node \"public scripts/patch-release-config.cjs\"",
-    "patches:test": "node --test \"public scripts/build-patches.test.cjs\" \"public scripts/github-patches.test.cjs\" \"public scripts/patch-release-config.test.cjs\" \"public scripts/patch-builder.test.cjs\" \"public scripts/patch-workflow.test.cjs\" \"public scripts/update-service.test.cjs\" \"public scripts/update-config.test.cjs\" \"public scripts/windows-updater-package.test.cjs\" \"public scripts/update-notice.test.cjs\" \"public scripts/official-installer-names.test.cjs\" \"public scripts/package-update-base.test.cjs\" \"public scripts/full-release-publication.test.cjs\" \"public scripts/mac-updater-package.test.cjs\" \"public scripts/mod-duplicate-override.test.cjs\" \"public scripts/forge-optifine.test.cjs\" && node --test \"public scripts/data-root-regression.test.cjs\" && node --test \"public scripts/labymod-java.test.cjs\" && node --test \"public scripts/custom-client-download.test.cjs\" && node --test \"public scripts/data-root-large-inventory.test.cjs\" && node --test \"public scripts/legacy-instance-discovery.test.cjs\" && node --test \"public scripts/curseforge-cdn-path.test.cjs\" && node --test \"public scripts/private-data-recovery.test.cjs\" && node --test \"public scripts/patch-cdn-transport.test.cjs\" \"public scripts/patch-cdn-runtime.test.cjs\" \"public scripts/mirror-patch-release.test.cjs\" && node --test \"public scripts/custom-client-settings.test.cjs\" \"public scripts/data-root-drive.test.cjs\" \"public scripts/external-renderer-links.test.cjs\" \"public scripts/ipc-errors.test.cjs\" \"public scripts/labymod-mapping-cache.test.cjs\" \"public scripts/login-popups.test.cjs\" \"public scripts/mod-changelog-format.test.cjs\" \"public scripts/server-create-errors.test.cjs\" \"public scripts/startup-sound-default.test.cjs\" \"public scripts/launch-memory-notice.test.cjs\" \"public scripts/mrpack-large-install.test.cjs\" \"public scripts/youtube-playlist-import.test.cjs\" \"public scripts/fabric-loader-compatibility.test.cjs\" && node --test \"public scripts/official-version-metadata.test.cjs\" && node --test \"public scripts/server-modpack.test.cjs\" \"public scripts/launch-graphics-diagnostics.test.cjs\" \"public scripts/worlds-lan-launch.test.cjs\" \"public scripts/friend-game-presence.test.cjs\"",
+    "patches:test": "node --test \"public scripts/build-patches.test.cjs\" \"public scripts/github-patches.test.cjs\" \"public scripts/patch-release-config.test.cjs\" \"public scripts/patch-builder.test.cjs\" \"public scripts/patch-workflow.test.cjs\" \"public scripts/update-service.test.cjs\" \"public scripts/update-config.test.cjs\" \"public scripts/windows-updater-package.test.cjs\" \"public scripts/update-notice.test.cjs\" \"public scripts/official-installer-names.test.cjs\" \"public scripts/package-update-base.test.cjs\" \"public scripts/full-release-publication.test.cjs\" \"public scripts/mac-updater-package.test.cjs\" \"public scripts/mod-duplicate-override.test.cjs\" \"public scripts/forge-optifine.test.cjs\" && node --test \"public scripts/data-root-regression.test.cjs\" && node --test \"public scripts/labymod-java.test.cjs\" && node --test \"public scripts/custom-client-download.test.cjs\" && node --test \"public scripts/data-root-large-inventory.test.cjs\" && node --test \"public scripts/legacy-instance-discovery.test.cjs\" && node --test \"public scripts/curseforge-cdn-path.test.cjs\" && node --test \"public scripts/private-data-recovery.test.cjs\" && node --test \"public scripts/patch-cdn-transport.test.cjs\" \"public scripts/patch-cdn-runtime.test.cjs\" \"public scripts/mirror-patch-release.test.cjs\" && node --test \"public scripts/custom-client-settings.test.cjs\" \"public scripts/data-root-drive.test.cjs\" \"public scripts/external-renderer-links.test.cjs\" \"public scripts/ipc-errors.test.cjs\" \"public scripts/labymod-mapping-cache.test.cjs\" \"public scripts/login-popups.test.cjs\" \"public scripts/mod-changelog-format.test.cjs\" \"public scripts/server-create-errors.test.cjs\" \"public scripts/startup-sound-default.test.cjs\" \"public scripts/launch-memory-notice.test.cjs\" \"public scripts/mrpack-large-install.test.cjs\" \"public scripts/youtube-playlist-import.test.cjs\" \"public scripts/fabric-loader-compatibility.test.cjs\" && node --test \"public scripts/official-version-metadata.test.cjs\" && node --test \"public scripts/server-modpack.test.cjs\" \"public scripts/launch-graphics-diagnostics.test.cjs\" \"public scripts/worlds-lan-launch.test.cjs\" \"public scripts/friend-game-presence.test.cjs\" && node --test \"public scripts/core-worker-http.test.cjs\"",
     "build:preload": "esbuild src/preload/index.ts --bundle --platform=node --format=cjs --external:electron --sourcemap --outfile=dist/preload/index.js && esbuild src/preload/worlds-overlay.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload/worlds-overlay.js && esbuild src/preload/splash.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload/splash.js && esbuild src/preload/startup-update.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist/preload/startup-update.js",
     "build:renderer": "vite build",
     "check:build-runtime": "node \"public scripts/require-build-node.cjs\"",
@@ -304,14 +301,14 @@
   "dependencies": {
     "7zip-bin": "5.2.0",
     "adm-zip": "0.6.1",
-    "dompurify": "^3.4.17",
+    "dompurify": "3.5.1",
     "electron-updater": "6.8.9",
     "marked": "^18.0.11",
     "minecraft-launcher-core": "3.18.2",
     "simple-notify": "^1.0.6",
     "skinview3d": "3.0.1",
     "socket.io-client": "4.8.3",
-    "tar": "^7.5.22",
+    "tar": "8.1.3",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1"
   },
@@ -321,7 +318,8 @@
       "request": "npm:@cypress/request@4.0.1",
       "uuid": "11.1.1"
     },
-    "qs": "6.17.1"
+    "qs": "6.17.1",
+    "ws": "8.23.1"
   },
   "homepage": "https://battlylauncher.com",
   "desktopName": "com.battlylauncher.launcher.desktop"

@@ -17,6 +17,15 @@ export async function readInstalledPatchNotes(
 ): Promise<InstalledPatchNotes | undefined> {
   const slot = basename(root);
   if (basename(dirname(root)) !== 'builds' || !/^\d+-[a-f0-9]{64}$/.test(slot)) {
+    try {
+      const file = await readBoundedRegularFile(join(__dirname, 'bundled-release-notes.json'), 24_000);
+      const release = JSON.parse(file.toString('utf8')) as { version?: unknown; notes?: unknown };
+      if (release.version === baseVersion && typeof release.notes === 'string') {
+        return { key: `release.${baseVersion}`, version: baseVersion, notes: release.notes };
+      }
+    } catch {
+      // Installers with no bundled notes have nothing to show.
+    }
     return undefined;
   }
   const parse = (file: Buffer): InstalledPatchNotes | undefined => {

@@ -68,7 +68,7 @@ export function showPatchNotes(patch: InstalledPatchNotes | undefined): void {
       ALLOW_DATA_ATTR: false,
       ALLOW_ARIA_ATTR: false,
       RETURN_DOM_FRAGMENT: true,
-    });
+    }) ?? document.createDocumentFragment();
     content.querySelectorAll('a').forEach((link) => {
       if (link.protocol !== 'https:' || !/^https:\/\//i.test(link.getAttribute('href') ?? '')) {
         link.removeAttribute('href');
