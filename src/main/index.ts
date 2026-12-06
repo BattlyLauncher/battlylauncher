@@ -2288,6 +2288,8 @@ function resolveMinecraftCoreRuntime(): MinecraftCoreRuntime {
   minecraftCoreRuntime ??= new MinecraftCoreRuntime(
     new MinecraftCoreInstaller({
       libraryPath: join(contentRootPath(), 'battly', 'launcher', 'mc'),
+      // Use the system proxy and let the installer's retries reach the CDN.
+      fetchImplementation: (input, init) => net.fetch(input instanceof URL ? input.href : input, init),
     }),
   );
   return minecraftCoreRuntime;

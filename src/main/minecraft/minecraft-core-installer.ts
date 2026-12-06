@@ -9,7 +9,7 @@ import {
   type MinecraftCorePackage,
 } from '../../shared/minecraft/core-package';
 import { pathExists, readBoundedRegularFile } from '../files/atomic-file';
-import { networkAvailable, OfflineError } from '../network/connectivity';
+import { networkAvailable } from '../network/connectivity';
 
 const maxArchiveBytes = 64 * 1024 * 1024;
 const maxExtractedBytes = 256 * 1024 * 1024;
@@ -178,10 +178,7 @@ export class MinecraftCoreInstaller {
         result = this.#libraryPath;
         return;
       }
-      if (!networkAvailable()) {
-        if (!options.offlineFallback || !(await this.#hasValidInstallation())) {
-          throw new OfflineError();
-        }
+      if (!networkAvailable() && options.offlineFallback && (await this.#hasValidInstallation())) {
         result = this.#libraryPath;
         return;
       }
@@ -272,6 +269,7 @@ export class MinecraftCoreInstaller {
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         const response = await this.#fetch(url, {
+          credentials: 'omit',
           redirect: 'error',
           signal: AbortSignal.timeout(this.#timeoutMs),
         });
