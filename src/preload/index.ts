@@ -1,3 +1,4 @@
+import type { AdSlot, BattlyAd } from '../shared/battly-ads';
 import { createIpcInvoker } from '../shared/ipc-errors';
 import type { NoticeSettings as ImportedNoticeSettings } from '../shared/notifications';
 import type { NoticeSnapshot as ImportedNoticeSnapshot } from '../shared/notifications';
@@ -449,6 +450,12 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
     invokeDesktop(desktopChannels.listLaunchLogs) as Promise<readonly LaunchLogFile[]>,
   readLaunchLog: (id: string) =>
     invokeDesktop(desktopChannels.readLaunchLog, id) as Promise<LaunchLogDocument>,
+  uploadMinecraftLog: (content: string) =>
+    invokeDesktop(desktopChannels.uploadMinecraftLog, content) as Promise<string>,
+  getBattlyAd: (slot: AdSlot, locale: string, previousId?: string) =>
+    invokeDesktop(desktopChannels.getBattlyAd, slot, locale, previousId) as Promise<BattlyAd | null>,
+  recordBattlyAdView: (view: string) =>
+    invokeDesktop(desktopChannels.recordBattlyAdView, view) as Promise<string | null>,
   onLaunchEvent: (listener: (event: MinecraftLaunchEvent) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, value: unknown): void => {
       if (isMinecraftLaunchEvent(value)) {
@@ -695,6 +702,12 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
     invokeDesktop(desktopChannels.removeCape, undefined, accountUuid) as Promise<CapeActionResult>,
   getSkins: (accountUuid?: string) =>
     invokeDesktop(desktopChannels.getSkins, accountUuid) as Promise<SkinLibrarySnapshot>,
+  getCommunitySkins: (query: string, model: string, sort: string, page: number, tags?: readonly string[]) =>
+    invokeDesktop(desktopChannels.getCommunitySkins, query, model, sort, page, tags) as ReturnType<BattlyDesktopApi['getCommunitySkins']>,
+  getCommunitySkinTags: () =>
+    invokeDesktop(desktopChannels.getCommunitySkinTags) as ReturnType<BattlyDesktopApi['getCommunitySkinTags']>,
+  applyCommunitySkin: (id: string, accountUuid: string) =>
+    invokeDesktop(desktopChannels.applyCommunitySkin, id, accountUuid) as Promise<SkinActionResult>,
   uploadSkin: (accountUuid?: string) =>
     invokeDesktop(desktopChannels.uploadSkin, accountUuid) as Promise<SkinActionResult | null>,
   setSkin: (id: string, accountUuid?: string) =>

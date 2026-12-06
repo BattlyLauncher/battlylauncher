@@ -58,6 +58,9 @@ test('Java launches get the Worlds LAN adapter before joining a room', async (t)
 
   lease.update({ state: 'joined', code: 'QA', address: '127.0.0.1:58488' });
   assert.match(await fs.readFile(lease.path, 'utf8'), /^127\.0\.0\.1:58488\n\d+\n$/);
+  await fs.rm(path.dirname(lease.path), { recursive: true, force: true });
+  lease.update({ state: 'joined', code: 'SECOND', address: '127.0.0.1:58489' });
+  assert.match(await fs.readFile(lease.path, 'utf8'), /^127\.0\.0\.1:58489\n\d+\n$/);
   lease.update();
   await assert.rejects(fs.access(lease.path), { code: 'ENOENT' });
 

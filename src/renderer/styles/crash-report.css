@@ -245,6 +245,7 @@ dialog.crash-report-modal {
 .crash-report-card .modal-card-foot {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   padding: 16px 26px;

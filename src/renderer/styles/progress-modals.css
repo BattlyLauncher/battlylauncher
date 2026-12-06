@@ -331,3 +331,29 @@ body[data-launch-state='failed']
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
+.launch-ad-progress-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.launch-ad-progress-line :is(.instance-launch-message, .instance-launch-percent) {
+  margin: 0;
+}
+
+.launch-inline-percent,
+.launch-ad-progress-line .instance-launch-percent {
+  color: #b6cadd;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.launch-inline-percent {
+  margin-inline: auto 0.6rem;
+}
+
+.launch-inline-percent:empty {
+  display: none;
+}

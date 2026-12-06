@@ -764,7 +764,11 @@
           <div
             class="b-mods-mod-grid"
             data-mod-grid
-          ></div>
+            data-ad-surface
+            data-ad-ready="false"
+          >
+            <aside class="battly-sponsored battly-sponsored--mod" data-ad-slot="mods" hidden></aside>
+          </div>
           <nav
             class="b-mods-pagination"
             aria-label="Páginas de resultados"
@@ -1664,6 +1668,14 @@
                   >
                     Abrir carpeta
                   </button>
+                  <button
+                    class="small-action"
+                    type="button"
+                    data-settings-log-share
+                    disabled
+                  >
+                    Subir a mclo.gs
+                  </button>
                 </div>
                 <p
                   class="settings-note"
@@ -1672,6 +1684,7 @@
                 >
                   Selecciona un registro para leerlo.
                 </p>
+                <p class="settings-note" role="status" data-settings-log-share-status hidden></p>
                 <pre
                   class="settings-log-content"
                   tabindex="0"
@@ -2918,6 +2931,12 @@
                     Skins</button
                   ><button
                     type="button"
+                    data-appearance-tab="community"
+                    aria-pressed="false"
+                  >
+                    Battly Skins</button
+                  ><button
+                    type="button"
                     data-appearance-tab="cape"
                     aria-pressed="false"
                   >
@@ -2929,6 +2948,47 @@
                   id="b-skin-grid"
                   data-skin-grid
                 ></div>
+                <section class="b-skin-community" data-skin-community hidden>
+                  <form class="b-skin-community-filters">
+                    <label>
+                      Buscar skins
+                      <input type="search" name="query" maxlength="100" placeholder="Nombre o etiqueta">
+                    </label>
+                    <label>
+                      Modelo
+                      <select name="model">
+                        <option value="">Todos</option>
+                        <option value="steve">Steve</option>
+                        <option value="alex">Alex</option>
+                      </select>
+                    </label>
+                    <label>
+                      Ordenar por
+                      <select name="sort">
+                        <option value="">Más recientes</option>
+                        <option value="popular">Más populares</option>
+                        <option value="rated">Mejor valoradas</option>
+                      </select>
+                    </label>
+                    <button class="b-skin-btn is-info" type="submit">Buscar</button>
+                    <div class="b-skin-community-tools">
+                      <details data-community-tag-menu>
+                        <summary>Etiquetas</summary>
+                        <div class="b-skin-community-tags" data-community-tags></div>
+                      </details>
+                      <button class="b-skin-btn" type="button" data-community-clear>Limpiar filtros</button>
+                      <button class="b-skin-btn" type="button" data-community-favorites aria-pressed="false">Favoritos</button>
+                    </div>
+                  </form>
+                  <p data-community-status role="status" hidden></p>
+                  <div class="b-skin-community-results" data-community-results></div>
+                  <div class="b-skin-community-actions">
+                    <button class="b-skin-btn" type="button" data-community-previous disabled>Anterior</button>
+                    <span data-community-page></span>
+                    <button class="b-skin-btn" type="button" data-community-next disabled>Siguiente</button>
+                    <button class="b-skin-btn is-info" type="button" data-community-apply disabled>Aplicar skin</button>
+                  </div>
+                </section>
                 <div
                   data-cape-panel
                   hidden
@@ -4084,6 +4144,7 @@
               </div>
             </div>
           </div>
+          <aside class="battly-sponsored" data-ad-slot="instances" hidden></aside>
           <div
             class="instances-container grid-view"
             data-instances-list
@@ -4472,28 +4533,18 @@
               /><strong></strong>
             </div>
           </div>
-          <p
-            class="instance-launch-message"
-            data-instance-launch-message
-          >
-            Preparando instancia…
-          </p>
-          <p
-            class="instance-launch-details"
-            data-instance-launch-details
-          ></p>
+          <aside class="battly-sponsored battly-sponsored--progress" data-ad-slot="launch" hidden></aside>
+          <div class="launch-ad-progress-line" role="status">
+            <p class="instance-launch-message" data-instance-launch-message>Preparando instancia…</p>
+            <span class="instance-launch-percent" data-instance-launch-percent>0.00%</span>
+          </div>
           <progress
             class="progress is-info"
             max="100"
             value="0"
             data-instance-launch-progress
           ></progress>
-          <p
-            class="instance-launch-percent"
-            data-instance-launch-percent
-          >
-            0.00%
-          </p>
+          <p class="instance-launch-details" data-instance-launch-details></p>
           <div class="instance-launch-stats">
             <p data-instance-launch-file>Archivo: --</p>
             <p data-instance-launch-files>Archivos: --/--</p>
@@ -4520,17 +4571,10 @@
       data-launch-dialog
       aria-labelledby="launch-title"
     >
-      <section class="modal-card launching-mc-modal launching-state-panel">
+      <section class="modal-card launching-mc-modal launching-state-panel" data-ad-surface>
         <h1 id="launch-title">Minecraft está iniciando...</h1>
+        <aside class="battly-sponsored battly-sponsored--progress" data-ad-slot="launch" hidden></aside>
         <div class="launching-mc-modal-status-containers">
-          <div class="launching-mc-modal-status-container">
-            <p data-launch-files>Comprobando archivos...</p>
-            <i
-              class="fas fa-sync fa-spin"
-              data-launch-files-icon
-              aria-hidden="true"
-            ></i>
-          </div>
           <div class="launching-mc-modal-status-container">
             <p
               class="launch-status"
@@ -4539,19 +4583,29 @@
             >
               Iniciando Minecraft...
             </p>
+            <span class="launch-inline-percent" data-launch-inline-percent></span>
             <i
               class="fas fa-sync fa-spin"
               data-launch-game-icon
               aria-hidden="true"
             ></i>
           </div>
+          <div class="launching-mc-modal-status-container">
+            <p data-launch-files>Comprobando archivos...</p>
+            <i
+              class="fas fa-sync fa-spin"
+              data-launch-files-icon
+              aria-hidden="true"
+            ></i>
+          </div>
         </div>
       </section>
-      <section class="modal-content download-modal-panel launching-download-panel">
+      <section class="modal-content download-modal-panel launching-download-panel" data-ad-surface>
         <div class="download-panel">
           <div class="download-panel-left">
             <div class="launch-download-summary">
               <h1 data-launch-download-title>Descargando versión...</h1>
+              <aside class="battly-sponsored battly-sponsored--progress" data-ad-slot="launch" hidden></aside>
               <p
                 role="status"
                 data-launch-download-status
@@ -4676,6 +4730,7 @@ Esperando al core…</pre>
                 /><strong></strong>
               </div>
             </div>
+            <aside class="battly-sponsored battly-sponsored--progress" data-ad-slot="launch" hidden></aside>
             <h3 data-modpack-install-status>Extrayendo archivos...</h3>
             <div class="modpack-install-progress-copy">
               <span data-modpack-install-item>Preparando ModPack…</span>
@@ -4784,6 +4839,9 @@ Esperando al core…</pre>
               aria-hidden="true"
             ></i
             >&nbsp; Guardar logs
+          </button>
+          <button class="button is-info" type="button" data-crash-share-logs hidden>
+            Subir a mclo.gs
           </button>
           <button
             class="button is-info"

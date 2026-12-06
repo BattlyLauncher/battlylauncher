@@ -162,12 +162,7 @@ function projectSummary(raw: unknown): ModProjectSummary[] {
   ];
 }
 
-function compatibleFile(
-  value: unknown,
-  id: string,
-  request: ModInstallRequest,
-  serverPack = false,
-) {
+function compatibleFile(value: unknown, id: string, request: ModInstallRequest, serverPack = false) {
   const file = record(value);
   const tags = list(file.gameVersions);
   const filename = text(file.fileName, 260);
@@ -445,16 +440,10 @@ export class CurseForgeCatalog {
     if (serverId) {
       const serverFile = compatibleFile(
         (await this.#get('mod/' + id + '/file/' + serverId, {}, signal)).data,
-        id,
-        request,
-        true,
+        id, request, true,
       );
-      if (
-        !serverFile ||
-        serverFile.fileId !== serverId ||
-        (serverFile.file.parentProjectFileId != null &&
-          serverFile.file.parentProjectFileId !== file.fileId)
-      ) {
+      if (!serverFile || serverFile.fileId !== serverId ||
+          (serverFile.file.parentProjectFileId != null && serverFile.file.parentProjectFileId !== file.fileId)) {
         throw new Error(incompatibleFile);
       }
       selected = serverFile;

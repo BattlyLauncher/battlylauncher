@@ -7490,7 +7490,20 @@
     "text1490": "Choose where to launch Minecraft",
     "text1491": "If the world uses mods, choose the instance with the same modpack as the host.",
     "text1492": "In Multiplayer, select the BattlyWorlds entry from the list of LAN worlds.",
-    "text1493": "Thanks for sticking with Battly."
+    "text1493": "Thanks for sticking with Battly.",
+    "text1494": "Could not save favorites.",
+    "text1495": "Could not load skins",
+    "text1496": "Could not download the skin",
+    "text1497": "No skins found.",
+    "text1498": "Could not load skins. Try again.",
+    "text1499": "Ad hidden",
+    "text1500": "Hide ad",
+    "text1501": "Sponsored",
+    "text1502": "Upload to mclo.gs",
+    "text1503": "Anyone with the link can read the log.",
+    "text1504": "Uploading to mclo.gs…",
+    "text1505": "Link copied.",
+    "text1506": "Could not upload the log to mclo.gs."
   },
   "startupUpdates": {
     "text1": "Preparing Battly",

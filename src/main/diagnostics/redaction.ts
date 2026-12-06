@@ -9,8 +9,19 @@ const maximumDepth = 8;
 const maximumItems = 100;
 
 function redactText(value: string): string {
+  return redactLogText(value.slice(0, 4_000));
+}
+
+export function redactLogText(value: string): string {
   return value
-    .slice(0, 4_000)
+    .replace(
+      /(--(?:access[_-]?token|client[_-]?token|refresh[_-]?token|password)(?:=|\s+))(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;]+)/gi,
+      '$1[REDACTED]',
+    )
+    .replace(
+      /("(?:[^"\r\n]*(?:token|password|secret|authorization|cookie)[^"\r\n]*)"\s*:\s*)"(?:\\.|[^"\\])*"/gi,
+      '$1"[REDACTED]"',
+    )
     .replace(/(?:https?|mongodb(?:\+srv)?):\/\/[^\s]+/gi, '[REDACTED_URL]')
     .replace(/\b(?:token|password|secret|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi, '[REDACTED]')
     .replace(/\/(?:home|Users)\/[^\s]+/g, '[REDACTED_PATH]')

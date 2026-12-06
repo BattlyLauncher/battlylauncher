@@ -20,7 +20,7 @@ const legacy = {
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'battly-legacy-instances-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 3 }));
   const current = path.join(root, 'custom', 'instances');
   const previous = path.join(root, 'original', 'instances');
   const directory = path.join(previous, 'old123');

@@ -1,6 +1,6 @@
 dialog.patch-notes {
-  width: min(27rem, calc(100% - 2rem));
-  max-height: min(39rem, calc(100% - 2rem));
+  width: min(37rem, calc(100% - 2rem));
+  max-height: min(43rem, calc(100% - 2rem));
   margin: auto;
   padding: 0;
   border: 1px solid #344557;
@@ -68,7 +68,7 @@ dialog.patch-notes {
   min-height: 0;
   padding: 0.95rem 1.15rem;
   overflow: auto;
-  scrollbar-width: none;
+  scrollbar-width: thin;
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
   color: #dce9f7;

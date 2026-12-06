@@ -6,6 +6,91 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 const Zip = require('adm-zip');
 const { CurseForgeModpackInstaller } = require('../dist/main/mods/curseforge-modpack-installer');
+const { configureConnectivity, connectivityFetch } = require('../dist/main/network/connectivity');
+
+test('CurseForge saves the manifest image and falls back to the packaged icon when unavailable', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'battly-cf-image-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const url = 'https://media.forgecdn.net/avatars/2172/134/639293364488686774.png';
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP9sAAAAASUVORK5CYII=', 'base64');
+  const zip = new Zip();
+  zip.addFile('manifest.json', Buffer.from(JSON.stringify({
+    manifestType: 'minecraftModpack', manifestVersion: 1, name: 'Pack artwork',
+    minecraft: { version: '1.21.1', modLoaders: [{ id: 'fabric-0.18.1', primary: true }] },
+    files: [], overrides: 'overrides', image: url,
+  })));
+  zip.addFile('overrides/modpack-icon.png', png);
+  const archive = path.join(root, 'artwork.zip');
+  zip.writeZip(archive);
+  const remoteIcon = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  let available = true;
+  const installer = new CurseForgeModpackInstaller(root, { imageFetchImplementation: async (target, options) => {
+    assert.equal(target, url);
+    assert.equal(options.redirect, 'error');
+    return available ? new Response(remoteIcon) : new Response(null, { status: 404 });
+  } });
+  const fromManifest = await installer.install(archive);
+  assert.equal(fromManifest.iconDataUrl, 'data:image/jpeg;base64,' + remoteIcon.toString('base64'));
+  assert.deepEqual(await fs.readFile(path.join(root, fromManifest.id, 'icon.png')), remoteIcon);
+  available = false;
+  const fromZip = await installer.install(archive);
+  assert.equal(fromZip.iconDataUrl, 'data:image/png;base64,' + png.toString('base64'));
+});
+
+test('a local CurseForge archive larger than the old 512 MiB limit imports without reading the whole ZIP', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'battly-cf-large-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+  const zip = new Zip();
+  zip.addFile('manifest.json', Buffer.from(JSON.stringify({
+    manifestType: 'minecraftModpack', manifestVersion: 1, name: 'Large CurseForge pack',
+    minecraft: { version: '1.21.1', modLoaders: [{ id: 'fabric-0.18.1', primary: true }] },
+    files: [], overrides: 'overrides',
+  })));
+  zip.addFile('overrides/config/example.txt', Buffer.from('large archive fixture'));
+  const data = zip.toBuffer();
+  const eocd = data.length - 22;
+  assert.equal(data.readUInt32LE(eocd), 0x06054b50);
+  const directoryOffset = data.readUInt32LE(eocd + 16);
+  const largeOffset = 513 * 1024 ** 2;
+  data.writeUInt32LE(largeOffset, eocd + 16);
+  const archive = path.join(root, 'large.zip');
+  const handle = await fs.open(archive, 'wx');
+  try {
+    await handle.write(data.subarray(0, directoryOffset));
+    await handle.write(data.subarray(directoryOffset), 0, data.length - directoryOffset, largeOffset);
+  } finally { await handle.close(); }
+  const instance = await new CurseForgeModpackInstaller(root).install(archive);
+  assert.equal(instance.loader, 'fabric');
+  assert.equal(await fs.readFile(path.join(root, instance.id, 'config', 'example.txt'), 'utf8'), 'large archive fixture');
+});
+
+test('a catalog timeout keeps the caller deadline and does not mark the next request offline', async () => {
+  const firstUrl = 'https://api.battlylauncher.com/mods/catalog/curseforge/mods/123';
+  const nextUrl = 'https://api.battlylauncher.com/mods/catalog/modrinth/version/abc';
+  const signal = AbortSignal.timeout(12_000);
+  const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+  let requests = 0;
+  const fetcher = connectivityFetch(async (_url, init) => {
+    if (++requests === 1) {
+      assert.equal(init.signal, signal);
+      throw timeout;
+    }
+    return Response.json({});
+  });
+  const options = { headers: { accept: 'application/json' }, signal };
+
+  await assert.rejects(fetcher(firstUrl, options), (error) => error === timeout);
+  assert.equal((await fetcher(nextUrl, options)).status, 200);
+  assert.equal(requests, 2);
+
+  configureConnectivity(() => false);
+  try {
+    await assert.rejects(fetcher(nextUrl, options), { message: 'BATTLY_OFFLINE' });
+    assert.equal(requests, 2);
+  } finally {
+    configureConnectivity(() => true);
+  }
+});
 
 test('CurseForge fallback paths use numeric file ID components without leading zeroes', async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'battly-cf-cdn-'));

@@ -1,5 +1,6 @@
 import type { LaunchLogFile } from '../../shared/desktop-api';
 import { setUiText } from '../i18n/dialog-text';
+import { shareMinecraftLog } from './share-minecraft-log';
 
 export function mountSettingsLogReader(options: {
   format: (value: string) => string;
@@ -9,6 +10,8 @@ export function mountSettingsLogReader(options: {
   const select = document.querySelector<HTMLSelectElement>('[data-settings-log-select]');
   const content = document.querySelector<HTMLElement>('[data-settings-log-content]');
   const status = document.querySelector<HTMLElement>('[data-settings-log-status]');
+  const share = document.querySelector<HTMLButtonElement>('[data-settings-log-share]');
+  const shareStatus = document.querySelector<HTMLElement>('[data-settings-log-share-status]');
   if (!select || !content || !status || select.dataset.readerBound) {
     return;
   }
@@ -68,6 +71,9 @@ export function mountSettingsLogReader(options: {
   const readSelected = async (force = false): Promise<void> => {
     const revision = ++readRevision;
     const file = logs.find((file) => file.id === select.value);
+    if (share) {
+      share.disabled = !file || share.hasAttribute('aria-busy');
+    }
     if (!file) {
       content.textContent = '';
       setUiText(status, 'No hay registros de Minecraft guardados.');
@@ -183,6 +189,21 @@ export function mountSettingsLogReader(options: {
   });
   document.querySelector('[data-settings-log-folder]')?.addEventListener('click', () => {
     void window.battly.openLaunchLogs();
+  });
+  share?.addEventListener('click', () => {
+    const selected = select.value;
+    if (shareStatus && selected) {
+      shareStatus.hidden = false;
+      void shareMinecraftLog(
+        share,
+        shareStatus,
+        async () => {
+          const log = await window.battly.readLaunchLog(selected);
+          return options.format(log.content);
+        },
+        () => Boolean(select.value),
+      );
+    }
   });
   group?.addEventListener('battly:settings-subsection-enter', () => {
     void refresh();

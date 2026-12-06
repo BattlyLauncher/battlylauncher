@@ -218,6 +218,7 @@ export function bindBattlyWorlds(
             </form>
             <section
               id="bw-public"
+              data-ad-surface
               role="tabpanel"
               aria-labelledby="bw-public-tab"
               hidden

@@ -45,7 +45,13 @@ export function connectivityFetch(original: typeof fetch): typeof fetch {
       typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
     );
     const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-    if (!local && (!networkAvailable() || (unavailable.get(url.origin) ?? 0) > Date.now())) {
+    // Catalog requests share an origin with unrelated API routes and have their own deadlines.
+    const catalog =
+      url.origin === 'https://api.battlylauncher.com' && url.pathname.startsWith('/mods/catalog/');
+    if (
+      !local &&
+      (!networkAvailable() || (!catalog && (unavailable.get(url.origin) ?? 0) > Date.now()))
+    ) {
       throw new OfflineError();
     }
     const headers = new Headers(
@@ -57,14 +63,19 @@ export function connectivityFetch(original: typeof fetch): typeof fetch {
     const originalSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     const signal =
       json && read
-        ? AbortSignal.any([...(originalSignal ? [originalSignal] : []), AbortSignal.timeout(3000)])
+        ? catalog
+          ? (originalSignal ?? AbortSignal.timeout(12_000))
+          : AbortSignal.any([
+              ...(originalSignal ? [originalSignal] : []),
+              AbortSignal.timeout(3000),
+            ])
         : originalSignal;
     try {
       const response = await original(input, { ...init, ...(signal ? { signal } : {}) });
       unavailable.delete(url.origin);
       return response;
     } catch (error) {
-      if (!local && isNetworkFailure(error) && !originalSignal?.aborted) {
+      if (!local && !catalog && isNetworkFailure(error) && !originalSignal?.aborted) {
         unavailable.set(url.origin, Date.now() + 5000);
         if (unavailable.size > 100) {
           unavailable.delete(unavailable.keys().next().value!);

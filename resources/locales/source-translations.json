@@ -23950,6 +23950,214 @@
         "zh": "感谢你一直使用 Battly 玩游戏。"
       },
       "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudieron guardar los favoritos.",
+      "translations": {
+        "es": "No se pudieron guardar los favoritos.",
+        "en": "Could not save favorites.",
+        "pt": "Não foi possível guardar os favoritos.",
+        "fr": "Impossible d’enregistrer les favoris.",
+        "de": "Favoriten konnten nicht gespeichert werden.",
+        "it": "Impossibile salvare i preferiti.",
+        "ru": "Не удалось сохранить избранное.",
+        "ja": "お気に入りを保存できませんでした。",
+        "ar": "تعذّر حفظ المفضلة.",
+        "zh": "无法保存收藏。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudieron cargar las skins",
+      "translations": {
+        "es": "No se pudieron cargar las skins",
+        "en": "Could not load skins",
+        "pt": "Não foi possível carregar as skins",
+        "fr": "Impossible de charger les skins",
+        "de": "Skins konnten nicht geladen werden",
+        "it": "Impossibile caricare le skin",
+        "ru": "Не удалось загрузить скины",
+        "ja": "スキンを読み込めませんでした",
+        "ar": "تعذّر تحميل المظاهر",
+        "zh": "无法加载皮肤"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudo descargar la skin",
+      "translations": {
+        "es": "No se pudo descargar la skin",
+        "en": "Could not download the skin",
+        "pt": "Não foi possível descarregar a skin",
+        "fr": "Impossible de télécharger le skin",
+        "de": "Der Skin konnte nicht heruntergeladen werden",
+        "it": "Impossibile scaricare la skin",
+        "ru": "Не удалось скачать скин",
+        "ja": "スキンをダウンロードできませんでした",
+        "ar": "تعذّر تنزيل المظهر",
+        "zh": "无法下载皮肤"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se encontraron skins.",
+      "translations": {
+        "es": "No se encontraron skins.",
+        "en": "No skins found.",
+        "pt": "Nenhuma skin encontrada.",
+        "fr": "Aucun skin trouvé.",
+        "de": "Keine Skins gefunden.",
+        "it": "Nessuna skin trovata.",
+        "ru": "Скины не найдены.",
+        "ja": "スキンが見つかりませんでした。",
+        "ar": "لم يتم العثور على مظاهر.",
+        "zh": "未找到皮肤。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudieron cargar las skins. Vuelve a intentarlo.",
+      "translations": {
+        "es": "No se pudieron cargar las skins. Vuelve a intentarlo.",
+        "en": "Could not load skins. Try again.",
+        "pt": "Não foi possível carregar as skins. Tenta novamente.",
+        "fr": "Impossible de charger les skins. Réessaie.",
+        "de": "Skins konnten nicht geladen werden. Versuch es erneut.",
+        "it": "Impossibile caricare le skin. Riprova.",
+        "ru": "Не удалось загрузить скины. Попробуй ещё раз.",
+        "ja": "スキンを読み込めませんでした。もう一度お試しください。",
+        "ar": "تعذّر تحميل المظاهر. حاول مجددًا.",
+        "zh": "无法加载皮肤。请重试。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Anuncio oculto",
+      "translations": {
+        "es": "Anuncio oculto",
+        "en": "Ad hidden",
+        "pt": "Anúncio ocultado",
+        "fr": "Annonce masquée",
+        "de": "Anzeige ausgeblendet",
+        "it": "Annuncio nascosto",
+        "ru": "Реклама скрыта",
+        "ja": "広告を非表示にしました",
+        "ar": "تم إخفاء الإعلان",
+        "zh": "广告已隐藏"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Ocultar anuncio",
+      "translations": {
+        "es": "Ocultar anuncio",
+        "en": "Hide ad",
+        "pt": "Ocultar anúncio",
+        "fr": "Masquer l’annonce",
+        "de": "Anzeige ausblenden",
+        "it": "Nascondi annuncio",
+        "ru": "Скрыть рекламу",
+        "ja": "広告を非表示にする",
+        "ar": "إخفاء الإعلان",
+        "zh": "隐藏广告"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Patrocinado",
+      "translations": {
+        "es": "Patrocinado",
+        "en": "Sponsored",
+        "pt": "Patrocinado",
+        "fr": "Sponsorisé",
+        "de": "Gesponsert",
+        "it": "Sponsorizzato",
+        "ru": "Реклама",
+        "ja": "スポンサー広告",
+        "ar": "إعلان ممول",
+        "zh": "赞助内容"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Subir a mclo.gs",
+      "translations": {
+        "es": "Subir a mclo.gs",
+        "en": "Upload to mclo.gs",
+        "pt": "Enviar para mclo.gs",
+        "fr": "Envoyer sur mclo.gs",
+        "de": "Auf mclo.gs hochladen",
+        "it": "Carica su mclo.gs",
+        "ru": "Загрузить на mclo.gs",
+        "ja": "mclo.gs にアップロード",
+        "ar": "رفع إلى mclo.gs",
+        "zh": "上传到 mclo.gs"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Cualquiera que tenga el enlace podrá leer el registro.",
+      "translations": {
+        "es": "Cualquiera que tenga el enlace podrá leer el registro.",
+        "en": "Anyone with the link can read the log.",
+        "pt": "Qualquer pessoa com o link poderá ler o registro.",
+        "fr": "Toute personne disposant du lien pourra lire le journal.",
+        "de": "Jeder mit dem Link kann das Protokoll lesen.",
+        "it": "Chiunque abbia il link potrà leggere il log.",
+        "ru": "Любой, у кого есть ссылка, сможет прочитать журнал.",
+        "ja": "リンクを知っている人は誰でもログを読めます。",
+        "ar": "يمكن لأي شخص لديه الرابط قراءة السجل.",
+        "zh": "任何拥有链接的人都可以查看日志。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Subiendo a mclo.gs…",
+      "translations": {
+        "es": "Subiendo a mclo.gs…",
+        "en": "Uploading to mclo.gs…",
+        "pt": "Enviando para mclo.gs…",
+        "fr": "Envoi sur mclo.gs…",
+        "de": "Wird auf mclo.gs hochgeladen…",
+        "it": "Caricamento su mclo.gs…",
+        "ru": "Загрузка на mclo.gs…",
+        "ja": "mclo.gs にアップロード中…",
+        "ar": "جارٍ الرفع إلى mclo.gs…",
+        "zh": "正在上传到 mclo.gs…"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Enlace copiado.",
+      "translations": {
+        "es": "Enlace copiado.",
+        "en": "Link copied.",
+        "pt": "Link copiado.",
+        "fr": "Lien copié.",
+        "de": "Link kopiert.",
+        "it": "Link copiato.",
+        "ru": "Ссылка скопирована.",
+        "ja": "リンクをコピーしました。",
+        "ar": "تم نسخ الرابط.",
+        "zh": "链接已复制。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudo subir el registro a mclo.gs.",
+      "translations": {
+        "es": "No se pudo subir el registro a mclo.gs.",
+        "en": "Could not upload the log to mclo.gs.",
+        "pt": "Não foi possível enviar o registro para mclo.gs.",
+        "fr": "Impossible d’envoyer le journal sur mclo.gs.",
+        "de": "Das Protokoll konnte nicht auf mclo.gs hochgeladen werden.",
+        "it": "Impossibile caricare il log su mclo.gs.",
+        "ru": "Не удалось загрузить журнал на mclo.gs.",
+        "ja": "mclo.gs にログをアップロードできませんでした。",
+        "ar": "تعذّر رفع السجل إلى mclo.gs.",
+        "zh": "无法将日志上传到 mclo.gs。"
+      },
+      "sourceLanguage": "es"
     }
   ]
 }

@@ -1,5 +1,20 @@
 [
   {
+    "file": "src/main/diagnostics/mclogs.ts",
+    "text": "Invalid Minecraft log content",
+    "reason": "Technical upload error; the log upload controls show a translated message"
+  },
+  {
+    "file": "src/main/diagnostics/mclogs.ts",
+    "text": "mclo.gs upload failed",
+    "reason": "Technical upload error; the log upload controls show a translated message"
+  },
+  {
+    "file": "src/main/diagnostics/mclogs.ts",
+    "text": "Invalid mclo.gs response",
+    "reason": "Technical upload error; the log upload controls show a translated message"
+  },
+  {
     "file": "src/main/index.ts",
     "text": "[Battly/Mojang] Updated official version metadata for {0}",
     "reason": "Raw launch log; original diagnostics are preserved"

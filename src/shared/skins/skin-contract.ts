@@ -20,6 +20,21 @@ export interface SkinActionResult {
   readonly snapshot: SkinLibrarySnapshot;
 }
 
+export interface CommunitySkin extends SkinLibraryItem {
+  readonly author: string;
+  readonly description: string;
+  readonly tags: readonly string[];
+  readonly downloads: number;
+  readonly rating: number;
+  readonly createdAt: string;
+}
+
+export interface CommunitySkinPage {
+  readonly skins: readonly CommunitySkin[];
+  readonly page: number;
+  readonly pages: number;
+}
+
 export function normalizeSkinId(value: unknown): string {
   if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
     throw new TypeError('Invalid skin id');

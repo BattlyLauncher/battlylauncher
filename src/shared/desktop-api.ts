@@ -1,3 +1,4 @@
+import type { AdSlot, BattlyAd } from './battly-ads';
 import type { DriveTransferProgress as ImportedDriveTransferProgress } from './settings/drive-progress';
 import type { ThemeSoundLibrary as ImportedThemeSoundLibrary } from './themes/theme-contract';
 import type { ModBasketRequest, ModBasketResult, ModBasketProgress } from './mods/mod-basket';
@@ -132,7 +133,7 @@ import type {
   ServerSharingSnapshot,
   ServerSummary,
 } from './servers/server-contract';
-import type { SkinActionResult, SkinLibrarySnapshot } from './skins/skin-contract';
+import type { CommunitySkinPage, SkinActionResult, SkinLibrarySnapshot } from './skins/skin-contract';
 import type { LabyModVersion } from './minecraft/labymod-contract';
 import type {
   MinecraftCrashRepairResult,
@@ -208,6 +209,9 @@ export const desktopChannels = {
   openLaunchLogs: 'minecraft:open-logs',
   listLaunchLogs: 'minecraft:list-logs',
   readLaunchLog: 'minecraft:read-log',
+  uploadMinecraftLog: 'minecraft:upload-log',
+  getBattlyAd: 'ads:get-placement',
+  recordBattlyAdView: 'ads:record-view',
   getHome: 'home:get-snapshot',
   homeUpdated: 'home:updated',
   getNewsState: 'news:get-state',
@@ -263,6 +267,9 @@ export const desktopChannels = {
   deleteCape: 'capes:delete',
   removeCape: 'capes:remove',
   getSkins: 'skins:get-library',
+  getCommunitySkins: 'skins:get-community',
+  getCommunitySkinTags: 'skins:get-community-tags',
+  applyCommunitySkin: 'skins:apply-community',
   uploadSkin: 'skins:upload',
   setSkin: 'skins:set',
   deleteSkin: 'skins:delete',
@@ -538,6 +545,9 @@ export interface BattlyDesktopApi {
   openLaunchLogs(): Promise<void>;
   listLaunchLogs(): Promise<readonly LaunchLogFile[]>;
   readLaunchLog(id: string): Promise<LaunchLogDocument>;
+  uploadMinecraftLog(content: string): Promise<string>;
+  getBattlyAd(slot: AdSlot, locale: string, previousId?: string): Promise<BattlyAd | null>;
+  recordBattlyAdView(view: string): Promise<string | null>;
   onLaunchEvent(listener: (event: MinecraftLaunchEvent) => void): () => void;
   onLabyUpdateChoice(listener: () => Promise<number>): () => void;
   onBattlyClientUpdateChoice(
@@ -627,6 +637,9 @@ export interface BattlyDesktopApi {
   deleteCape(id: string, accountUuid?: string): Promise<CapeActionResult>;
   removeCape(accountUuid?: string): Promise<CapeActionResult>;
   getSkins(accountUuid?: string): Promise<SkinLibrarySnapshot>;
+  getCommunitySkins(query: string, model: string, sort: string, page: number, tags?: readonly string[]): Promise<CommunitySkinPage>;
+  getCommunitySkinTags(): Promise<readonly string[]>;
+  applyCommunitySkin(id: string, accountUuid: string): Promise<SkinActionResult>;
   uploadSkin(accountUuid?: string): Promise<SkinActionResult | null>;
   setSkin(id: string, accountUuid?: string): Promise<SkinActionResult>;
   deleteSkin(id: string, accountUuid?: string): Promise<SkinActionResult>;

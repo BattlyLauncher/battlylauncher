@@ -1,5 +1,13 @@
 const publicBase = 'https://api.battlylauncher.com/mods/catalog/';
 
+export const publicModrinthAssetFetch: typeof fetch = (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (url.origin !== 'https://cdn.modrinth.com' || url.username || url.password) {
+    throw new TypeError('Invalid catalog download URL');
+  }
+  return fetch(url, { ...init, redirect: 'error' });
+};
+
 export function battlyCatalogBase(): URL {
   const url = new URL(process.env.BATTLY_CATALOG_API_URL ?? publicBase);
   if (

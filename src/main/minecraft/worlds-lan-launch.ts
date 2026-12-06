@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { WorldsSnapshot } from '../../shared/social/battly-worlds-contract';
 import type { MinecraftDirectConnectServer } from '../../shared/minecraft/launch-contract';
 import type { MinecraftLaunchOptions } from './launcher-adapter';
@@ -18,7 +18,6 @@ export class WorldsLanRoomLease {
   #timer?: ReturnType<typeof setInterval>;
 
   constructor(directory: string) {
-    mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.path = join(directory, `room-${randomUUID()}.lease`);
   }
 
@@ -44,6 +43,7 @@ export class WorldsLanRoomLease {
     const refresh = () => {
       const pending = this.path + '.pending';
       try {
+        mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
         writeFileSync(pending, `${this.#address}\n${Date.now() + 15000}\n`, { mode: 0o600 });
         renameSync(pending, this.path);
       } catch {

@@ -7920,7 +7920,20 @@
     "text1490": "Scegli dove avviare Minecraft",
     "text1491": "Se il mondo usa mod, scegli l’istanza con lo stesso modpack dell’host.",
     "text1492": "In Multigiocatore, seleziona «BattlyWorlds - pulsa para entrar» nell’elenco dei mondi LAN.",
-    "text1493": "Grazie per continuare a giocare con Battly."
+    "text1493": "Grazie per continuare a giocare con Battly.",
+    "text1494": "Impossibile salvare i preferiti.",
+    "text1495": "Impossibile caricare le skin",
+    "text1496": "Impossibile scaricare la skin",
+    "text1497": "Nessuna skin trovata.",
+    "text1498": "Impossibile caricare le skin. Riprova.",
+    "text1499": "Annuncio nascosto",
+    "text1500": "Nascondi annuncio",
+    "text1501": "Sponsorizzato",
+    "text1502": "Carica su mclo.gs",
+    "text1503": "Chiunque abbia il link potrà leggere il log.",
+    "text1504": "Caricamento su mclo.gs…",
+    "text1505": "Link copiato.",
+    "text1506": "Impossibile caricare il log su mclo.gs."
   },
   "startupUpdates": {
     "text1": "Preparazione di Battly",

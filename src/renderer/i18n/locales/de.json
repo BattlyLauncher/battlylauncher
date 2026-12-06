@@ -7920,7 +7920,20 @@
     "text1490": "Wähle, wo Minecraft gestartet wird",
     "text1491": "Wenn die Welt Mods verwendet, wähle die Instanz mit demselben Modpack wie der Host.",
     "text1492": "Wähle im Mehrspieler-Menü „BattlyWorlds - pulsa para entrar“ aus der Liste der LAN-Welten.",
-    "text1493": "Danke, dass du weiter mit Battly spielst."
+    "text1493": "Danke, dass du weiter mit Battly spielst.",
+    "text1494": "Favoriten konnten nicht gespeichert werden.",
+    "text1495": "Skins konnten nicht geladen werden",
+    "text1496": "Der Skin konnte nicht heruntergeladen werden",
+    "text1497": "Keine Skins gefunden.",
+    "text1498": "Skins konnten nicht geladen werden. Versuch es erneut.",
+    "text1499": "Anzeige ausgeblendet",
+    "text1500": "Anzeige ausblenden",
+    "text1501": "Gesponsert",
+    "text1502": "Auf mclo.gs hochladen",
+    "text1503": "Jeder mit dem Link kann das Protokoll lesen.",
+    "text1504": "Wird auf mclo.gs hochgeladen…",
+    "text1505": "Link kopiert.",
+    "text1506": "Das Protokoll konnte nicht auf mclo.gs hochgeladen werden."
   },
   "startupUpdates": {
     "text1": "Battly wird vorbereitet",

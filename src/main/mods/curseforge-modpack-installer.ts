@@ -1,20 +1,25 @@
-import { readBoundedResponse } from '../network/read-bounded-response';
+import { readBoundedResponse, readBoundedResponseBytes } from '../network/read-bounded-response';
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, mkdir, open, rename, rm, writeFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { crc32 } from 'node:zlib';
 
-import AdmZip from 'adm-zip';
+import * as yauzl from 'yauzl';
+import { zipEntryStream } from '../minecraft/bypack-archive';
 import type { ServerModpackTarget } from './server-modpack-target';
 
 import { normalizeInstanceDraft, type InstanceSummary } from '../../shared/minecraft/instance';
 import type { ModpackInstallProgressSink } from '../../shared/mods/modpack-install-contract';
 import { writeFileAtomically } from '../files/atomic-file';
 
-const maximumArchiveBytes = 512 * 1024 * 1024;
-const maximumExtractedBytes = 1024 * 1024 * 1024;
+const maximumArchiveBytes = 8 * 1024 ** 3;
+const maximumExtractedBytes = 16 * 1024 ** 3;
 const maximumEntries = 50_000;
 const maximumFiles = 10_000;
 const maximumDownloadBytes = 512 * 1024 * 1024;
+const maximumIconBytes = 1024 * 1024;
 
 interface CurseForgeFileReference {
   readonly fileId: number;
@@ -28,6 +33,7 @@ interface CurseForgeManifest {
   readonly loaderVersion: string | null;
   readonly minecraftVersion: string;
   readonly name: string;
+  readonly image?: string;
   readonly overrides: string;
   readonly version: string;
 }
@@ -61,7 +67,7 @@ function safeRelativePath(value: string): string {
   const normalized = value.replaceAll('\\', '/').replace(/^\/+|\/+$/g, '');
   if (
     !normalized ||
-    /^[A-Za-z]:\//.test(normalized) ||
+    /[:\0]/.test(normalized) ||
     normalized.split('/').some((part) => !part || part === '.' || part === '..')
   ) {
     throw new TypeError('CurseForge archive contains an unsafe path');
@@ -108,15 +114,15 @@ function manifest(value: unknown, server = false): CurseForgeManifest {
   const parsedLoader = preferred
     ? parseLoader(text(own(objectValue(preferred, 'loader'), 'id'), 'loader id', 128))
     : { loader: null, version: null };
-  if (server && preferred && !parsedLoader.loader) {
-    throw new Error('Battly Servers no admite el modloader de este modpack.');
-  }
+  if (server && preferred && !parsedLoader.loader) {throw new Error('Battly Servers no admite el modloader de este modpack.');}
   const rawFiles = own(source, 'files');
   if (!Array.isArray(rawFiles) || rawFiles.length > maximumFiles) {
     throw new TypeError('Invalid CurseForge file list');
   }
+  const image = own(source, 'image');
   return {
     name: text(own(source, 'name'), 'name', 128),
+    image: typeof image === 'string' && image.length <= 4096 ? image.trim() : undefined,
     author: text(own(source, 'author') ?? '', 'author', 128, true),
     version: text(own(source, 'version') ?? '', 'pack version', 128, true),
     minecraftVersion: text(own(minecraft, 'version'), 'Minecraft version', 128),
@@ -133,18 +139,54 @@ function manifest(value: unknown, server = false): CurseForgeManifest {
   };
 }
 
-function isSymbolicLink(entry: AdmZip.IZipEntry): boolean {
-  return ((entry.attr >>> 16) & 0o170000) === 0o120000;
+function isDirectory(entry: yauzl.Entry): boolean {
+  return entry.fileName.endsWith('/');
 }
 
-function findManifestEntry(entries: readonly AdmZip.IZipEntry[]): {
-  readonly entry: AdmZip.IZipEntry;
+async function archiveEntries(zip: yauzl.ZipFile, signal?: AbortSignal): Promise<yauzl.Entry[]> {
+  if (zip.entryCount > maximumEntries) {throw new TypeError('CurseForge entry limit exceeded');}
+  const entries: yauzl.Entry[] = [];
+  let bytes = 0;
+  for await (const entry of zip.eachEntry()) {
+    signal?.throwIfAborted();
+    const type = (entry.externalFileAttributes >>> 16) & 0o170000;
+    if (type !== 0 && type !== (isDirectory(entry) ? 0o040000 : 0o100000)) {
+      throw new TypeError('CurseForge symbolic links are not supported');
+    }
+    bytes += entry.uncompressedSize;
+    if (bytes > maximumExtractedBytes) {throw new TypeError('CurseForge size limit exceeded');}
+    entries.push(entry);
+  }
+  return entries;
+}
+
+async function* checkedEntry(zip: yauzl.ZipFile, entry: yauzl.Entry, signal?: AbortSignal): AsyncGenerator<Buffer> {
+  signal?.throwIfAborted();
+  const stream = await zipEntryStream(zip, entry);
+  let checksum = 0;
+  for await (const chunk of stream) {
+    signal?.throwIfAborted();
+    const bytes = chunk as Buffer;
+    checksum = crc32(bytes, checksum);
+    yield bytes;
+  }
+  if (checksum !== entry.crc32) {throw new TypeError('Invalid CurseForge archive');}
+}
+
+async function readEntry(zip: yauzl.ZipFile, entry: yauzl.Entry, signal?: AbortSignal): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const bytes of checkedEntry(zip, entry, signal)) {chunks.push(bytes);}
+  return Buffer.concat(chunks);
+}
+
+function findManifestEntry(entries: readonly yauzl.Entry[]): {
+  readonly entry: yauzl.Entry;
   readonly rootPrefix: string;
 } | null {
   const candidates = entries.filter(
-    (entry) => !entry.isDirectory && /(?:^|\/)manifest\.json$/i.test(entry.entryName),
+    (entry) => !isDirectory(entry) && /(?:^|\/)manifest\.json$/i.test(entry.fileName),
   );
-  const root = candidates.find((entry) => !entry.entryName.includes('/'));
+  const root = candidates.find((entry) => !entry.fileName.includes('/'));
   if (root) {
     return { entry: root, rootPrefix: '' };
   }
@@ -155,44 +197,46 @@ function findManifestEntry(entries: readonly AdmZip.IZipEntry[]): {
   if (!entry) {
     return null;
   }
-  const rootPrefix = entry.entryName.slice(0, -'manifest.json'.length);
+  const rootPrefix = entry.fileName.slice(0, -'manifest.json'.length);
   return rootPrefix && !rootPrefix.slice(0, -1).includes('/') ? { entry, rootPrefix } : null;
 }
 
-function packIconDataUrl(
-  entries: readonly AdmZip.IZipEntry[],
+async function packIconDataUrl(
+  zip: yauzl.ZipFile,
+  entries: readonly yauzl.Entry[],
   overridePrefix: string,
-): string | undefined {
+  signal?: AbortSignal,
+): Promise<string | undefined> {
   const candidates = entries
     .filter((entry) => {
-      if (entry.isDirectory || entry.header.size > 1024 * 1024) {
+      if (isDirectory(entry) || entry.uncompressedSize > maximumIconBytes) {
         return false;
       }
-      if (!entry.entryName.toLowerCase().startsWith(overridePrefix.toLowerCase())) {
+      if (!entry.fileName.toLowerCase().startsWith(overridePrefix.toLowerCase())) {
         return false;
       }
-      return /(?:^|\/)(?:modpack[-_ ]?icon|icon|logo)\.(?:png|jpe?g|webp)$/i.test(entry.entryName);
+      return /(?:^|\/)(?:modpack[-_ ]?icon|icon|logo)\.(?:png|jpe?g|webp)$/i.test(entry.fileName);
     })
     .sort((left, right) => {
-      const preferred = (entry: AdmZip.IZipEntry): number =>
-        /(?:^|\/)modpack[-_ ]?icon\./i.test(entry.entryName) ? 0 : 1;
-      return preferred(left) - preferred(right) || left.entryName.length - right.entryName.length;
+      const preferred = (entry: yauzl.Entry): number =>
+        /(?:^|\/)modpack[-_ ]?icon\./i.test(entry.fileName) ? 0 : 1;
+      return preferred(left) - preferred(right) || left.fileName.length - right.fileName.length;
     });
   for (const entry of candidates) {
-    const bytes = entry.getData();
-    const signature = bytes.subarray(0, 12).toString('hex');
-    const type = signature.startsWith('89504e470d0a1a0a')
-      ? 'png'
-      : signature.startsWith('ffd8ff')
-        ? 'jpeg'
-        : signature.startsWith('52494646') && signature.endsWith('57454250')
-          ? 'webp'
-          : null;
-    if (type) {
-      return `data:image/${type};base64,${bytes.toString('base64')}`;
-    }
+    const icon = imageDataUrl(await readEntry(zip, entry, signal));
+    if (icon) {return icon;}
   }
   return undefined;
+}
+
+function imageDataUrl(bytes: Buffer): string | undefined {
+  const signature = bytes.subarray(0, 12).toString('hex');
+  const type = signature.startsWith('89504e470d0a1a0a')
+    ? 'png'
+    : signature.startsWith('ffd8ff')
+      ? 'jpeg'
+      : signature.startsWith('52494646') && signature.endsWith('57454250') ? 'webp' : undefined;
+  return type && `data:image/${type};base64,${bytes.toString('base64')}`;
 }
 
 function safeDownloadUrl(value: unknown): string {
@@ -256,6 +300,7 @@ async function responseJson(response: Response): Promise<unknown> {
 export interface CurseForgeModpackInstallerOptions {
   readonly apiBaseUrl?: string;
   readonly fetchImplementation?: typeof fetch;
+  readonly imageFetchImplementation?: typeof fetch;
   readonly createId?: () => string;
 }
 
@@ -263,6 +308,7 @@ export class CurseForgeModpackInstaller {
   readonly #apiBase: URL;
   readonly #createId: () => string;
   readonly #fetch: typeof fetch;
+  readonly #imageFetch: typeof fetch;
   readonly #instancesRoot: string;
 
   constructor(instancesRoot: string, options: CurseForgeModpackInstallerOptions = {}) {
@@ -271,6 +317,7 @@ export class CurseForgeModpackInstaller {
     }
     this.#instancesRoot = resolve(instancesRoot);
     this.#fetch = options.fetchImplementation ?? fetch;
+    this.#imageFetch = options.imageFetchImplementation ?? fetch;
     this.#createId = options.createId ?? (() => randomUUID().replaceAll('-', '').slice(0, 12));
     this.#apiBase = new URL(options.apiBaseUrl ?? 'https://api.battlylauncher.com/curseforge/');
     const loopback = ['127.0.0.1', 'localhost', '::1'].includes(this.#apiBase.hostname);
@@ -308,35 +355,36 @@ export class CurseForgeModpackInstaller {
     ) {
       throw new TypeError('Invalid CurseForge archive');
     }
-    const zip = new AdmZip(archivePath);
-    const entries = zip.getEntries();
-    if (entries.length > maximumEntries) {
-      throw new TypeError('CurseForge entry limit exceeded');
+    const zip = await yauzl.openPromise(archivePath, { lazyEntries: true, autoClose: false, validateEntrySizes: true });
+    try {
+      return await this.#installArchive(zip, archivePath, signal, onProgress, onMetadata, server);
+    } finally {
+      zip.close();
     }
-    let extractedBytes = 0;
-    for (const entry of entries) {
-      if (isSymbolicLink(entry)) {
-        throw new TypeError('CurseForge symbolic links are not supported');
-      }
-      extractedBytes += entry.header.size;
-      if (extractedBytes > maximumExtractedBytes) {
-        throw new TypeError('CurseForge size limit exceeded');
-      }
-    }
+  }
+
+  async #installArchive(
+    zip: yauzl.ZipFile,
+    archivePath: string,
+    signal?: AbortSignal,
+    onProgress?: ModpackInstallProgressSink,
+    onMetadata?: (instance: InstanceSummary) => Promise<void>,
+    server?: ServerModpackTarget,
+  ): Promise<InstanceSummary> {
+    const entries = await archiveEntries(zip, signal);
     const manifestLocation = findManifestEntry(entries);
-    if (!manifestLocation || manifestLocation.entry.header.size > 2 * 1024 * 1024) {
+    if (!manifestLocation || manifestLocation.entry.uncompressedSize > 2 * 1024 * 1024) {
       throw new TypeError('CurseForge pack has no valid manifest.json');
     }
+    const manifestBytes = await readEntry(zip, manifestLocation.entry, signal);
     let parsed: unknown;
     try {
-      parsed = JSON.parse(manifestLocation.entry.getData().toString('utf8')) as unknown;
+      parsed = JSON.parse(manifestBytes.toString('utf8').replace(/^\uFEFF/, '')) as unknown;
     } catch {
       throw new TypeError('CurseForge manifest is not valid JSON');
     }
     const source = objectValue(parsed, 'manifest');
-    const isServerPack = Boolean(
-      server && typeof own(source, 'serverPackCreatorVersion') === 'string',
-    );
+    const isServerPack = Boolean(server && typeof own(source, 'serverPackCreatorVersion') === 'string');
     const pack: CurseForgeManifest = isServerPack
       ? {
           name: text(server?.name ?? basename(archivePath, '.zip'), 'name', 128),
@@ -368,7 +416,8 @@ export class CurseForgeModpackInstaller {
       const overridePrefix = isServerPack
         ? manifestLocation.rootPrefix
         : manifestLocation.rootPrefix + pack.overrides + '/';
-      const iconDataUrl = server ? undefined : packIconDataUrl(entries, overridePrefix);
+      const iconDataUrl = server ? undefined :
+        await this.#manifestIcon(pack.image, signal) ?? await packIconDataUrl(zip, entries, overridePrefix, signal);
       const draft = normalizeInstanceDraft({
         name: pack.name,
         description: [pack.author && `Por ${pack.author}`, pack.version]
@@ -383,10 +432,9 @@ export class CurseForgeModpackInstaller {
       await server?.checkMetadata({ ...draft, id });
       const overrideEntries = entries.filter(
         (entry) =>
-          !entry.isDirectory &&
-          entry.entryName.toLowerCase().startsWith(overridePrefix.toLowerCase()) &&
-          (!server ||
-            server.acceptPath(safeRelativePath(entry.entryName.slice(overridePrefix.length)))),
+          !isDirectory(entry) &&
+          entry.fileName.toLowerCase().startsWith(overridePrefix.toLowerCase()) &&
+          (!server || server.acceptPath(safeRelativePath(entry.fileName.slice(overridePrefix.length)))),
       );
       let extracted = 0;
       let lastReported = 0;
@@ -398,10 +446,10 @@ export class CurseForgeModpackInstaller {
           while (nextOverride < overrideEntries.length) {
             signal?.throwIfAborted();
             const entry = overrideEntries[nextOverride++];
-            const relativePath = entry.entryName.slice(overridePrefix.length);
+            const relativePath = entry.fileName.slice(overridePrefix.length);
             const destination = safeDestination(staging, relativePath);
             await mkdir(dirname(destination), { recursive: true });
-            await writeFile(destination, entry.getData());
+            await pipeline(checkedEntry(zip, entry, signal), createWriteStream(destination, { flags: 'wx' }), { signal });
             extracted += 1;
             if (
               extracted === totalOverrides ||
@@ -423,9 +471,7 @@ export class CurseForgeModpackInstaller {
           throw error;
         }
       });
-      const result = (await Promise.allSettled(workers)).find(
-        (worker) => worker.status === 'rejected',
-      );
+      const result = (await Promise.allSettled(workers)).find((worker) => worker.status === 'rejected');
       if (result) {
         throw result.reason;
       }
@@ -473,6 +519,27 @@ export class CurseForgeModpackInstaller {
         retryDelay: 250,
       }).catch(() => undefined);
       throw error;
+    }
+  }
+
+  async #manifestIcon(image: string | undefined, signal?: AbortSignal): Promise<string | undefined> {
+    if (!image) {return undefined;}
+    try {
+      const url = safeDownloadUrl(image);
+      const timeout = AbortSignal.timeout(6000);
+      const response = await this.#imageFetch(url, {
+        headers: { accept: 'image/png,image/jpeg,image/webp' },
+        redirect: 'error',
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        return undefined;
+      }
+      return imageDataUrl(await readBoundedResponseBytes(response, maximumIconBytes, 'CurseForge image is too large'));
+    } catch {
+      signal?.throwIfAborted();
+      return undefined;
     }
   }
 

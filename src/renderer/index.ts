@@ -64,6 +64,7 @@ import { bindErrorReporter } from './ui/error-reporter';
 import { mountProfileEditor } from './ui/profile-editor';
 import { mountSettingsSubsections } from './ui/settings-subsections';
 import { mountSettingsLogReader } from './ui/settings-log-reader';
+import { shareMinecraftLog } from './ui/share-minecraft-log';
 import { MarketplaceMedia } from './ui/marketplace-media';
 import { fitDownloadVersionLabels } from './ui/download-version-labels';
 import { mountUpdates } from './ui/updates';
@@ -74,6 +75,7 @@ import { toggleModWithDependents } from './ui/toggle-mod';
 import { refreshRangeControls } from './ui/range-controls';
 import { mountModVersionFilter } from './ui/mod-version-filter';
 import { applyPremiumPresentation } from './ui/premium-presentation';
+import { mountBattlyAds, placeModsAd } from './ui/battly-ads';
 import { setLaunchBoostPreference } from './ui/launch-boost-presentation';
 import { commitStartupFrame } from './ui/startup-frame';
 import './styles/premium.css';
@@ -5507,6 +5509,10 @@ function renderAccountCollection(collection: AccountCollection): void {
   }
   editableProfileUuid = nextEditableUuid;
   profileAccounts = collection.accounts;
+  if (document.body.dataset.panel === 'mods' && modsLastSearchMode !== isModrinthOnlyCatalog()) {
+    modsOffset = 0;
+    searchMods();
+  }
   setSkinCustomizerAccount(selected, collection.accounts);
   if (selector) {
     selector.hidden = visibleAccounts.length === 0;
@@ -7861,7 +7867,14 @@ function showCrashReport(report: MinecraftCrashReport): void {
     retry.start(true);
   };
   forceLaunch.disabled = false;
-  renderLogLines(log, formatCrashLog(report.rawLog) || 'No hay registros disponibles.');
+  const rawLog = formatCrashLog(report.rawLog);
+  const share = dialog.querySelector<HTMLButtonElement>('[data-crash-share-logs]');
+  if (share && status) {
+    share.hidden = report.stage === 'preflight' || !rawLog.trim();
+    share.disabled = share.hidden || share.hasAttribute('aria-busy');
+    share.onclick = () => void shareMinecraftLog(share, status, () => rawLog, () => !share.hidden);
+  }
+  renderLogLines(log, rawLog || 'No hay registros disponibles.');
   issues.replaceChildren();
   issues.closest('.crash-report-solutions')?.toggleAttribute('hidden', !report.issues.length);
   report.issues.forEach((entry) => issues.append(crashIssueElement(report, entry)));
@@ -7946,15 +7959,25 @@ function renderLaunchMeter(
 ): void {
   if (progress) {
     progress.max = 100;
-    if (value === null) {
-      progress.removeAttribute('value');
-    } else {
-      progress.value = value;
-    }
+    if (value === null) {progress.removeAttribute('value');}
+    else {progress.value = value;}
   }
   if (percent) {
     percent.textContent = value === null ? '' : `${value}%`;
   }
+  const inlinePercent = progress
+    ?.closest('[data-launch-dialog]')
+    ?.querySelector('[data-launch-inline-percent]');
+  if (inlinePercent) {
+    inlinePercent.textContent = value === null ? '' : `${value}%`;
+  }
+}
+
+function launchProgressMessage(phase: string, fallback: string): string {
+  return document.documentElement.lang.startsWith('es') &&
+    /^(assets|downloading(?:-archive|-files)?|java-download|libraries)$/i.test(phase)
+    ? 'Tu descarga sigue en curso…'
+    : fallback;
 }
 
 function launchProgressPercent(current: number, total: number): number | null {
@@ -8009,32 +8032,24 @@ function renderInstanceLaunchEvent(event: MinecraftLaunchEvent): void {
     }
     renderLaunchMeter(progress, percent, event.phase.toLowerCase() === 'ready' ? 100 : null);
     instanceLaunchTelemetry.sample = null;
-    if (speed) {
-      speed.hidden = true;
-    }
-    if (eta) {
-      eta.hidden = true;
-    }
+    if (speed) {speed.hidden = true;}
+    if (eta) {eta.hidden = true;}
   }
   if (event.type === 'progress' || event.type === 'check') {
     const overall = launchProgressPercent(event.current, event.total);
     const readable = readableLaunchPhase(launchCounterPhase(event.type));
     renderLaunchMeter(progress, percent, overall);
     if (message) {
-      setUiText(message, readable);
+      setUiText(message, launchProgressMessage(launchCounterPhase(event.type), readable));
     }
-    if (phase) {
-      setUiText(phase, readable);
-    }
+    if (phase) {setUiText(phase, readable);}
     if (file) {
       file.textContent = `Archivo: ${event.item.split(/[\\/]/).at(-1) ?? event.item}`;
     }
     const looksLikeBytes =
       event.type === 'progress' &&
       (event.unit === 'bytes' ||
-        (event.unit === undefined &&
-          !isInstallOnlyPhase(currentLaunchPhase) &&
-          event.total >= 1024));
+        (event.unit === undefined && !isInstallOnlyPhase(currentLaunchPhase) && event.total >= 1024));
     if (files) {
       files.textContent = looksLikeBytes
         ? `Archivos: ${instanceLaunchTelemetry.filesCompleted}/${Math.max(instanceLaunchTelemetry.filesStarted, instanceLaunchTelemetry.filesCompleted) || '—'}`
@@ -8274,6 +8289,9 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
       files.textContent = readable;
       files.removeAttribute('title');
     }
+    if (status) {
+      setUiText(status, launchProgressMessage(event.phase, readable));
+    }
     lastLaunchProgressLog = '';
     renderLaunchMeter(progress, percent, event.phase.toLowerCase() === 'ready' ? 100 : null);
     appendLaunchLog(`[fase] ${readable}`);
@@ -8282,9 +8300,7 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
     const progressPercent = launchProgressPercent(event.current, event.total);
     renderLaunchMeter(progress, percent, progressPercent);
     const readable =
-      currentLaunchPhase === 'labymod'
-        ? event.item
-        : readableLaunchPhase(launchCounterPhase(event.type));
+      currentLaunchPhase === 'labymod' ? event.item : readableLaunchPhase(launchCounterPhase(event.type));
     if (phase) {
       phase.textContent = readable;
       phase.title = event.item;
@@ -8292,6 +8308,9 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
     if (files) {
       files.textContent = readable;
       files.title = event.item;
+    }
+    if (status) {
+      setUiText(status, launchProgressMessage(launchCounterPhase(event.type), readable));
     }
     const unit = event.type === 'progress' ? event.unit : 'files';
     const bytes = unit === 'bytes' || (unit === undefined && event.total >= 1_048_576);
@@ -8314,13 +8333,7 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
     if (status) {
       status.textContent = 'Minecraft iniciado';
     }
-    if (progress) {
-      progress.max = 100;
-      progress.value = 100;
-    }
-    if (percent) {
-      percent.textContent = '100%';
-    }
+    renderLaunchMeter(progress, percent, 100);
     gameIcon?.classList.remove('fa-sync', 'fa-spin');
     gameIcon?.classList.add('fa-check');
     document.body.dataset.launchState = 'ready';
@@ -8364,13 +8377,7 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
       if (title) {
         title.textContent = 'Iniciando Minecraft';
       }
-      if (progress) {
-        progress.max = 100;
-        progress.removeAttribute('value');
-      }
-      if (percent) {
-        percent.textContent = '';
-      }
+      renderLaunchMeter(progress, percent, null);
       filesIcon?.classList.remove('fa-sync', 'fa-spin');
       filesIcon?.classList.add('fa-check');
       gameIcon?.classList.remove('fa-check', 'fa-xmark');
@@ -10475,6 +10482,7 @@ function bindLaunchLifecycle(): void {
 let modsOffset = 0;
 let modsTotal = 0;
 let modsSearchGeneration = 0;
+let modsLastSearchMode: boolean | undefined;
 let modsNetworkOnline = navigator.onLine;
 const modsPageSize = 40;
 
@@ -10482,7 +10490,23 @@ function isCurseForgeCatalog(): boolean {
   return document.querySelector<HTMLSelectElement>('[data-mod-provider]')?.value === 'curseforge';
 }
 
+function isModrinthOnlyCatalog(): boolean {
+  return profileAccounts.some((account) => account.selected && account.type === 'microsoft');
+}
+
 function syncModCatalogFilters(): void {
+  const providerSelect = document.querySelector<HTMLSelectElement>('[data-mod-provider]');
+  const modrinthOnly = isModrinthOnlyCatalog();
+  if (providerSelect && providerSelect.disabled !== modrinthOnly) {
+    if (modrinthOnly) {
+      providerSelect.dataset.previousProvider = providerSelect.value;
+      providerSelect.value = 'modrinth';
+    } else {
+      providerSelect.value = providerSelect.dataset.previousProvider || 'all';
+      delete providerSelect.dataset.previousProvider;
+    }
+    providerSelect.disabled = modrinthOnly;
+  }
   const curseForge = isCurseForgeCatalog();
   const type = document.querySelector<HTMLSelectElement>('[data-mod-project-type]')?.value;
   const category = document.querySelector<HTMLSelectElement>('[data-mod-category]');
@@ -10500,20 +10524,17 @@ function syncModCatalogFilters(): void {
   const credit = document.querySelector<HTMLElement>('[data-mod-provider-credit]');
   if (credit) {
     const provider = document.querySelector<HTMLSelectElement>('[data-mod-provider]')?.value;
-    const names =
-      provider === 'all' ? ['Modrinth', 'CurseForge'] : [curseForge ? 'CurseForge' : 'Modrinth'];
+    const names = provider === 'all' ? ['Modrinth', 'CurseForge'] : [curseForge ? 'CurseForge' : 'Modrinth'];
     const parts = new Intl.ListFormat(document.documentElement.lang || 'es').formatToParts(names);
-    credit.replaceChildren(
-      ...parts.map(({ type, value }) => {
-        if (type === 'literal') {
-          return document.createTextNode(value);
-        }
-        const name = document.createElement('strong');
-        name.dataset.catalogCredit = value.toLowerCase();
-        name.textContent = value;
-        return name;
-      }),
-    );
+    credit.replaceChildren(...parts.map(({ type, value }) => {
+      if (type === 'literal') {
+        return document.createTextNode(value);
+      }
+      const name = document.createElement('strong');
+      name.dataset.catalogCredit = value.toLowerCase();
+      name.textContent = value;
+      return name;
+    }));
   }
 }
 
@@ -11372,8 +11393,17 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
 
 function renderModProjects(projects: readonly ModProjectSummary[]): void {
   const grid = document.querySelector<HTMLElement>('[data-mod-grid]');
-  grid?.classList.remove('is-message-state');
-  grid?.replaceChildren();
+  if (!grid) {return;}
+  if (!projects.length) {
+    renderModsMessageState('empty', 'No hay resultados', 'Prueba con otra búsqueda o limpia los filtros seleccionados.');
+    return;
+  }
+  grid.classList.remove('is-message-state');
+  grid.dataset.adReady = 'true';
+  const sponsored = grid.querySelector<HTMLElement>('[data-ad-slot="mods"]');
+  for (const child of [...grid.children]) {
+    if (child !== sponsored) {child.remove();}
+  }
   for (const project of projects) {
     const card = document.createElement('div');
     card.className = 'b-mods-mod-item';
@@ -11440,15 +11470,9 @@ function renderModProjects(projects: readonly ModProjectSummary[]): void {
         openModDetail(project);
       }
     });
-    grid?.append(card);
+    grid.append(card);
   }
-  if (projects.length === 0 && grid) {
-    renderModsMessageState(
-      'empty',
-      'No hay resultados',
-      'Prueba con otra búsqueda o limpia los filtros seleccionados.',
-    );
-  }
+  if (sponsored) {placeModsAd(sponsored);}
 }
 
 function resetModsControls(): void {
@@ -11481,6 +11505,8 @@ function renderModsMessageState(
     return;
   }
   grid.classList.add('is-message-state');
+  grid.dataset.adReady = 'false';
+  const sponsored = grid.querySelector<HTMLElement>('[data-ad-slot="mods"]');
   const state = document.createElement('article');
   state.className = 'mods-message-state';
   state.dataset.modState = kind;
@@ -11509,22 +11535,22 @@ function renderModsMessageState(
     searchMods();
   });
   state.append(kind === 'empty' ? thinkingSteveImage() : icon, copy, action);
-  grid.replaceChildren(state);
+  for (const child of [...grid.children]) {
+    if (child !== sponsored) {child.remove();}
+  }
+  grid.prepend(state);
 }
 
 function searchMods(): void {
   const generation = ++modsSearchGeneration;
+  modsLastSearchMode = isModrinthOnlyCatalog();
   syncModCatalogFilters();
   const request = modSearchRequest();
   const curseForge = request.provider === 'curseforge';
   const status = document.querySelector<HTMLElement>('[data-mod-status]');
   if (status) {
     status.textContent = translateUiText(
-      request.provider === 'all'
-        ? 'Buscando contenido…'
-        : curseForge
-          ? 'Buscando en CurseForge…'
-          : 'Buscando en Modrinth…',
+      request.provider === 'all' ? 'Buscando contenido…' : curseForge ? 'Buscando en CurseForge…' : 'Buscando en Modrinth…',
     );
   }
   void window.battly
@@ -12325,11 +12351,11 @@ function openModpackInstallModal(name: string, project?: ModProjectSummary): voi
   setInstallArtwork(
     dialog,
     name,
-    catalogImageUrl(project?.featuredGallery || project?.gallery?.[0] || '') ||
-      instanceLoaderBanner(null),
+    catalogImageUrl(project?.featuredGallery || project?.gallery?.[0] || '') || instanceLoaderBanner(null),
     catalogImageUrl(project?.iconUrl ?? ''),
   );
   dialog?.removeAttribute('data-failed');
+  dialog?.removeAttribute('data-launch-ad-active');
   const heading = document.querySelector<HTMLElement>('#modpack-install-title');
   if (heading) {
     heading.textContent = 'Instalando ModPack, esto puede tardar';
@@ -12390,6 +12416,10 @@ function renderModpackInstallProgress(event: ModpackInstallProgress): void {
   if (dialog && !dialog.open) {
     openModpackInstallModal(event.item || 'ModPack');
   }
+  dialog?.toggleAttribute(
+    'data-launch-ad-active',
+    event.phase === 'downloading-archive' || event.phase === 'downloading-files',
+  );
   if (event.pack) {
     setInstallArtwork(
       dialog,
@@ -12401,7 +12431,7 @@ function renderModpackInstallProgress(event: ModpackInstallProgress): void {
     );
   }
   if (status) {
-    status.textContent = modpackPhaseLabel(event);
+    setUiText(status, launchProgressMessage(event.phase, modpackPhaseLabel(event)));
   }
   if (item) {
     item.textContent = event.item;
@@ -12431,6 +12461,7 @@ function renderModpackInstallProgress(event: ModpackInstallProgress): void {
 function finishModpackInstallModal(message: string, ok: boolean): void {
   const dialog = document.querySelector<HTMLDialogElement>('[data-modpack-install-dialog]');
   dialog?.toggleAttribute('data-failed', !ok);
+  dialog?.removeAttribute('data-launch-ad-active');
   const heading = document.querySelector<HTMLElement>('#modpack-install-title');
   if (heading) {
     heading.textContent = ok ? 'Instalación completada' : 'Instalación interrumpida';
@@ -12812,8 +12843,10 @@ function bindMods(): void {
     }
   });
   modsPanel?.addEventListener('battly:panel-enter', () => {
-    if (!loaded) {
+    const modrinthOnly = isModrinthOnlyCatalog();
+    if (!loaded || modsLastSearchMode !== modrinthOnly) {
       loaded = true;
+      modsOffset = 0;
       searchMods();
     }
     window.setTimeout(() => tutorial?.offer(), 900);
@@ -18228,6 +18261,7 @@ function mountLauncher(): void {
     (request, label, progress) => startPlayVersion(request, label, false, progress),
     (instance, address) => startInstance(instance, false, address),
   );
+  mountBattlyAds();
   bindMusic();
   bindClickSounds();
   bindThemes();

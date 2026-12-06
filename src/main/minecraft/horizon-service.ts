@@ -26,8 +26,16 @@ import type { MinecraftLaunchEventSink } from './launcher-adapter';
 import { systemArchitecture } from '../settings/system-architecture';
 
 const exec = promisify(execFile);
-const repo = 'https://github.com/horizon-rust/horizon/releases/download';
-const metadata = 'https://api.github.com/repos/horizon-rust/horizon/releases/tags/nightly';
+const githubRelease = {
+  metadata: 'https://api.github.com/repos/horizon-rust/horizon/releases/tags/nightly',
+  assets: 'https://github.com/horizon-rust/horizon/releases/download/nightly',
+};
+// Horizon's official mirror publishes a release list and the signed nightly assets.
+// https://playhorizon.dev/es/releases
+const mirrorRelease = {
+  metadata: 'https://dl.playhorizon.dev/releases.json',
+  assets: 'https://dl.playhorizon.dev/nightly',
+};
 // Upstream crates/horizon-release-sign/release-keys.txt. DER prefix for an Ed25519 public key.
 const releaseKey = createPublicKey({
   key: Buffer.concat([
@@ -139,6 +147,7 @@ async function response(url: string, signal: AbortSignal, timeout = 120_000): Pr
     signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
   });
   if (!result.ok || !result.body) {
+    await result.body?.cancel().catch(() => undefined);
     throw new Error(`Horizon: error de descarga HTTP ${result.status}.`);
   }
   return result;
@@ -276,17 +285,27 @@ export async function installedHorizon(root: string): Promise<string | null> {
   }
 }
 
-async function installBuild(root: string, emit: MinecraftLaunchEventSink, signal: AbortSignal) {
-  const archive = horizonArchive(process.platform, systemArchitecture());
-  if (!archive) {
-    throw new Error('Horizon no está disponible para esta plataforma.');
-  }
-  const release = (await (await response(metadata, signal, 15_000)).json()) as {
-    name?: string;
-    assets?: { name: string; size: number }[];
-  };
-  const build = /^Nightly (\d{4}-\d{2}-\d{2}) · ([a-f\d]{7,12})$/.exec(release.name ?? '');
-  const asset = release.assets?.find(({ name }) => name === archive);
+interface HorizonRelease {
+  tag_name?: string;
+  name?: string;
+  assets?: { name: string; size: number }[];
+}
+
+async function fetchBuild(
+  root: string,
+  stage: string,
+  archive: string,
+  source: typeof githubRelease,
+  emit: MinecraftLaunchEventSink,
+  signal: AbortSignal,
+) {
+  const catalogue = (await (await response(source.metadata, signal, 15_000)).json()) as
+    HorizonRelease | HorizonRelease[];
+  const release = Array.isArray(catalogue)
+    ? catalogue.find((entry) => entry?.tag_name === 'nightly')
+    : catalogue;
+  const build = /^Nightly (\d{4}-\d{2}-\d{2}) · ([a-f\d]{7,12})$/.exec(release?.name ?? '');
+  const asset = release?.assets?.find(({ name }) => name === archive);
   if (
     !build ||
     !asset ||
@@ -297,32 +316,50 @@ async function installBuild(root: string, emit: MinecraftLaunchEventSink, signal
     throw new Error('No se encontró una compilación de Horizon para esta plataforma.');
   }
   const tag = `nightly-${build[1]}-${build[2]}`;
-  const destination = join(activeRoot(root), tag);
-  if ((await lstat(binary(destination, 'horizon-client')).catch(() => null))?.isFile()) {
-    await inspectBuild(destination, signal);
-    return { folder: destination, tag };
+  const folder = join(activeRoot(root), tag);
+  if ((await lstat(binary(folder, 'horizon-client')).catch(() => null))?.isFile()) {
+    return { folder, tag };
+  }
+  const [sums, signatures] = await Promise.all([
+    response(`${source.assets}/SHA256SUMS`, signal).then(async (file) =>
+      Buffer.from(await file.arrayBuffer()),
+    ),
+    response(`${source.assets}/SHA256SUMS.v2.sig`, signal).then((file) => file.text()),
+  ]);
+  const hash = verifyHorizonRelease(tag, sums, signatures, archive);
+  const file = join(stage, archive);
+  let reported = 0;
+  emit({ type: 'phase', phase: 'downloading' });
+  progress(emit, 'Horizon', 0, asset.size, 'bytes');
+  await download(`${source.assets}/${archive}`, file, hash, signal, asset.size, (size) => {
+    if (size === asset.size || size - reported >= 512 * 1024) {
+      reported = size;
+      progress(emit, 'Horizon', size, asset.size, 'bytes');
+    }
+  });
+  return { folder, tag, file };
+}
+
+async function installBuild(root: string, emit: MinecraftLaunchEventSink, signal: AbortSignal) {
+  const archive = horizonArchive(process.platform, systemArchitecture());
+  if (!archive) {
+    throw new Error('Horizon no está disponible para esta plataforma.');
   }
   const stage = await mkdtemp(join(activeRoot(root), '.download-'));
   try {
-    const [sumFile, signatureFile] = await Promise.all([
-      response(`${repo}/nightly/SHA256SUMS`, signal),
-      response(`${repo}/nightly/SHA256SUMS.v2.sig`, signal),
-    ]);
-    const hash = verifyHorizonRelease(
+    const {
+      folder: destination,
       tag,
-      Buffer.from(await sumFile.arrayBuffer()),
-      await signatureFile.text(),
-      archive,
-    );
-    const file = join(stage, archive);
-    let reported = 0;
-    emit({ type: 'phase', phase: 'downloading' });
-    await download(`${repo}/nightly/${archive}`, file, hash, signal, asset.size, (size) => {
-      if (size === asset.size || size - reported >= 512 * 1024) {
-        reported = size;
-        progress(emit, 'Horizon', size, asset.size, 'bytes');
-      }
+      file,
+    } = await fetchBuild(root, stage, archive, githubRelease, emit, signal).catch(async () => {
+      signal.throwIfAborted();
+      await rm(join(stage, archive), { force: true });
+      return fetchBuild(root, stage, archive, mirrorRelease, emit, signal);
     });
+    if (!file) {
+      await inspectBuild(destination, signal);
+      return { folder: destination, tag };
+    }
     emit({ type: 'phase', phase: 'extract' });
     await unpack(file, stage);
     const folder = join(stage, archive.replace(/\.zip$|\.tar\.gz$/, ''));

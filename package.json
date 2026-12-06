@@ -13,9 +13,9 @@
     "channel": "stable",
     "repository": "BattlyLauncher/battlylauncher",
     "baseTag": "v3.1.1",
-    "build": 2,
-    "patchVersion": "3.1.1-patch2",
-    "notes": "## Crítico\n\nSe ha corregido la vulnerabilidad crítica **Minecraft2Shell**. Battly volverá a descargar la dependencia si Mojang la ha actualizado.\n\n## Battly Worlds y Battly Servers\n\n- En Worlds puedes escribir la IP de la sala o usar un servidor guardado aunque ya tengas Minecraft abierto.\n- En Battly Servers puedes instalar modpacks de Modrinth y CurseForge y elegir la versión exacta del modloader.\n\n## Más arreglos\n\n- Mejoras de arranque para NeoForge en macOS y diagnósticos más claros cuando falla la parte gráfica de Minecraft.\n- Battly Boost silencia la intro. También corregimos la versión de Minecraft que aparece junto a tus amigos y el resaltado del tutorial.\n- Al conectar Google Drive, Battly usa el navegador cuando está disponible y recurre a la ventana integrada si hace falta.\n- La primera vez que abras Battly tras cada parche, verás las novedades.\n\nGracias a quienes habéis pasado registros y probado los arreglos con nosotros.\n"
+    "build": 3,
+    "patchVersion": "3.1.1-patch3",
+    "notes": "- **Battly Skins.** Busca skins de la comunidad, filtra por modelo y etiquetas, guarda tus favoritas y aplícalas desde el launcher.\n- **Battly Mods.** Mejoramos el catálogo y la búsqueda. Si juegas con una cuenta Microsoft, el panel usa Modrinth.\n- **Descargas de modpacks.** Battly admite ZIP más grandes de CurseForge y usa el icono del manifiesto cuando está disponible.\n- **Battly Worlds.** Mejoramos la detección de salas en la lista LAN de Minecraft, incluso si ya tenías el juego abierto.\n- **Horizon.** Battly puede usar el servidor de descargas alternativo de Horizon si falla la descarga principal.\n- **Registros con mclo.gs.** Puedes subir el registro de Minecraft desde Battly y compartir el enlace cuando pidas ayuda.\n"
   },
   "engines": {
     "node": ">=22.13.0"

@@ -2,6 +2,7 @@ import type { AccountSummary } from '../../shared/accounts/account';
 import type {
   CapeLibrarySnapshot,
   CapeActionResult,
+  CommunitySkin,
   SkinLibrarySnapshot,
 } from '../../shared/skins/skin-contract';
 import {
@@ -13,6 +14,8 @@ import {
 } from 'skinview3d';
 import { askBattly } from '../ui/ask-modal';
 import { userErrorMessage } from '../ui/user-error';
+import { setUiText, translateUiText } from '../i18n/dialog-text';
+import '../styles/panels/skins-community.css';
 
 type AppearanceNotice = 'info' | 'success' | 'error';
 let notifyAppearance: (message: string, status: AppearanceNotice) => void = () => {};
@@ -218,9 +221,11 @@ function runCapeAction(
     });
 }
 
-function showSkin(url: string, model: 'default' | 'slim' = 'default'): void {
-  selectedSkinUrl = url;
-  selectedSkinModel = model;
+function showSkin(url: string, model: 'default' | 'slim' = 'default', remember = true): void {
+  if (remember) {
+    selectedSkinUrl = url;
+    selectedSkinModel = model;
+  }
   if (!skinViewer || !url) {
     return;
   }
@@ -369,7 +374,14 @@ async function renderSkinLibrary(snapshot: SkinLibrarySnapshot): Promise<void> {
   if (!snapshot.skins.some((skin) => skin.id === selectedSkinId)) {
     selectedSkinId = currentItem?.id ?? '';
     if (snapshot.currentSkinUrl) {
-      showSkin(currentItem?.url ?? snapshot.currentSkinUrl, currentItem?.model ?? 'default');
+      const url = currentItem?.url ?? snapshot.currentSkinUrl;
+      const model = currentItem?.model ?? 'default';
+      if (document.querySelector('[data-skin-community]:not([hidden])')) {
+        selectedSkinUrl = url;
+        selectedSkinModel = model;
+      } else {
+        showSkin(url, model);
+      }
     }
   }
   if (apply) {
@@ -398,6 +410,7 @@ async function renderSkinLibrary(snapshot: SkinLibrarySnapshot): Promise<void> {
     grid?.before(benefits);
   }
   if (benefits) {
+    benefits.hidden = grid?.hidden === true;
     benefits.textContent = snapshot.premium
       ? 'Battly+ · Skins y capas ilimitadas.'
       : 'Battly permite guardar 4 skins. Con Battly+ tienes skins y capas ilimitadas.';
@@ -524,7 +537,7 @@ function runSkinAction(
   const revision = accountRevision;
   const selectedBefore = selectedSkinId;
   document
-    .querySelectorAll<HTMLButtonElement>('[data-skin-apply], [data-skin-delete], .b-skin-add-card')
+    .querySelectorAll<HTMLButtonElement>('[data-skin-apply], [data-skin-delete], .b-skin-add-card, [data-community-apply]')
     .forEach((button) => {
       button.disabled = true;
     });
@@ -575,7 +588,265 @@ function runSkinAction(
       if (upload) {
         upload.disabled = upload.getAttribute('aria-label') === 'Límite de skins alcanzado';
       }
+      const communityApply = document.querySelector<HTMLButtonElement>('[data-community-apply]');
+      if (communityApply) {
+        communityApply.disabled = !document.querySelector('[data-community-results] [aria-pressed=true]');
+      }
     });
+}
+
+function communitySprite(skin: CommunitySkin): HTMLCanvasElement {
+  const sprite = document.createElement('canvas');
+  sprite.className = 'b-skin-community-sprite';
+  sprite.width = 25;
+  sprite.height = 32;
+  sprite.setAttribute('aria-hidden', 'true');
+  const context = sprite.getContext('2d');
+  if (!context) {return sprite;}
+  const image = new Image();
+  image.decoding = 'async';
+  image.onload = () => {
+    const modern = image.naturalWidth === image.naturalHeight;
+    const scale = image.naturalWidth / 64;
+    const arm = skin.model === 'slim' && modern ? 3 : 4;
+    const draw = (sx: number, sy: number, w: number, h: number, x: number, y: number) =>
+      context.drawImage(image, sx * scale, sy * scale, w * scale, h * scale, x, y, w, h);
+    draw(8, 8, 8, 8, 8, 0);
+    draw(40, 8, 8, 8, 8, 0);
+    draw(20, 20, 8, 12, 8, 8);
+    draw(44, 20, arm, 12, 8 - arm, 8);
+    draw(modern ? 36 : 44, modern ? 52 : 20, arm, 12, 16, 8);
+    draw(4, 20, 4, 12, 8, 20);
+    draw(modern ? 20 : 4, modern ? 52 : 20, 4, 12, 12, 20);
+    if (modern) {
+      draw(20, 36, 8, 12, 8, 8);
+      draw(44, 36, arm, 12, 8 - arm, 8);
+      draw(52, 52, arm, 12, 16, 8);
+      draw(4, 36, 4, 12, 8, 20);
+      draw(4, 52, 4, 12, 12, 20);
+    }
+  };
+  image.src = skin.url;
+  return sprite;
+}
+
+function readCommunityFavorites(storageKey: string): Map<string, CommunitySkin> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? '[]') as CommunitySkin[];
+    return new Map(saved.filter(skin => skin && /^[a-z0-9_-]{1,128}$/i.test(skin.id) &&
+      typeof skin.name === 'string' && typeof skin.author === 'string' &&
+      typeof skin.url === 'string' && skin.url.startsWith('https://cdn.battlylauncher.com/skins/'))
+      .map(skin => [skin.id, skin]));
+  } catch {
+    return new Map();
+  }
+}
+
+function bindCommunitySkins(panel: HTMLElement): () => void {
+  const form = panel.querySelector<HTMLFormElement>('form')!;
+  const results = panel.querySelector<HTMLElement>('[data-community-results]')!;
+  const status = panel.querySelector<HTMLElement>('[data-community-status]')!;
+  const pageLabel = panel.querySelector<HTMLElement>('[data-community-page]')!;
+  const tags = panel.querySelector<HTMLElement>('[data-community-tags]')!;
+  const previous = panel.querySelector<HTMLButtonElement>('[data-community-previous]')!;
+  const next = panel.querySelector<HTMLButtonElement>('[data-community-next]')!;
+  const apply = panel.querySelector<HTMLButtonElement>('[data-community-apply]')!;
+  const favoriteToggle = panel.querySelector<HTMLButtonElement>('[data-community-favorites]')!;
+  let selected: CommunitySkin | undefined;
+  let page = 1;
+  let revision = 0;
+  let loaded = false;
+  let tagsLoaded = false;
+  let tagsLoading = false;
+  let favoritesOnly = false;
+  let accountKey = '';
+  let favorites = new Map<string, CommunitySkin>();
+  let searchTimer: ReturnType<typeof setTimeout>;
+  const pageSize = 18;
+
+  const showSelected = (): void => {
+    if (selected) {showSkin(selected.url, selected.model, false);}
+  };
+  const filterFavorites = (query: string, model: string, sort: string, selectedTags: string[]) => {
+    const needle = query.trim().toLocaleLowerCase();
+    return [...favorites.values()].filter(skin =>
+      (!model || (model === 'alex' ? skin.model === 'slim' : skin.model === 'default')) &&
+      (!selectedTags.length || selectedTags.some(tag => skin.tags?.includes(tag))) &&
+      [skin.name, skin.author, skin.description, ...(skin.tags ?? [])].join(' ').toLocaleLowerCase().includes(needle),
+    ).sort((a, b) => sort === 'popular' ? b.downloads - a.downloads : sort === 'rated' ? b.rating - a.rating :
+      (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  };
+
+  function cardFor(skin: CommunitySkin): HTMLElement {
+    const card = document.createElement('article');
+    card.className = 'b-skin-community-card';
+    const choose = document.createElement('button');
+    choose.type = 'button';
+    choose.dataset.communitySelect = '';
+    choose.setAttribute('aria-pressed', 'false');
+    choose.title = skin.description || skin.name;
+    const label = document.createElement('span');
+    const name = document.createElement('strong');
+    name.textContent = skin.name;
+    const author = document.createElement('small');
+    author.textContent = skin.author;
+    label.append(name, author);
+    choose.append(communitySprite(skin), label);
+    choose.addEventListener('click', () => {
+      if (skinActionBusy) {return;}
+      selected = skin;
+      results.querySelector('[data-community-select][aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+      choose.setAttribute('aria-pressed', 'true');
+      apply.disabled = false;
+      showSelected();
+    });
+    const favorite = document.createElement('button');
+    favorite.type = 'button';
+    favorite.dataset.communityHeart = '';
+    const icon = document.createElement('i');
+    icon.setAttribute('aria-hidden', 'true');
+    favorite.append(icon);
+    function paintFavorite(): void {
+      const saved = favorites.has(skin.id);
+      favorite.setAttribute('aria-pressed', String(saved));
+      const title = translateUiText(saved ? 'Quitar de favoritos' : 'Añadir a favoritos');
+      favorite.setAttribute('aria-label', title);
+      favorite.title = title;
+      icon.className = saved ? 'fa-solid fa-heart' : 'fa-regular fa-heart';
+    }
+    paintFavorite();
+    favorite.addEventListener('click', () => {
+      const updated = new Map(favorites);
+      if (updated.has(skin.id)) {updated.delete(skin.id);}
+      else {updated.set(skin.id, skin);}
+      try {
+        localStorage.setItem(accountKey, JSON.stringify([...updated.values()].slice(-300)));
+        favorites = new Map([...updated].slice(-300));
+        if (favoritesOnly) {
+          favoriteToggle.focus();
+          void load(page);
+        }
+        else {paintFavorite();}
+      } catch {
+        status.hidden = false;
+        setUiText(status, 'No se pudieron guardar los favoritos.');
+      }
+    });
+    card.append(choose, favorite);
+    return card;
+  }
+
+  async function load(target: number): Promise<void> {
+    clearTimeout(searchTimer);
+    const request = ++revision;
+    const filters = new FormData(form);
+    const query = filters.get('query');
+    const model = filters.get('model');
+    const sort = filters.get('sort');
+    const selectedTags = filters.getAll('tags').filter((tag): tag is string => typeof tag === 'string');
+    if (typeof query !== 'string' || typeof model !== 'string' || typeof sort !== 'string') {
+      return;
+    }
+    selected = undefined;
+    apply.disabled = previous.disabled = next.disabled = true;
+    results.replaceChildren();
+    results.setAttribute('aria-busy', 'true');
+    status.hidden = false;
+    pageLabel.textContent = '';
+    setUiText(status, 'Cargando skins…');
+    try {
+      const saved = favoritesOnly ? filterFavorites(query, model, sort, selectedTags) : null;
+      const pages = Math.max(1, Math.ceil((saved?.length ?? 0) / pageSize));
+      const savedPage = Math.min(target, pages);
+      const response = saved ? {
+        page: savedPage, pages, skins: saved.slice((savedPage - 1) * pageSize, savedPage * pageSize),
+      } : await window.battly.getCommunitySkins(query, model, sort, target, selectedTags);
+      if (revision !== request) {return;}
+      page = response.page;
+      loaded = true;
+      previous.disabled = page <= 1;
+      next.disabled = page >= response.pages;
+      if (response.skins.length) {
+        setUiText(status, '');
+        status.hidden = true;
+        pageLabel.textContent = String(page) + ' / ' + String(response.pages);
+      } else {
+        setUiText(status, 'No se encontraron skins.');
+      }
+      results.replaceChildren(...response.skins.map(cardFor));
+      results.scrollTop = 0;
+    } catch {
+      if (revision === request) {
+        loaded = false;
+        setUiText(status, 'No se pudieron cargar las skins. Vuelve a intentarlo.');
+      }
+    } finally {
+      if (revision === request) {results.removeAttribute('aria-busy');}
+    }
+  }
+  async function loadTags(): Promise<void> {
+    if (tagsLoaded || tagsLoading) {return;}
+    tagsLoading = true;
+    try {
+      const list = await window.battly.getCommunitySkinTags();
+      for (const tag of list) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.name = 'tags';
+        input.value = tag;
+        label.append(input, tag);
+        tags.append(label);
+      }
+      tagsLoaded = list.length > 0;
+    } catch {
+      tags.replaceChildren();
+    } finally {
+      tagsLoading = false;
+    }
+  }
+  panel.querySelector('details')?.addEventListener('toggle', event => {
+    if ((event.currentTarget as HTMLDetailsElement).open) {void loadTags();}
+  });
+  form.addEventListener('submit', event => { event.preventDefault(); void load(1); });
+  form.addEventListener('change', event => {
+    if ((event.target as HTMLInputElement).name !== 'query') {void load(1);}
+  });
+  form.querySelector('[name=query]')?.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { void load(1); }, 320);
+  });
+  panel.querySelector('[data-community-clear]')?.addEventListener('click', () => {
+    form.reset();
+    void load(1);
+  });
+  favoriteToggle.addEventListener('click', () => {
+    favoritesOnly = favoriteToggle.getAttribute('aria-pressed') !== 'true';
+    favoriteToggle.setAttribute('aria-pressed', String(favoritesOnly));
+    void load(1);
+  });
+  previous.addEventListener('click', () => void load(page - 1));
+  next.addEventListener('click', () => void load(page + 1));
+  apply.addEventListener('click', () => {
+    const account = activeAccount;
+    const skin = selected;
+    if (account?.type !== 'battly' || !skin || skinActionBusy) {return;}
+    runSkinAction(() => window.battly.applyCommunitySkin(skin.id, account.uuid));
+  });
+  return () => {
+    const key = 'battly-skins-favorites:' + (activeAccount?.uuid ?? '');
+    if (accountKey !== key) {
+      accountKey = key;
+      favorites = readCommunityFavorites(key);
+      form.reset();
+      favoritesOnly = false;
+      favoriteToggle.setAttribute('aria-pressed', 'false');
+      void load(1);
+      return;
+    }
+    if (!loaded && !results.hasAttribute('aria-busy')) {void load(1);}
+    showSelected();
+  };
 }
 
 export function bindSkinCustomizer(
@@ -589,16 +860,20 @@ export function bindSkinCustomizer(
   }
   bound = true;
   const dialog = document.querySelector<HTMLElement>('[data-skin-dialog]');
+  const community = dialog?.querySelector<HTMLElement>('[data-skin-community]');
+  const openCommunity = community && bindCommunitySkins(community);
   document.querySelectorAll<HTMLButtonElement>('[data-appearance-tab]').forEach((tab) => {
     tab.addEventListener('click', () => {
       const capes = tab.dataset.appearanceTab === 'cape';
+      const browsing = tab.dataset.appearanceTab === 'community';
       document
         .querySelectorAll<HTMLElement>(
-          '[data-skin-grid], .b-skin-actions, .b-skin-current > .help-text',
+          '[data-skin-grid], [data-skin-benefits], .b-skin-actions, .b-skin-current > .help-text',
         )
         .forEach((el) => {
-          el.hidden = capes;
+          el.hidden = capes || browsing;
         });
+      if (community) {community.hidden = !browsing;}
       const panel = document.querySelector<HTMLElement>('[data-cape-panel]');
       if (panel) {
         panel.hidden = !capes;
@@ -609,6 +884,10 @@ export function bindSkinCustomizer(
       if (skinViewer) {
         skinViewer.playerObject.rotation.y = capes ? Math.PI : 0;
       }
+      const heading = dialog?.querySelector<HTMLElement>('.b-skin-current .b-skin-title');
+      if (heading) {setUiText(heading, browsing ? 'Vista previa' : 'Tu Skin Actual');}
+      if (browsing) {openCommunity?.();}
+      else if (selectedSkinUrl) {showSkin(selectedSkinUrl, selectedSkinModel);}
     });
   });
   document.querySelectorAll<HTMLButtonElement>('[data-skin-open]').forEach((button) => {

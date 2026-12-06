@@ -1,0 +1,262 @@
+.battly-sponsored[hidden] {
+  display: none !important;
+}
+
+.battly-sponsored {
+  min-width: 0;
+  position: relative;
+  margin-block: 0.75rem;
+}
+
+.battly-sponsored > a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+  padding: 0.7rem 0.85rem;
+  padding-inline-end: 2.85rem;
+  border: 1px solid #344860;
+  border-radius: 0.75rem;
+  background: #131e2d;
+  color: #eef4fc;
+  text-decoration: none;
+}
+
+.battly-sponsored > a:hover {
+  border-color: #74bce9;
+}
+
+.battly-sponsored > a:focus-visible {
+  outline: 2px solid #91d1ff;
+  outline-offset: 2px;
+}
+
+.battly-sponsored-dismiss {
+  position: absolute;
+  inset-block-start: 0.45rem;
+  inset-inline-end: 0.45rem;
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.4rem;
+  background: transparent;
+  color: #b6cadd;
+  cursor: pointer;
+  font: 1.15rem/1 system-ui;
+}
+
+.battly-sponsored-dismiss:hover,
+.battly-sponsored-dismiss:focus-visible {
+  background: #273951;
+  color: #fff;
+}
+
+.battly-sponsored-dismiss:focus-visible {
+  outline: 2px solid #91d1ff;
+}
+
+.battly-sponsored-dismiss-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.battly-sponsored-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.4rem 0.65rem 0.4rem 0.85rem;
+  border: 1px solid #344860;
+  border-radius: 0.65rem;
+  background: #131e2d;
+  color: #eef4fc;
+  font-size: 0.8rem;
+}
+
+.battly-sponsored-feedback > button {
+  min-block-size: 2rem;
+  padding-inline: 0.65rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: #273951;
+  color: #eef4fc;
+  cursor: pointer;
+  font: inherit;
+}
+
+.battly-sponsored-feedback > button:focus-visible {
+  outline: 2px solid #91d1ff;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .battly-sponsored-feedback {
+    animation: battly-sponsored-feedback-in 160ms ease-out;
+  }
+}
+
+@keyframes battly-sponsored-feedback-in {
+  from {
+    opacity: 0.65;
+    transform: translateY(3px);
+  }
+}
+
+.battly-sponsored img {
+  width: clamp(2.5rem, 11vw, 6rem);
+  max-width: 35%;
+  height: auto;
+  flex: none;
+  border-radius: 0.5rem;
+}
+
+.battly-sponsored--progress {
+  width: 100%;
+  margin: 0.6rem 0 0.85rem;
+}
+
+.battly-sponsored--progress[data-ad-layout='image-only'] > a > img,
+.battly-sponsored--progress[data-ad-layout='video'] > a > video {
+  display: block;
+  width: 100%;
+  max-height: min(24vh, 10rem);
+  object-fit: contain;
+  background: #101725;
+}
+
+.battly-sponsored--progress[data-ad-layout='video'] > a {
+  display: block;
+  overflow: hidden;
+  padding: 0;
+}
+
+.battly-sponsored--progress[data-ad-layout='video'] .battly-sponsored-dismiss {
+  background: #131e2d;
+}
+
+.battly-sponsored:not([data-ad-slot='home']) img {
+  width: clamp(6rem, 26vw, 19rem);
+}
+
+.battly-sponsored a > span {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.battly-sponsored small {
+  color: #b6cadd;
+  font-size: 0.7rem;
+}
+
+.battly-sponsored strong,
+.battly-sponsored a > span > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.battly-sponsored a > span > span {
+  color: #c6d6e8;
+  font-size: 0.8rem;
+}
+
+[data-mod-grid][data-ad-ready='false'] > [data-ad-slot='mods'] {
+  display: none !important;
+}
+
+.battly-sponsored--mod {
+  display: inline-block;
+  width: 100%;
+  margin: 0 0 1rem;
+  break-inside: avoid;
+  vertical-align: top;
+}
+
+.b-mods-mod-grid .battly-sponsored--mod > a.b-mods-mod-item {
+  display: flex;
+  align-items: flex-start;
+  min-height: 92px;
+  margin: 0;
+  padding: 16px 3rem 16px 16px;
+  border-color: #3a485a;
+  background: #192033;
+}
+
+.b-mods-mod-grid .battly-sponsored--mod > a:hover {
+  border-color: #74bce9;
+  background: #1b2740;
+}
+
+.b-mods-mod-grid .battly-sponsored--mod > a > img {
+  float: none;
+  width: min(36%, 148px);
+  height: auto;
+  max-width: 36%;
+  margin: 0;
+  object-fit: contain;
+}
+
+.battly-sponsored--mod > a > span {
+  flex: 1;
+}
+
+.battly-sponsored--mod small,
+.battly-sponsored[data-ad-layout='image-only'] small {
+  color: #ffe48e;
+  font-weight: 650;
+}
+
+.battly-sponsored--mod a > span > span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.battly-sponsored[data-ad-layout='image-only'] > a {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+}
+
+.battly-sponsored[data-ad-layout='image-only'] > a > img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  margin: 0;
+  height: auto;
+  border-radius: 0;
+  object-fit: contain;
+}
+
+.battly-sponsored[data-ad-layout='image-only'] > a > span {
+  position: absolute;
+  inset-block-end: 0.4rem;
+  inset-inline-start: 0.5rem;
+  padding: 0.12rem 0.38rem;
+  border-radius: 0.28rem;
+  background: #101927f5;
+}
+
+.battly-sponsored[data-ad-layout='image-only'] > .battly-sponsored-dismiss {
+  background: #101927f5;
+  color: #eef4fc;
+}
+
+.b-mods-mod-grid .battly-sponsored--mod[data-ad-layout='image-only'] > a.b-mods-mod-item {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}

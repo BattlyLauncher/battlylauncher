@@ -1,4 +1,4 @@
-import { readBoundedResponse } from '../network/read-bounded-response';
+import { readBoundedResponse, readBoundedResponseBytes } from '../network/read-bounded-response';
 import { nativeImage } from 'electron';
 import { readBattlyPremium } from '../auth/battly-auth-common';
 import { readFile, stat } from 'node:fs/promises';
@@ -7,12 +7,18 @@ import { OfflineSnapshotCache } from '../network/offline-snapshot-cache';
 import type {
   CapeActionResult,
   CapeLibrarySnapshot,
+  CommunitySkinPage,
   SkinActionResult,
   SkinLibraryItem,
   SkinLibrarySnapshot,
 } from '../../shared/skins/skin-contract';
+import { normalizeSkinId } from '../../shared/skins/skin-contract';
 
 const maximumSkinBytes = 1024 * 1024;
+const communityUrl = 'https://battlylauncher.com/api/skins';
+const skinTags = (value: unknown): string[] => Array.isArray(value)
+  ? [...new Set(value.filter((tag): tag is string => typeof tag === 'string' && /^[a-z0-9-]{1,24}$/.test(tag)))].slice(0, 40)
+  : [];
 
 function validateRenderablePng(bytes: Buffer, width: number, height: number): void {
   const image = nativeImage.createFromBuffer(bytes);
@@ -36,6 +42,12 @@ function own(source: Record<string, unknown>, key: string): unknown {
 
 function text(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : fallback;
+}
+
+function assertSkinSlot(library: SkinLibrarySnapshot): void {
+  if (library.limitReached) {
+    throw new Error('Has alcanzado el límite de 4 skins. Con Battly+ tienes skins y capas ilimitadas.');
+  }
 }
 
 function safeUrl(value: unknown, baseUrl: URL): string | null {
@@ -327,13 +339,79 @@ export class SkinService {
     if (!info.isFile() || info.size > maximumSkinBytes) {
       throw new TypeError('La skin debe ser un PNG de hasta 1 MB');
     }
+    assertSkinSlot(await this.snapshot(token, username, premium));
+    const data = await this.#uploadBytes(token, await readFile(path));
+    return {
+      message: text(own(data, 'message'), 'Skin subida correctamente'),
+      snapshot: await this.snapshot(token, username, premium),
+    };
+  }
+
+  async communityTags(): Promise<readonly string[]> {
+    const response = await this.fetcher(communityUrl + '/meta/tags', { redirect: 'error', signal: AbortSignal.timeout(10000) });
+    const data = await responseJson(response);
+    return response.ok && data.success === true ? skinTags(data.data) : [];
+  }
+
+  async community(query: unknown, model: unknown, sort: unknown, page: unknown, tags?: unknown): Promise<CommunitySkinPage> {
+    const requestedPage = typeof page === 'number' && Number.isSafeInteger(page) ? Math.min(1000, Math.max(1, page)) : 1;
+    const url = new URL(communityUrl);
+    url.searchParams.set('limit', '18');
+    url.searchParams.set('page', String(requestedPage));
+    if (typeof query === 'string' && query.trim()) {url.searchParams.set('q', query.trim().slice(0, 100));}
+    if (model === 'alex' || model === 'steve') {url.searchParams.set('model', model);}
+    if (sort === 'popular' || sort === 'rated') {url.searchParams.set('sortBy', sort);}
+    const selectedTags = skinTags(tags);
+    if (selectedTags.length) {url.searchParams.set('tags', selectedTags.join(','));}
+    const response = await this.fetcher(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
+    const data = await responseJson(response);
+    if (!response.ok || data.success !== true || !Array.isArray(data.data)) {throw new Error('No se pudieron cargar las skins');}
+    const pagination = object(data.pagination);
+    return {
+      page: requestedPage,
+      pages: typeof pagination.pages === 'number' && Number.isSafeInteger(pagination.pages) ? Math.max(1, Math.min(1000, pagination.pages)) : 1,
+      skins: data.data.slice(0, 18).flatMap(value => {
+        const skin = object(value);
+        const id = text(skin.skinId);
+        const image = safeUrl(skin.fileUrl, new URL(communityUrl));
+        if (skin.visibility !== 'public' || !/^[A-Za-z0-9_-]{1,128}$/.test(id) || !image) {return [];}
+        const url = new URL(image);
+        if (url.origin !== 'https://cdn.battlylauncher.com' || url.username || url.password || !url.pathname.startsWith('/skins/')) {return [];}
+        return [{
+          id, url: image, name: text(skin.name, id).slice(0, 128),
+          author: text(skin.ownerUsername).slice(0, 128),
+          description: text(skin.description).slice(0, 600),
+          tags: skinTags(skin.tags),
+          downloads: Math.max(0, Number.isSafeInteger(skin.downloads) ? Number(skin.downloads) : 0),
+          rating: Math.min(5, Math.max(0, Number(object(skin.rating).average) || 0)),
+          createdAt: text(skin.createdAt).slice(0, 32),
+          model: skin.model === 'alex' ? 'slim' as const : 'default' as const,
+        }];
+      }),
+    };
+  }
+
+  async applyCommunity(token: string, username: string, premium: boolean, value: unknown): Promise<SkinActionResult> {
+    const id = normalizeSkinId(value);
     const library = await this.snapshot(token, username, premium);
-    if (library.limitReached) {
-      throw new Error(
-        'Has alcanzado el límite de 4 skins. Con Battly+ tienes skins y capas ilimitadas.',
-      );
+    if (library.skins.some(skin => skin.id === id)) {return this.set(token, username, premium, id);}
+    assertSkinSlot(library);
+    const response = await this.fetcher(`${communityUrl}/${id}/download`, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('No se pudo descargar la skin');
     }
-    const bytes = await readFile(path);
+    const bytes = await readBoundedResponseBytes(response, maximumSkinBytes);
+    const uploaded = await this.#uploadBytes(token, bytes);
+    const skinId = normalizeSkinId(own(uploaded, 'skinID') ?? own(uploaded, 'skinId'));
+    await this.snapshot(token, username, premium);
+    return this.set(token, username, premium, skinId);
+  }
+
+  async #uploadBytes(token: string, bytes: Buffer): Promise<Record<string, unknown>> {
     if (
       bytes.length > maximumSkinBytes ||
       bytes.length < 24 ||
@@ -348,7 +426,7 @@ export class SkinService {
     }
     validateRenderablePng(bytes, width, height);
     const form = new FormData();
-    form.append('skin', new Blob([bytes], { type: 'image/png' }), 'skin.png');
+    form.append('skin', new Blob([Uint8Array.from(bytes)], { type: 'image/png' }), 'skin.png');
     form.append('token', token);
     const response = await this.fetcher(new URL('api/v2/skin/subir', this.#baseUrl), {
       method: 'POST',
@@ -360,10 +438,7 @@ export class SkinService {
     if (!response.ok || own(data, 'status') !== 200) {
       throw new Error(text(own(data, 'message'), 'No se pudo subir la skin'));
     }
-    return {
-      message: text(own(data, 'message'), 'Skin subida correctamente'),
-      snapshot: await this.snapshot(token, username, premium),
-    };
+    return data;
   }
 
   async set(
