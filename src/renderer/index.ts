@@ -1,3 +1,4 @@
+import { mountSupportLauncher } from './social/support-launcher';
 import { musicOverlayEnabled } from '../shared/music/music-features';
 import { horizonArchive, horizonMinecraftVersion } from '../shared/minecraft/horizon';
 import { bindMusicOverlayWindow } from './music/music-overlay-window';
@@ -18200,6 +18201,8 @@ function bindMusic(): void {
 
 function mountLauncher(): void {
   mountSupportConsent();
+  mountSupportLauncher(panel => activatePanel(panel, false));
+  window.battly.onSupportAccountsChanged(() => { void renderAccounts(); });
   const presenceObserver = new MutationObserver(updateDiscordUiContext);
   document
     .querySelectorAll(

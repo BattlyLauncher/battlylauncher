@@ -1,4 +1,5 @@
 import type { AdSlot, BattlyAd } from '../shared/battly-ads';
+import type { SupportMirrorCommand, SupportLauncherSnapshot } from '../shared/social/support-launcher';
 import { createIpcInvoker } from '../shared/ipc-errors';
 import type { NoticeSettings as ImportedNoticeSettings } from '../shared/notifications';
 import type { NoticeSnapshot as ImportedNoticeSnapshot } from '../shared/notifications';
@@ -926,6 +927,16 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
     ipcRenderer.on(desktopChannels.socialChanged, handler);
     return () => ipcRenderer.removeListener(desktopChannels.socialChanged, handler);
   },
+  onSupportSessionEnded: (listener: () => void) => {
+    const handler = (): void => listener();
+    ipcRenderer.on(desktopChannels.supportSessionEnded, handler);
+    return () => ipcRenderer.removeListener(desktopChannels.supportSessionEnded, handler);
+  },
+  onSupportAccountsChanged: (listener: () => void) => {
+    const handler = (): void => listener();
+    ipcRenderer.on(desktopChannels.supportAccountsChanged, handler);
+    return () => ipcRenderer.removeListener(desktopChannels.supportAccountsChanged, handler);
+  },
   getNotifications: () =>
     invokeDesktop(desktopChannels.notices) as ReturnType<BattlyDesktopApi['getNotifications']>,
   readNotification: (id: string | null) =>
@@ -979,6 +990,14 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
     ipcRenderer.on(desktopChannels.socialRealtimeState, handler);
     return () => ipcRenderer.removeListener(desktopChannels.socialRealtimeState, handler);
   },
+  onSupportLauncher: (listener: (command: SupportMirrorCommand) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: SupportMirrorCommand): void => listener(value);
+    ipcRenderer.on(desktopChannels.supportMirrorCommand, handler);
+    return () => ipcRenderer.off(desktopChannels.supportMirrorCommand, handler);
+  },
+  publishSupportLauncher: (id: string, snapshot: SupportLauncherSnapshot, request?: string, error?: string): void => {
+    ipcRenderer.send(desktopChannels.supportMirrorUpdate, { id, snapshot, request, error });
+  },
   onSupportConsentRequest: (listener: (request: { id: string; expiresAt: number }) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, value: unknown): void => {
       if (!value || typeof value !== 'object') {
@@ -999,6 +1018,7 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
   },
   respondSupportConsent: (id: string, accepted: boolean) =>
     invokeDesktop(desktopChannels.supportConsentResponse, id, accepted) as Promise<void>,
+  endSupportSession: () => invokeDesktop(desktopChannels.endSupportSession) as Promise<void>,
   onRemoteLaunchRequested: (listener: (request: RemoteLaunchRequest) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, value: unknown): void => {
       try {

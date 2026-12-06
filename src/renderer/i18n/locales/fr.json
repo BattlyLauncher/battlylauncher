@@ -7933,7 +7933,11 @@
     "text1503": "Toute personne disposant du lien pourra lire le journal.",
     "text1504": "Envoi sur mclo.gs…",
     "text1505": "Lien copié.",
-    "text1506": "Impossible d’envoyer le journal sur mclo.gs."
+    "text1506": "Impossible d’envoyer le journal sur mclo.gs.",
+    "text1507": "Pendant 10 minutes, l’assistance peut voir et contrôler Minecraft et les sections partagées du lanceur et gérer les fichiers, journaux, réglages, serveurs et salons de Battly. Elle peut voir tes profils enregistrés. Tu dois confirmer sur cet appareil tout changement ou retrait de compte. Tu peux mettre fin à la session à tout moment.",
+    "text1508": "Autoriser l’assistance à activer ce compte ?",
+    "text1509": "Autoriser l’assistance à retirer ce compte de cet appareil ?",
+    "text1510": "Terminer l’assistance à distance"
   },
   "startupUpdates": {
     "text1": "Préparation de Battly",

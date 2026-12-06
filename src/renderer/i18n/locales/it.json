@@ -7933,7 +7933,11 @@
     "text1503": "Chiunque abbia il link potrà leggere il log.",
     "text1504": "Caricamento su mclo.gs…",
     "text1505": "Link copiato.",
-    "text1506": "Impossibile caricare il log su mclo.gs."
+    "text1506": "Impossibile caricare il log su mclo.gs.",
+    "text1507": "Per 10 minuti l’assistenza potrà vedere e controllare Minecraft e le sezioni condivise del launcher e gestire file, registri, impostazioni, server e stanze di Battly. Potrà vedere i profili salvati. Per cambiare o rimuovere un account serve la tua conferma su questo dispositivo. Puoi terminare la sessione in qualsiasi momento.",
+    "text1508": "Vuoi consentire all’assistenza di attivare questo account?",
+    "text1509": "Vuoi consentire all’assistenza di rimuovere questo account dal dispositivo?",
+    "text1510": "Termina assistenza remota"
   },
   "startupUpdates": {
     "text1": "Preparazione di Battly",

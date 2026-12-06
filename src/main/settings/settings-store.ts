@@ -22,6 +22,7 @@ import { normalizeThemeSound, type BattlyTheme } from '../../shared/themes/theme
 import { writeFileAtomically } from '../files/atomic-file';
 import { readProfileValuesFile } from '../storage/profile-values-file';
 import { enqueueProfileWrite } from '../storage/profile-write-queue';
+import type { SupportRuntime } from '../social/remote-settings';
 
 export interface GoogleDriveCredentials {
   readonly accessToken: string;
@@ -69,6 +70,12 @@ function databaseValue(
 
 function truthyLegacy(value: JsonValue | undefined): boolean {
   return value === true || value === 1 || value === 'true' || value === '1';
+}
+
+function storeEntry(stores: Record<string, JsonValue>, storeName: string, value: Record<string, JsonValue>): JsonValue {
+  const store = jsonObject(own(stores, storeName));
+  const entryKey = Object.keys(store)[0] ?? 'key';
+  return { ...store, [entryKey]: { ...jsonObject(store[entryKey]), key: 1234, value } };
 }
 
 function googleTokenObject(value: JsonValue | undefined): Record<string, JsonValue> {
@@ -206,12 +213,6 @@ export class SettingsStore {
       delete privacyWithoutPin.protectRemoteCommands;
       delete privacyWithoutPin.protectGlobalLogout;
       const stores = jsonObject(own(values, 'dbStores'));
-      const storeEntry = (storeName: string, value: Record<string, JsonValue>): JsonValue => {
-        const store = jsonObject(own(stores, storeName));
-        const entryKey = Object.keys(store)[0] ?? 'key';
-        const previousEntry = jsonObject(own(store, entryKey));
-        return { ...store, [entryKey]: { ...previousEntry, key: 1234, value } };
-      };
       const next: Record<string, JsonValue> = {
         ...values,
         'theme-color': draft.visual.buttonColor,
@@ -240,12 +241,12 @@ export class SettingsStore {
         'worlds-preferences': { ...draft.runtime.worlds },
         dbStores: {
           ...stores,
-          ram: storeEntry('ram', {
+          ram: storeEntry(stores, 'ram', {
             uuid: '1234',
             ramMin: String(draft.runtime.ramMinGb),
             ramMax: String(draft.runtime.ramMaxGb),
           }),
-          screen: storeEntry('screen', {
+          screen: storeEntry(stores, 'screen', {
             uuid: '1234',
             screen: {
               fullscreen: draft.runtime.windowFullscreen,
@@ -253,7 +254,7 @@ export class SettingsStore {
               height: String(draft.runtime.windowHeight),
             },
           }),
-          launcher: storeEntry('launcher', {
+          launcher: storeEntry(stores, 'launcher', {
             uuid: '1234',
             launcher: {
               close: draft.runtime.hideLauncherOnGameStart ? 'close-launcher' : 'open-launcher',
@@ -269,6 +270,54 @@ export class SettingsStore {
       await writeFileAtomically(this.#path, `${JSON.stringify(next, null, 2)}\n`, randomUUID());
     });
     return this.snapshot();
+  }
+
+  async saveSupportRuntime(patch: Partial<SupportRuntime>, premium: boolean, signal: AbortSignal): Promise<void> {
+    await this.#enqueue(async () => {
+      const values = await readProfileValuesFile(this.#path);
+      signal.throwIfAborted();
+      const stores = jsonObject(values.dbStores);
+      const ram = databaseValue(values, 'ram');
+      const automatic = patch.autoRamEnabled ?? truthyLegacy(values['b-auto-ram-enabled']);
+      if (patch.ramMinGb !== undefined || patch.ramMaxGb !== undefined) {
+        if (automatic) throw new Error('remote_ram_automatic');
+        const minimum = patch.ramMinGb ?? Number(ram.ramMin ?? 0.5);
+        const maximum = patch.ramMaxGb ?? Number(ram.ramMax ?? 2);
+        const installedGb = Math.max(0.5, Math.floor(this.#systemMemory().totalBytes / 1024 ** 3));
+        if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum < 0.5 ||
+            maximum < minimum || maximum > Math.min(64, installedGb)) throw new Error('remote_ram_invalid');
+        stores.ram = storeEntry(stores, 'ram', { ...ram, uuid: ram.uuid ?? '1234', ramMin: String(minimum), ramMax: String(maximum) });
+      }
+      if ((patch.startupSoundEnabled === true || patch.launchBoostEnabled === true) && !premium) throw new Error('remote_settings_premium');
+      if (patch.windowFullscreen !== undefined || patch.windowWidth !== undefined || patch.windowHeight !== undefined) {
+        const screen = databaseValue(values, 'screen');
+        stores.screen = storeEntry(stores, 'screen', { ...screen, uuid: screen.uuid ?? '1234',
+          screen: { ...jsonObject(screen.screen),
+            ...(patch.windowFullscreen !== undefined ? { fullscreen: patch.windowFullscreen } : {}),
+            ...(patch.windowWidth !== undefined ? { width: String(patch.windowWidth) } : {}),
+            ...(patch.windowHeight !== undefined ? { height: String(patch.windowHeight) } : {}),
+          } });
+      }
+      if (patch.hideLauncherOnGameStart !== undefined || patch.minimizeWhilePreparing !== undefined ||
+          patch.downloadConcurrency !== undefined) {
+        const launcher = databaseValue(values, 'launcher');
+        stores.launcher = storeEntry(stores, 'launcher', { ...launcher, uuid: launcher.uuid ?? '1234',
+          launcher: { ...jsonObject(launcher.launcher),
+            ...(patch.hideLauncherOnGameStart !== undefined ? { close: patch.hideLauncherOnGameStart ? 'close-launcher' : 'open-launcher' } : {}),
+            ...(patch.minimizeWhilePreparing !== undefined ? { minimizeWhilePreparing: patch.minimizeWhilePreparing } : {}),
+            ...(patch.downloadConcurrency !== undefined ? { downloadFileMultiple: patch.downloadConcurrency } : {}),
+          } });
+      }
+      const next = { ...values,
+        ...(patch.windowFullscreen !== undefined || patch.windowWidth !== undefined || patch.windowHeight !== undefined ||
+          patch.ramMinGb !== undefined || patch.ramMaxGb !== undefined || patch.hideLauncherOnGameStart !== undefined ||
+          patch.minimizeWhilePreparing !== undefined || patch.downloadConcurrency !== undefined ? { dbStores: stores } : {}),
+        ...(patch.autoRamEnabled !== undefined ? { 'b-auto-ram-enabled': String(patch.autoRamEnabled) } : {}),
+        ...(patch.startupSoundEnabled !== undefined ? { 'startup-sound-enabled': patch.startupSoundEnabled } : {}),
+        ...(patch.launchBoostEnabled !== undefined ? { launchboost: patch.launchBoostEnabled } : {}),
+      };
+      await writeFileAtomically(this.#path, JSON.stringify(next, null, 2) + '\n', randomUUID());
+    });
   }
 
   async jvmArgs(): Promise<JvmArgsConfig> {

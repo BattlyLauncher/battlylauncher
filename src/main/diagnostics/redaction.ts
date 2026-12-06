@@ -85,3 +85,15 @@ function sanitize(
 export function sanitizeDiagnosticValue(value: unknown): unknown {
   return sanitize(value, 0, new WeakSet<object>(), { left: 500 });
 }
+
+/** Support previews include game chat, crash output and third-party mod logs, unlike our own telemetry. */
+export function redactSupportText(value: string, knownSecret = ''): string {
+  const text = knownSecret ? value.replaceAll(knownSecret, '[REDACTED]') : value;
+  return redactLogText(text)
+    .replace(/^.*(?:\[CHAT\]|\[Not Secure\] <|-----BEGIN .*PRIVATE KEY-----|-----END .*PRIVATE KEY-----).*$/gim, '[REDACTED]')
+    .replace(/^[A-Za-z0-9+/=]{60,}$/gm, '[REDACTED]')
+    .replace(/("(?:[^"\r\n]*(?:api[_-]?key|access[_-]?key|credential|session[_-]?id|pinHash)[^"\r\n]*)"\s*:\s*)"(?:\\.|[^"\\])*"/gi, '$1"[REDACTED]"')
+    .replace(/^.*\b(?:authorization|cookie|credential|session[_-]?id|access[_-]?key|pinHash)\s*[:=]\s*[^,\r\n]+.*$/gim, '[REDACTED]')
+    .replace(/\b[A-Za-z]:\\\\(?:[^\\\s"<>]+\\\\)*[^\\\s"<>]*/g, '[REDACTED_PATH]')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[REDACTED_ADDRESS]');
+}

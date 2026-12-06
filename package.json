@@ -9,10 +9,13 @@
   "main": "bootstrap/entry.cjs",
   "battlyBuild": 1,
   "battlyUpdate": {
-    "type": "full",
+    "type": "patch",
     "channel": "stable",
     "repository": "BattlyLauncher/battlylauncher",
-    "notes": "- **Seguridad.** Actualizamos las dependencias de Battly para corregir vulnerabilidades de gravedad alta.\n- **Battly Skins.** Busca skins de la comunidad, filtra por modelo y etiquetas, guarda tus favoritas y aplícalas desde el launcher.\n- **Battly Mods.** Mejoramos el catálogo y la búsqueda. Si juegas con una cuenta Microsoft, el panel usa Modrinth.\n- **Descargas de modpacks.** Battly admite ZIP más grandes de CurseForge y usa el icono del manifiesto cuando está disponible.\n- **Battly Worlds.** Mejoramos la detección de salas en la lista LAN de Minecraft, incluso si ya tenías el juego abierto.\n- **Horizon.** Battly puede usar el servidor de descargas alternativo de Horizon si falla la descarga principal.\n- **Registros con mclo.gs.** Puedes subir el registro de Minecraft desde Battly y compartir el enlace cuando pidas ayuda.\n"
+    "notes": "- **Battly Remote.** La asistencia autorizada admite cuentas, ajustes, archivos, registros y las vistas del launcher y Minecraft.",
+    "baseTag": "v3.1.2",
+    "build": 2,
+    "patchVersion": "3.1.2-patch2"
   },
   "engines": {
     "node": ">=22.13.0"

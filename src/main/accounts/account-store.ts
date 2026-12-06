@@ -151,8 +151,9 @@ export class AccountStore {
     });
   }
 
-  select(uuid: string): Promise<AccountCollection> {
+  select(uuid: string, check?: (collection: AccountCollection) => void): Promise<AccountCollection> {
     return this.#mutate(uuid, (values, accounts) => {
+      check?.(accounts);
       if (!accounts.accounts.some((account) => account.uuid === uuid)) {
         throw new TypeError('Account not found');
       }
@@ -160,8 +161,9 @@ export class AccountStore {
     });
   }
 
-  remove(uuid: string): Promise<AccountCollection> {
+  remove(uuid: string, check?: (collection: AccountCollection) => void): Promise<AccountCollection> {
     return this.#mutate(uuid, (values, accounts) => {
+      check?.(accounts);
       if (!accounts.accounts.some((account) => account.uuid === uuid)) {
         throw new TypeError('Account not found');
       }
@@ -176,7 +178,7 @@ export class AccountStore {
           Array.isArray(candidate) ||
           candidate.uuid !== uuid,
       );
-      if (values['selected-account'] === uuid) {
+      if (accounts.selectedAccountUuid === uuid) {
         delete values['selected-account'];
       }
     });

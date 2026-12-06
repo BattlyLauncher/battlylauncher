@@ -24158,6 +24158,70 @@
         "zh": "无法将日志上传到 mclo.gs。"
       },
       "sourceLanguage": "es"
+    },
+    {
+      "source": "Durante 10 minutos, soporte podrá ver y controlar Minecraft y las secciones compartidas del launcher y gestionar archivos, registros, ajustes, servidores y salas de Battly. Podrá ver tus perfiles guardados. Cambiar o quitar una cuenta requiere que lo confirmes en este equipo. Puedes terminar la sesión cuando quieras.",
+      "translations": {
+        "es": "Durante 10 minutos, soporte podrá ver y controlar Minecraft y las secciones compartidas del launcher y gestionar archivos, registros, ajustes, servidores y salas de Battly. Podrá ver tus perfiles guardados. Cambiar o quitar una cuenta requiere que lo confirmes en este equipo. Puedes terminar la sesión cuando quieras.",
+        "en": "For 10 minutes, support can view and control Minecraft and shared launcher sections and manage Battly files, logs, settings, servers and rooms. Support can see your saved profiles. Switching or removing an account requires your confirmation on this device. You can end the session at any time.",
+        "pt": "Durante 10 minutos, o suporte pode ver e controlar o Minecraft e as secções partilhadas do launcher e gerir ficheiros, registos, definições, servidores e salas do Battly. Pode ver os teus perfis guardados. Tens de confirmar neste dispositivo qualquer mudança ou remoção de conta. Podes terminar a sessão a qualquer momento.",
+        "fr": "Pendant 10 minutes, l’assistance peut voir et contrôler Minecraft et les sections partagées du lanceur et gérer les fichiers, journaux, réglages, serveurs et salons de Battly. Elle peut voir tes profils enregistrés. Tu dois confirmer sur cet appareil tout changement ou retrait de compte. Tu peux mettre fin à la session à tout moment.",
+        "de": "Der Support kann 10 Minuten lang Minecraft und die freigegebenen Bereiche des Launchers ansehen und steuern und Battly-Dateien, Protokolle, Einstellungen, Server und Räume verwalten. Gespeicherte Profile sind sichtbar. Das Wechseln oder Entfernen eines Kontos musst du auf diesem Gerät bestätigen. Du kannst die Sitzung jederzeit beenden.",
+        "it": "Per 10 minuti l’assistenza potrà vedere e controllare Minecraft e le sezioni condivise del launcher e gestire file, registri, impostazioni, server e stanze di Battly. Potrà vedere i profili salvati. Per cambiare o rimuovere un account serve la tua conferma su questo dispositivo. Puoi terminare la sessione in qualsiasi momento.",
+        "ru": "В течение 10 минут поддержка сможет видеть Minecraft и общие разделы лаунчера и управлять ими, и управлять файлами, журналами, настройками, серверами и комнатами Battly. Сохранённые профили будут видны. Смену или удаление аккаунта нужно подтвердить на этом устройстве. Сеанс можно завершить в любой момент.",
+        "ja": "10 分間、サポート担当者は Minecraft とランチャーの共有画面の表示と操作、Battly のファイル、ログ、設定、サーバー、ルームの管理ができます。保存済みのプロフィールも表示されます。アカウントの切り替えや削除には、この端末での確認が必要です。セッションはいつでも終了できます。",
+        "ar": "لمدة 10 دقائق، يمكن للدعم مشاهدة Minecraft والأقسام المشتركة في المشغّل والتحكم بها وإدارة ملفات Battly وسجلاته وإعداداته وخوادمه وغرفه. يمكنه رؤية ملفاتك الشخصية المحفوظة. يتطلب تبديل الحساب أو إزالته تأكيدك على هذا الجهاز. يمكنك إنهاء الجلسة في أي وقت.",
+        "zh": "在 10 分钟内，支持人员可以查看和控制 Minecraft 以及启动器中共享的页面，并管理 Battly 的文件、日志、设置、服务器和房间。支持人员可以查看已保存的个人资料。切换或移除账号需要你在此设备上确认。你可以随时结束会话。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "¿Permitir que soporte active esta cuenta?",
+      "translations": {
+        "es": "¿Permitir que soporte active esta cuenta?",
+        "en": "Allow support to switch to this account?",
+        "pt": "Permitir que o suporte ative esta conta?",
+        "fr": "Autoriser l’assistance à activer ce compte ?",
+        "de": "Darf der Support zu diesem Konto wechseln?",
+        "it": "Vuoi consentire all’assistenza di attivare questo account?",
+        "ru": "Разрешить поддержке переключиться на этот аккаунт?",
+        "ja": "サポートがこのアカウントに切り替えることを許可しますか？",
+        "ar": "هل تسمح للدعم بالتبديل إلى هذا الحساب؟",
+        "zh": "允许支持人员切换到此账号吗？"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "¿Permitir que soporte quite esta cuenta de este dispositivo?",
+      "translations": {
+        "es": "¿Permitir que soporte quite esta cuenta de este dispositivo?",
+        "en": "Allow support to remove this account from this device?",
+        "pt": "Permitir que o suporte remova esta conta deste dispositivo?",
+        "fr": "Autoriser l’assistance à retirer ce compte de cet appareil ?",
+        "de": "Darf der Support dieses Konto von diesem Gerät entfernen?",
+        "it": "Vuoi consentire all’assistenza di rimuovere questo account dal dispositivo?",
+        "ru": "Разрешить поддержке убрать этот аккаунт с устройства?",
+        "ja": "サポートがこの端末からアカウントを削除することを許可しますか？",
+        "ar": "هل تسمح للدعم بإزالة هذا الحساب من هذا الجهاز؟",
+        "zh": "允许支持人员从此设备移除此账号吗？"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Terminar asistencia remota",
+      "translations": {
+        "es": "Terminar asistencia remota",
+        "en": "End remote support",
+        "pt": "Terminar assistência remota",
+        "fr": "Terminer l’assistance à distance",
+        "de": "Remote-Support beenden",
+        "it": "Termina assistenza remota",
+        "ru": "Завершить удалённую поддержку",
+        "ja": "リモートサポートを終了",
+        "ar": "إنهاء الدعم عن بُعد",
+        "zh": "结束远程支持"
+      },
+      "sourceLanguage": "es"
     }
   ]
 }

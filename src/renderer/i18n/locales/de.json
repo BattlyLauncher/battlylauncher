@@ -7933,7 +7933,11 @@
     "text1503": "Jeder mit dem Link kann das Protokoll lesen.",
     "text1504": "Wird auf mclo.gs hochgeladen…",
     "text1505": "Link kopiert.",
-    "text1506": "Das Protokoll konnte nicht auf mclo.gs hochgeladen werden."
+    "text1506": "Das Protokoll konnte nicht auf mclo.gs hochgeladen werden.",
+    "text1507": "Der Support kann 10 Minuten lang Minecraft und die freigegebenen Bereiche des Launchers ansehen und steuern und Battly-Dateien, Protokolle, Einstellungen, Server und Räume verwalten. Gespeicherte Profile sind sichtbar. Das Wechseln oder Entfernen eines Kontos musst du auf diesem Gerät bestätigen. Du kannst die Sitzung jederzeit beenden.",
+    "text1508": "Darf der Support zu diesem Konto wechseln?",
+    "text1509": "Darf der Support dieses Konto von diesem Gerät entfernen?",
+    "text1510": "Remote-Support beenden"
   },
   "startupUpdates": {
     "text1": "Battly wird vorbereitet",

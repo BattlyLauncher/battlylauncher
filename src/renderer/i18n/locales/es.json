@@ -7503,7 +7503,11 @@
     "text1503": "Cualquiera que tenga el enlace podrá leer el registro.",
     "text1504": "Subiendo a mclo.gs…",
     "text1505": "Enlace copiado.",
-    "text1506": "No se pudo subir el registro a mclo.gs."
+    "text1506": "No se pudo subir el registro a mclo.gs.",
+    "text1507": "Durante 10 minutos, soporte podrá ver y controlar Minecraft y las secciones compartidas del launcher y gestionar archivos, registros, ajustes, servidores y salas de Battly. Podrá ver tus perfiles guardados. Cambiar o quitar una cuenta requiere que lo confirmes en este equipo. Puedes terminar la sesión cuando quieras.",
+    "text1508": "¿Permitir que soporte active esta cuenta?",
+    "text1509": "¿Permitir que soporte quite esta cuenta de este dispositivo?",
+    "text1510": "Terminar asistencia remota"
   },
   "startupUpdates": {
     "text1": "Preparando Battly",

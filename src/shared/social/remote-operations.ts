@@ -19,6 +19,8 @@ export const remoteOperations = {
   mods: desktopChannels.getLocalMods,
   'toggle-mod': desktopChannels.toggleLocalMod,
   'archive-mod': desktopChannels.archiveLocalMod,
+  'start-server': desktopChannels.startServerRuntime,
+  'stop-server': desktopChannels.stopServerRuntime,
   cancel: desktopChannels.cancelLaunch,
 } as const;
 export const remoteReadOperations = new Set([

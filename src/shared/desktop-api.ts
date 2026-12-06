@@ -1,4 +1,5 @@
 import type { AdSlot, BattlyAd } from './battly-ads';
+import type { SupportMirrorCommand, SupportLauncherSnapshot } from './social/support-launcher';
 import type { DriveTransferProgress as ImportedDriveTransferProgress } from './settings/drive-progress';
 import type { ThemeSoundLibrary as ImportedThemeSoundLibrary } from './themes/theme-contract';
 import type { ModBasketRequest, ModBasketResult, ModBasketProgress } from './mods/mod-basket';
@@ -346,8 +347,13 @@ export const desktopChannels = {
   noticeLink: 'notifications:link',
   serverInvitation: 'servers:invitation',
   socialRealtimeState: 'social:realtime-state',
+  supportMirrorCommand: 'support:mirror-command',
+  supportMirrorUpdate: 'support:mirror-update',
   supportConsentRequest: 'support:consent-request',
+  supportSessionEnded: 'support:session-ended',
+  supportAccountsChanged: 'support:accounts-changed',
   supportConsentResponse: 'support:consent-response',
+  endSupportSession: 'support:end-session',
   remoteLaunchRequested: 'social:remote-launch',
   getAppInfo: 'app:get-info',
   discordPanel: 'discord:panel',
@@ -722,6 +728,8 @@ export interface BattlyDesktopApi {
   startSocialRealtime(): Promise<void>;
   stopSocialRealtime(): Promise<void>;
   onSocialChanged(listener: () => void): () => void;
+  onSupportSessionEnded(listener: () => void): () => void;
+  onSupportAccountsChanged(listener: () => void): () => void;
   getNotifications(): Promise<NoticeSnapshot>;
   onNotifications(listener: (state: NoticeSnapshot, openId?: string) => void): () => void;
   readNotification(id: string | null): Promise<NoticeSnapshot>;
@@ -730,10 +738,13 @@ export interface BattlyDesktopApi {
   openNotificationLink(id: string, url: string): Promise<void>;
   onServerInvitation(listener: (invitation: ServerInvitation) => void): () => void;
   onSocialRealtimeState(listener: (state: SocialRealtimeState) => void): () => void;
+  onSupportLauncher(listener: (command: SupportMirrorCommand) => void): () => void;
+  publishSupportLauncher(id: string, snapshot: SupportLauncherSnapshot, request?: string, error?: string): void;
   onSupportConsentRequest(
     listener: (request: { id: string; expiresAt: number }) => void,
   ): () => void;
   respondSupportConsent(id: string, accepted: boolean): Promise<void>;
+  endSupportSession(): Promise<void>;
   onRemoteLaunchRequested(listener: (request: RemoteLaunchRequest) => void): () => void;
   getAppInfo(): Promise<AppInfo>;
   updateDiscordPanel(panel: string): Promise<void>;

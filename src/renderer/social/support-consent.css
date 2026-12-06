@@ -1,0 +1,18 @@
+.battly-end-support:not([hidden]) {
+  position: fixed;
+  right: 12px;
+  bottom: 56px;
+  z-index: 10000;
+  padding: .6rem .85rem;
+  border: 1px solid #ebbc4d;
+  border-radius: 8px;
+  background: #251e10;
+  color: #ffe4a8;
+  cursor: pointer;
+  font: inherit;
+}
+
+.battly-end-support:focus-visible {
+  outline: 2px solid #ffe4a8;
+  outline-offset: 3px;
+}

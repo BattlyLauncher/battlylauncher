@@ -17,7 +17,7 @@ import {
   startHorizon,
 } from './minecraft/horizon-service';
 import { ensureMinecraftJava, resolveMinecraftJava } from './minecraft/minecraft-java-selection';
-import { minecraftServerAddress } from '../shared/minecraft/server-address';
+import { minecraftServerAddress, parseMinecraftServerAddress } from '../shared/minecraft/server-address';
 import { BattlyClientUpdates } from './minecraft/battly-client-updates';
 import type {
   BattlyClientBuild,
@@ -33,6 +33,12 @@ import {
 import { writeVerifiedClipboardText } from './clipboard/write-clipboard-text';
 import { remoteOperations, remoteOperation } from '../shared/social/remote-operations';
 import { RemoteFiles } from './social/remote-files';
+import { RemoteAccountChanges, supportAccounts } from './social/remote-accounts';
+import { supportInstance, supportInstanceDraft, supportJava, supportRuntime, supportSettings, supportSettingsPatch } from './social/remote-settings';
+import type { AccountCollection } from '../shared/accounts/account';
+import { remoteGameFrame, remoteGameTap, streamMinecraft } from './social/remote-game';
+import { streamLauncher, navigateSupportLauncher } from './social/remote-launcher';
+import { redactSupportText } from './diagnostics/redaction';
 import { remoteOperationContext } from './social/remote-operation-context';
 import {
   supportsOpenWorldsRoom,
@@ -277,6 +283,8 @@ import { BattlyWorldsService } from './social/battly-worlds-service';
 import { TerracottaRuntime } from './social/terracotta-runtime';
 import { SupportConsentRequests } from './social/support-consent';
 import { normalizeWorldsAction } from '../shared/social/battly-worlds-contract';
+import { matchesWorldsVersion, parseWorldsVersion } from '../shared/social/worlds-version';
+import { setTimeout as delay } from 'node:timers/promises';
 import { InstanceArtworkCache } from './minecraft/instance-artwork-cache';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -990,16 +998,22 @@ let serverSharingService: ServerSharingService | undefined;
 let skinService: SkinService | undefined;
 let themeService: ThemeService | undefined;
 const supportConsentRequests = new SupportConsentRequests();
+const supportAccountChanges = new RemoteAccountChanges();
 const socialRealtimeService = new SocialRealtimeService(
   undefined,
   notificationContext,
-  async () => {
-    if (!mainWindow || mainWindow.isDestroyed()) {
+  async (signal) => {
+    if (signal.aborted || !mainWindow || mainWindow.isDestroyed()) {
       return false;
     }
     const owner = mainWindow;
     const closed = (): void => supportConsentRequests.cancel();
+    const withdrawn = (): void => {
+      closed();
+      if (!owner.isDestroyed()) owner.webContents.send(desktopChannels.supportSessionEnded);
+    };
     owner.once('closed', closed);
+    signal.addEventListener('abort', withdrawn, { once: true });
     let notification: Notification | undefined;
     try {
       return await supportConsentRequests.request(owner.webContents.id, (request) => {
@@ -1028,8 +1042,12 @@ const socialRealtimeService = new SocialRealtimeService(
       });
     } finally {
       owner.removeListener('closed', closed);
+      signal.removeEventListener('abort', withdrawn);
       notification?.close();
     }
+  },
+  () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(desktopChannels.supportSessionEnded);
   },
 );
 const discordRpc = new NativeDiscordRpc(undefined, undefined, undefined, (status) => {
@@ -3070,6 +3088,14 @@ function resolveAccountStore(): { readonly store: AccountStore; readonly writabl
   return accountStoreContext;
 }
 
+async function changeSavedAccount(action: 'select' | 'remove', uuid: unknown, check?: (collection: AccountCollection) => void) {
+  const { store, writable } = resolveAccountStore();
+  if (!writable) throw new Error('Legacy account profile is read-only in development');
+  if (typeof uuid !== 'string') throw new TypeError('Invalid account id');
+  await worldsService?.stop();
+  return store[action](uuid, check);
+}
+
 function resolveAuthCoordinator(): AuthCoordinator {
   const loginUrl = process.env.BATTLY_AUTH_LOGIN_URL;
   const premiumUrl = process.env.BATTLY_AUTH_PREMIUM_URL;
@@ -3650,25 +3676,29 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
 
   ipcMain.handle(desktopChannels.getManagedJava, async (event) => {
     assertTrustedSender(event.senderFrame?.url);
-    return resolveManagedJavaRuntimeService().snapshot();
+    const snapshot = await resolveManagedJavaRuntimeService().snapshot();
+    return remoteOperationContext.getStore() ? supportJava(snapshot) : snapshot;
   });
   trackedHandle(
     desktopChannels.installManagedJava,
     async (event, value: unknown, provider: unknown) => {
       assertTrustedSender(event.senderFrame?.url);
-      return resolveManagedJavaRuntimeService().install(
+      const snapshot = await resolveManagedJavaRuntimeService().install(
         normalizeManagedJavaMajor(value),
         normalizeJavaRuntimeProvider(provider),
       );
+      return remoteOperationContext.getStore() ? supportJava(snapshot) : snapshot;
     },
   );
   ipcMain.handle(desktopChannels.selectManagedJava, async (event, value: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
-    return resolveManagedJavaRuntimeService().select(normalizeManagedJavaMajor(value));
+    const snapshot = await resolveManagedJavaRuntimeService().select(normalizeManagedJavaMajor(value));
+    return remoteOperationContext.getStore() ? supportJava(snapshot) : snapshot;
   });
   ipcMain.handle(desktopChannels.clearManagedJava, async (event) => {
     assertTrustedSender(event.senderFrame?.url);
-    return resolveManagedJavaRuntimeService().clearSelection();
+    const snapshot = await resolveManagedJavaRuntimeService().clearSelection();
+    return remoteOperationContext.getStore() ? supportJava(snapshot) : snapshot;
   });
 
   ipcMain.handle(desktopChannels.selectJavaExecutable, async (event) => {
@@ -6037,6 +6067,12 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       supportConsentRequests.respond(event.sender.id, id, accepted);
     },
   );
+  ipcMain.handle(desktopChannels.endSupportSession, (event) => {
+    assertTrustedSender(event.senderFrame?.url);
+    supportConsentRequests.cancel();
+    socialRealtimeService.endSupportSessions();
+    for (const controller of remoteControllers) controller.abort();
+  });
   ipcMain.handle(desktopChannels.startSocialRealtime, async (event) => {
     assertTrustedSender(event.senderFrame?.url);
     const sendState = (state: SocialRealtimeState) => {
@@ -6064,13 +6100,26 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       },
       sendState,
       privacy.presenceShareStatus,
-      async (command, arguments_) => {
+      async (command, arguments_, supportSignal, publish) => {
+        accessMonitor?.assertAllowed();
+        if (rootMigrationActive) {
+          throw new Error('Battly is moving its data. Wait for the restart.');
+        }
+        if (command === 'subscribe' && publish) {
+          if (arguments_.source === 'launcher' && mainWindow && !mainWindow.isDestroyed()) {
+            supportSignal.throwIfAborted();
+            return streamLauncher(mainWindow.webContents, supportSignal, publish, arguments_.pixels === true);
+          }
+          const games = [...runningMinecraftGames.entries()];
+          if (arguments_.source !== 'game' || games.length !== 1) throw new Error('remote_game_unavailable');
+          const [id, game] = games[0];
+          return streamMinecraft(game.pid, () => runningMinecraftGames.get(id) === game, supportSignal, publish);
+        }
         if (command === 'kill') {
           setTimeout(() => app.quit(), 500);
           return { closing: true };
         }
         if (command === 'operation') {
-          const operation = remoteOperation(arguments_.operation);
           const params: unknown = arguments_.params;
           if (
             !Array.isArray(params) ||
@@ -6079,6 +6128,130 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           ) {
             throw new TypeError('Invalid operation parameters');
           }
+          const supportOperation = arguments_.operation;
+          if (supportOperation === 'move-content') {
+            await new RemoteFiles(contentRootPath()).move(params[0], params[1], supportSignal);
+            return { success: true };
+          }
+          if (supportOperation === 'accounts') {
+            return supportAccounts(await resolveAccountStore().store.list());
+          }
+          if (supportOperation === 'change-account') {
+            const owner = mainWindow;
+            if (!owner || owner.isDestroyed()) throw new Error('client_disconnected');
+            const decisionSignal = AbortSignal.any([supportSignal, AbortSignal.timeout(60000)]);
+            return supportAccountChanges.request(params, decisionSignal, () => resolveAccountStore().store.list(),
+              async (action, account, signal) => {
+                if (owner.isDestroyed()) return false;
+                const result = await dialog.showMessageBox(owner, {
+                  type: 'question',
+                  title: translateNative('Asistencia de Battly'),
+                  message: translateNative(action === 'select'
+                    ? '¿Permitir que soporte active esta cuenta?'
+                    : '¿Permitir que soporte quite esta cuenta de este dispositivo?'),
+                  detail: account.name,
+                  buttons: ['Cancelar', 'Confirmar'],
+                  defaultId: 0, cancelId: 0, signal,
+                });
+                return result.response === 1;
+              },
+              async (action, id, check) => {
+                await changeSavedAccount(action, id, check);
+                // Give the socket its response before refreshing the renderer's signed-in identity.
+                setImmediate(() => {
+                  if (!owner.isDestroyed()) owner.webContents.send(desktopChannels.supportAccountsChanged);
+                });
+                void Promise.allSettled([refreshLauncherAnalytics(), refreshDiscordIdentity()]);
+              },
+            );
+          }
+          if (supportOperation === 'available-versions') {
+            const query = typeof params[0] === 'string' ? params[0].trim().toLowerCase().slice(0, 60) : '';
+            const { data } = await resolveLauncherVersionCatalog().load();
+            return data.filter(({ type, version, name }) =>
+              type !== 'custom' && [version, name].some((value) => value.toLowerCase().includes(query)),
+            ).slice(0, 80).map(({ name, realVersion, version, type }) => ({ name, version: realVersion || version, type }));
+          }
+          if (supportOperation === 'launcher-navigate') {
+            await navigateSupportLauncher(params[0], supportSignal);
+            return { ok: true };
+          }
+          if (supportOperation === 'game-frame' || supportOperation === 'game-tap') {
+            const games = [...runningMinecraftGames.values()];
+            if (games.length !== 1) throw new Error('remote_game_unavailable');
+            if (supportOperation === 'game-frame') return remoteGameFrame(games[0].pid, supportSignal);
+            await remoteGameTap(games[0].pid, params[0], supportSignal);
+            return { ok: true };
+          }
+          if (supportOperation === 'servers') {
+            const runtime = resolveServerRuntimeService();
+            const servers = await resolveServerStore().list();
+            return servers.slice(0, 100).map(({ id, name, domain, version, software }) => ({
+              ...runtime.snapshot(id), name, domain, version, software: software.kind,
+            }));
+          }
+          if (supportOperation === 'join-server') {
+            const normalized = normalizeServerId(params[0]);
+            const server = (await resolveServerStore().list()).find(({ id }) => id === normalized);
+            const launch = remoteHandlers.get(desktopChannels.startInstance);
+            if (!server || !launch || !mainWindow || mainWindow.isDestroyed() ||
+                resolveServerRuntimeService().snapshot(normalized).status !== 'running') {
+              throw new Error('remote_server_unavailable');
+            }
+            return launch({
+              sender: mainWindow.webContents, senderFrame: mainWindow.webContents.mainFrame,
+            } as Electron.IpcMainInvokeEvent, params[1], { safeMode: false, directConnect: { host: '127.0.0.1', port: server.port } });
+          }
+          if (supportOperation === 'worlds-room' || supportOperation === 'worlds-rooms' ||
+              supportOperation === 'worlds-host' || supportOperation === 'worlds-join' ||
+              supportOperation === 'worlds-leave') {
+            const identity = await selectedBattlyIdentity();
+            const worlds = resolveWorldsService();
+            if (supportOperation === 'worlds-rooms') {
+              const page = params[0] ?? 1;
+              if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 || page > 1000) {
+                throw new Error('remote_page_invalid');
+              }
+              return worlds.publicRooms(identity, page);
+            }
+            if (supportOperation === 'worlds-room') return worlds.snapshot(identity);
+            worlds.configure((await resolveSettingsStore().snapshot()).runtime.worlds);
+            if (supportOperation === 'worlds-host') {
+              const version = worldsDesktop?.hostingVersion();
+              if (!version) throw new Error('remote_game_unavailable');
+              return worlds.act(identity, { type: 'host', version });
+            }
+            if (supportOperation === 'worlds-leave') return worlds.act(identity, { type: 'leave' });
+            const action = normalizeWorldsAction({ type: 'join', code: params[0] });
+            if (action.type !== 'join') throw new Error('remote_world_unavailable');
+            const controller = new AbortController();
+            remoteControllers.add(controller);
+            try {
+              let room = await worlds.act(identity, action);
+              const deadline = Date.now() + 45000;
+              while (room.state === 'connecting' && room.code === action.code && Date.now() < deadline) {
+                await delay(800, undefined, { signal: controller.signal });
+                room = await worlds.snapshot(identity);
+              }
+              controller.signal.throwIfAborted();
+              if (room.state !== 'joined' || room.code !== action.code || !params[1]) return room;
+              const address = parseMinecraftServerAddress(room.address);
+              const launch = remoteHandlers.get(desktopChannels.startInstance);
+              const owner = mainWindow;
+              if (!address || !launch || !owner || owner.isDestroyed()) throw new Error('remote_game_unavailable');
+              const instance = (await resolveInstanceStore().list()).find(({ id }) => id === params[1]);
+              const target = parseWorldsVersion(room.version);
+              if (!instance || !target || !matchesWorldsVersion(instance, target)) throw new Error('remote_world_instance_incompatible');
+              controller.signal.throwIfAborted();
+              const launchResult = await remoteOperationContext.run(controller.signal, () => launch({
+                sender: owner.webContents, senderFrame: owner.webContents.mainFrame,
+              } as Electron.IpcMainInvokeEvent, instance.id, { safeMode: false, directConnect: address }));
+              return { room, launch: launchResult };
+            } finally {
+              remoteControllers.delete(controller);
+            }
+          }
+          const operation = remoteOperation(supportOperation);
           const handler = remoteHandlers.get(remoteOperations[operation]);
           if (!handler || !mainWindow || mainWindow.isDestroyed()) {
             throw new Error('Remote operation unavailable');
@@ -6142,107 +6315,90 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           return { stopped };
         }
         if (['ls', 'mkdir', 'rm', 'read-file', 'write-file'].includes(command)) {
-          const files = new RemoteFiles(contentRootPath());
+          const files = new RemoteFiles(contentRootPath(), command === 'read-file' || command === 'write-file' ? await selectedBattlyToken() : '');
           if (command === 'ls') {
-            return files.list(arguments_.path);
+            if (arguments_.archive === true) return files.archived(arguments_.offset);
+            return files.list(arguments_.path, arguments_.offset, arguments_.query);
           }
           if (command === 'read-file') {
+            if (arguments_.preview === true) return files.preview(arguments_.path, arguments_.tail === true);
             return { content: await files.read(arguments_.path) };
           }
           if (command === 'mkdir') {
             await files.make(arguments_.path);
           }
           if (command === 'rm') {
-            await files.archive(arguments_.path);
+            if (arguments_.restore !== undefined) await files.restore(arguments_.restore);
+            else await files.archive(arguments_.path);
           }
           if (command === 'write-file') {
-            await files.write(arguments_.path, arguments_.content);
+            await files.write(arguments_.path, arguments_.content, arguments_.revision);
           }
           return { success: true };
         }
         if (command === 'log_dump') {
+          if (arguments_.source === 'crash') {
+            const files = new RemoteFiles(contentRootPath(), await selectedBattlyToken());
+            if (arguments_.list === true) {
+              const instances = await resolveInstanceStore().list();
+              return { source: 'crash', files: await files.crashReports(instances.map(instance => instance.id)) };
+            }
+            return { source: 'crash', ...await files.crashPreview(arguments_.id) };
+          }
+          if (arguments_.source === 'launcher') {
+            const logger = resolveStructuredLogger();
+            if (arguments_.list === true) return { source: 'launcher', files: await logger.supportFiles() };
+            return { source: 'launcher', ...await logger.supportTail(arguments_.id, await selectedBattlyToken()) };
+          }
           const service = resolveLaunchLogService();
-          const files = await service.list();
-          const id = typeof arguments_.id === 'string' ? arguments_.id : files[0]?.id;
+          if (arguments_.list === true) {
+            const token = await selectedBattlyToken();
+            const files = (await service.list()).slice(0, 100).map(({ id, version, startedAt, modifiedAt }) => ({
+              id, name: redactSupportText(id.replace(/\.jsonl$/, ''), token),
+              version: version && redactSupportText(version, token), startedAt, modifiedAt,
+            }));
+            return { source: 'minecraft', files };
+          }
+          const id = typeof arguments_.id === 'string' ? arguments_.id : (await service.list())[0]?.id;
           if (!id) {
-            return { logs: '', files };
+            return { logs: '', files: [] };
           }
           const document = await service.read(id);
           const identity = await selectedBattlyIdentity();
+          const tail = document.content.slice(-48000);
+          const firstLineEnd = tail.indexOf('\n');
+          const logs = document.content.length > tail.length || document.truncated
+            ? firstLineEnd < 0 ? '' : tail.slice(firstLineEnd + 1) : tail;
           return {
-            logs: document.content
-              .slice(-65536)
-              .replaceAll(identity.token, '[redacted]')
-              .replace(
-                /\b(access[_-]?token|client[_-]?token|password|authorization)\s*[=:]\s*[^\s,;]+/gi,
-                '$1=[redacted]',
-              )
-              .replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [redacted]'),
-            files,
+            logs: logs.split('\n').map(line => {
+              // Redact the message before serializing so a URL can't swallow JSON delimiters.
+              try {
+                const item = JSON.parse(line);
+                if (typeof item.event?.message === 'string') {
+                  const timestamp = typeof item.timestamp === 'string' ? Date.parse(item.timestamp) : NaN;
+                  return JSON.stringify({ timestamp: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined, event: {
+                    type: 'log', level: ['debug', 'info', 'warn', 'error', 'fatal'].includes(item.event.level) ? item.event.level : undefined,
+                    message: redactSupportText(item.event.message, identity.token),
+                  } });
+                }
+                return typeof item.version === 'string' ? JSON.stringify({ version: redactSupportText(item.version, identity.token) }) : '';
+              } catch { return redactSupportText(line, identity.token); }
+            }).filter(Boolean).join('\n'),
+            truncated: document.truncated || document.content.length > 48000,
           };
         }
         if (command === 'get_config') {
-          const snapshot = await resolveSettingsStore().snapshot();
-          return {
-            runtime: snapshot.runtime,
-            visual: snapshot.visual,
-            privacy: snapshot.privacy,
-            jvmArgs: await resolveSettingsStore().jvmArgs(),
-            java: await resolveManagedJavaRuntimeService().snapshot(),
-          };
+          const [settings, java, premium] = await Promise.all([
+            resolveSettingsStore().snapshot(), resolveManagedJavaRuntimeService().snapshot(), canUseThemeMedia(),
+          ]);
+          return supportSettings(settings, java, premium);
         }
         if (command === 'set_config') {
-          const current = await resolveSettingsStore().snapshot();
-          const jvmArgs =
-            arguments_.jvmArgs === undefined
-              ? undefined
-              : normalizeJvmArgsConfig(arguments_.jvmArgs);
-          // Remote configuration cannot grant itself permissions or enable telemetry.
-          let draft = normalizeSettingsDraft({
-            ...current,
-            runtime: {
-              ...current.runtime,
-              ...(arguments_.runtime && typeof arguments_.runtime === 'object'
-                ? arguments_.runtime
-                : {}),
-            },
-            visual: {
-              ...current.visual,
-              ...(arguments_.visual && typeof arguments_.visual === 'object'
-                ? arguments_.visual
-                : {}),
-            },
-            privacy: current.privacy,
-          });
-          if (
-            (draft.runtime.launchBoostEnabled ||
-              draft.runtime.startupSoundEnabled ||
-              (draft.visual.backgroundUrl &&
-                !/\.(png|jpe?g)$/i.test(draft.visual.backgroundUrl))) &&
-            !(await canUseThemeMedia())
-          ) {
-            draft = {
-              ...draft,
-              visual: staticVisual(draft.visual),
-              runtime: { ...draft.runtime, launchBoostEnabled: false, startupSoundEnabled: false },
-            };
-          }
-          resolveWorldsDesktop().checkShortcuts(draft.runtime.worlds.shortcuts);
-          const saved = await resolveSettingsStore().save(draft);
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send(desktopChannels.visualPreferencesChanged, saved.visual);
-          }
-          if (jvmArgs) {
-            await resolveSettingsStore().saveJvmArgs(jvmArgs);
-          }
-          translateNative = await nativeTranslator(saved.visual.language);
-          socialRealtimeService.updatePrivacy(saved.privacy);
-          discordPresence.configure(saved.privacy);
-          worldsService?.configure(saved.runtime.worlds);
-          if (worldsDesktop) {
-            await worldsDesktop.applySettings(saved.runtime.worlds);
-          }
-          return { runtime: saved.runtime, visual: saved.visual };
+          const patch = supportSettingsPatch(arguments_);
+          const premium = await canUseThemeMedia();
+          const store = resolveSettingsStore();
+          await store.saveSupportRuntime(patch, premium, supportSignal);
+          return { saved: true, runtime: supportRuntime((await store.snapshot()).runtime, premium) };
         }
         if (command === 'get_versions') {
           const instances = await resolveInstanceStore().list();
@@ -6493,12 +6649,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       return { code: 'BATTLY_PRIVATE_DATA_UNREADABLE' };
     }
     return remote
-      ? instances.map((instance) => {
-          const result = { ...instance };
-          delete result.iconDataUrl;
-          delete result.artwork;
-          return result;
-        })
+      ? instances.map(supportInstance)
       : resolveInstanceArtworkCache().list(instances);
   });
   ipcMain.handle(desktopChannels.getPlayVersions, async (event) => {
@@ -7206,15 +7357,10 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   );
   trackedHandle(desktopChannels.createInstance, async (event, value: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
-    await resolveInstanceStore().create(normalizeInstanceDraft(value));
+    await resolveInstanceStore().create(remoteOperationContext.getStore() ? supportInstanceDraft(value) : normalizeInstanceDraft(value));
     const instances = await resolveInstanceStore().list();
     return remoteOperationContext.getStore()
-      ? instances.map((instance) => {
-          const result = { ...instance };
-          delete result.iconDataUrl;
-          delete result.artwork;
-          return result;
-        })
+      ? instances.map(supportInstance)
       : resolveInstanceArtworkCache().list(instances);
   });
   trackedHandle(desktopChannels.duplicateInstance, (event, id: unknown, request: unknown) => {
@@ -7233,15 +7379,10 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     if (typeof id !== 'string') {
       throw new TypeError('Invalid instance id');
     }
-    await resolveInstanceStore().update(id, normalizeInstanceDraft(value));
+    await resolveInstanceStore().update(id, remoteOperationContext.getStore() ? supportInstanceDraft(value) : normalizeInstanceDraft(value));
     const instances = await resolveInstanceStore().list();
     return remoteOperationContext.getStore()
-      ? instances.map((instance) => {
-          const result = { ...instance };
-          delete result.iconDataUrl;
-          delete result.artwork;
-          return result;
-        })
+      ? instances.map(supportInstance)
       : resolveInstanceArtworkCache().list(instances);
   });
   ipcMain.handle(desktopChannels.archiveInstance, async (event, id: unknown) => {
@@ -7252,12 +7393,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     await resolveInstanceStore().archive(id);
     const instances = await resolveInstanceStore().list();
     return remoteOperationContext.getStore()
-      ? instances.map((instance) => {
-          const result = { ...instance };
-          delete result.iconDataUrl;
-          delete result.artwork;
-          return result;
-        })
+      ? instances.map(supportInstance)
       : resolveInstanceArtworkCache().list(instances);
   });
   ipcMain.handle(desktopChannels.openInstanceFolder, async (event, id: unknown) => {
