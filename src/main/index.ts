@@ -3568,15 +3568,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     }
     const snapshot = await resolveSettingsStore().snapshot();
     if (
-      (snapshot.runtime.startupSoundEnabled ||
-        (snapshot.visual.backgroundUrl &&
-          !/\.(png|jpe?g)$/i.test(snapshot.visual.backgroundUrl))) &&
+      snapshot.visual.backgroundUrl &&
+      !/\.(png|jpe?g)$/i.test(snapshot.visual.backgroundUrl) &&
       !(await canUseThemeMedia())
     ) {
       return {
         ...snapshot,
         visual: staticVisual(snapshot.visual),
-        runtime: { ...snapshot.runtime, startupSoundEnabled: false },
       };
     }
     return snapshot;
@@ -3619,14 +3617,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     let draft = normalizeSettingsDraft(value);
     if (
       (draft.runtime.launchBoostEnabled ||
-        draft.runtime.startupSoundEnabled ||
         (draft.visual.backgroundUrl && !/\.(png|jpe?g)$/i.test(draft.visual.backgroundUrl))) &&
       !(await canUseThemeMedia())
     ) {
       draft = {
         ...draft,
         visual: staticVisual(draft.visual),
-        runtime: { ...draft.runtime, launchBoostEnabled: false, startupSoundEnabled: false },
+        runtime: { ...draft.runtime, launchBoostEnabled: false },
       };
     }
     resolveWorldsDesktop().checkShortcuts(draft.runtime.worlds.shortcuts);
@@ -8500,7 +8497,7 @@ if (singleInstanceLock) {
       ]);
       const premiumCheck =
         settings.runtime.launchBoostEnabled ||
-        settings.runtime.startupSoundEnabled ||
+        (settings.runtime.startupSoundEnabled && startupAudio.sound.startsWith('https:')) ||
         (settings.visual.backgroundUrl && !/\.(png|jpe?g)$/i.test(settings.visual.backgroundUrl))
           ? startupResultWithin(
               selectedBattlyToken().then(
@@ -8512,7 +8509,9 @@ if (singleInstanceLock) {
       const earlyPremium = await startupResultWithin(premiumCheck, 350);
       if (!canSkipStartupSplash(settings.runtime.launchBoostEnabled, earlyPremium === true)) {
         const volume =
-          earlyPremium === true ? startupIntroVolume(settings.runtime, startupAudio.volume) : 0;
+          earlyPremium === true || !startupAudio.sound.startsWith('https:')
+            ? startupIntroVolume({ ...settings.runtime, launchBoostEnabled: false }, startupAudio.volume)
+            : 0;
         splashPlayedSound = volume > 0;
         createSplashWindow(settings.visual.language, startupAudio.sound, volume);
       }
@@ -8525,6 +8524,9 @@ if (singleInstanceLock) {
       );
       await protectContentMetadata();
       if (!(await premiumCheck)) {
+        if (startupAudio.sound.startsWith('https:')) {
+          startupAudio = { ...startupAudio, sound: 'start' };
+        }
         settings = {
           ...settings,
           visual: {
@@ -8534,7 +8536,7 @@ if (singleInstanceLock) {
                 ? settings.visual.backgroundUrl
                 : null,
           },
-          runtime: { ...settings.runtime, startupSoundEnabled: false },
+          runtime: { ...settings.runtime, launchBoostEnabled: false },
         };
       }
     } catch (error) {

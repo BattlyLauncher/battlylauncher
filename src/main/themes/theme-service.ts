@@ -57,7 +57,6 @@ function themePayload(draft: ThemeDraft): Record<string, unknown> {
     // Production rejects `background: null` with HTTP 400. The original UI
     // treated an unselected background as optional, so omit it entirely.
     ...(draft.backgroundUrl ? { background: draft.backgroundUrl } : {}),
-    animated: false,
   };
 }
 
@@ -156,8 +155,7 @@ export class ThemeService {
       ? original
       : {
           ...original,
-          startupSound: 'start',
-          startupVolume: 0,
+          startupSound: original.startupSound.startsWith('https:') ? 'start' : original.startupSound,
           backgroundUrl: this.#staticBackground(original.backgroundUrl),
         };
     const path = draft.id ? 'update' : 'create';
@@ -373,8 +371,7 @@ export class ThemeService {
       ? theme
       : {
           ...theme,
-          startupVolume: 0,
-          startupSound: 'start',
+          startupSound: theme.startupSound.startsWith('https:') ? 'start' : theme.startupSound,
           visual: {
             ...theme.visual,
             backgroundUrl: this.#staticBackground(theme.visual.backgroundUrl),

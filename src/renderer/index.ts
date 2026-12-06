@@ -1071,6 +1071,12 @@ function mountLegacySettingsPanel(): void {
   soundRadios[0]?.setAttribute('data-setting', 'clickSounds');
   soundRadios[0]?.setAttribute('aria-label', 'Activar sonido de clic');
   soundRadios[1]?.setAttribute('aria-label', 'Desactivar sonido de clic');
+  const clickVolume = document.createElement('label');
+  clickVolume.className = 'launcher-setting-row';
+  clickVolume.innerHTML =
+    '<span>Volumen de los clics <output data-click-sound-volume>50%</output></span>' +
+    '<input type="range" min="0" max="100" step="1" value="50" data-setting="clickSoundVolume">';
+  soundRadios[0]?.closest('fieldset')?.after(clickVolume);
   setLegacyBinding(panel, '#b-profile-customization-modal', 'data-profile-customization-modal');
   setLegacyBinding(panel, '#preview-card', 'data-profile-preview');
   setLegacyBinding(panel, '#preview-username', 'data-profile-preview-name');
@@ -1968,6 +1974,11 @@ function renderSettings(snapshot: SettingsSnapshot): void {
   setChecked('simpleMode', snapshot.runtime.simpleMode);
   applySimpleMode(snapshot.runtime.simpleMode);
   setChecked('clickSounds', snapshot.runtime.clickSounds);
+  setValue('clickSoundVolume', String(snapshot.runtime.clickSoundVolume));
+  const clickVolume = document.querySelector<HTMLOutputElement>('[data-click-sound-volume]');
+  if (clickVolume) {
+    clickVolume.value = `${snapshot.runtime.clickSoundVolume}%`;
+  }
   setChecked('startupSoundEnabled', snapshot.runtime.startupSoundEnabled);
   setChecked('backupSharedWorlds', snapshot.runtime.backupSharedWorlds);
   setChecked('backupInstances', snapshot.runtime.backupInstances);
@@ -2005,9 +2016,18 @@ function renderSettings(snapshot: SettingsSnapshot): void {
 }
 
 function bindClickSounds(): void {
+  const volumeControl = settingElement<HTMLInputElement>('clickSoundVolume');
+  const readVolume = (): number => volumeControl?.valueAsNumber ?? 50;
+  volumeControl?.addEventListener('input', () => {
+    const output = document.querySelector<HTMLOutputElement>('[data-click-sound-volume]');
+    if (output) {
+      output.value = `${readVolume()}%`;
+    }
+  });
   let lastPlayedAt = -Infinity;
   const play = (): void => {
-    if (!clickSoundsEnabled) {
+    const volume = readVolume();
+    if (!clickSoundsEnabled || volume <= 0) {
       return;
     }
     const now = performance.now();
@@ -2016,7 +2036,7 @@ function bindClickSounds(): void {
     }
     lastPlayedAt = now;
     const audio = new Audio(clickSoundUrl);
-    audio.volume = 0.5;
+    audio.volume = volume / 100;
     void audio.play().catch(() => undefined);
   };
   document.addEventListener('click', play, true);
@@ -2078,6 +2098,7 @@ function settingsDraft() {
       downloadConcurrency,
       simpleMode: checked('simpleMode'),
       clickSounds: checked('clickSounds'),
+      clickSoundVolume: settingElement<HTMLInputElement>('clickSoundVolume')?.valueAsNumber ?? 50,
       startupSoundEnabled: checked('startupSoundEnabled'),
       ogIntroEnabled: checked('ogIntroEnabled'),
       launchBoostEnabled: checked('launchBoostEnabled'),
@@ -2570,7 +2591,6 @@ async function previewMarketplaceTheme(theme: BattlyTheme): Promise<void> {
   if (!(await window.battly.getThemeSounds()).premium) {
     theme = {
       ...theme,
-      startupVolume: 0,
       visual: {
         ...theme.visual,
         backgroundUrl: /\.(png|jpe?g)$/i.test(theme.visual.backgroundUrl ?? '')
@@ -2819,7 +2839,7 @@ async function previewThemeSound(value: string, volume: number): Promise<void> {
       if (revision === themePreviewRevision) {
         stopThemeSoundPreview();
       }
-      themeStatus('Los sonidos de temas requieren Battly+');
+      themeStatus('Los sonidos personalizados requieren Battly+');
       return;
     }
   } catch {
@@ -3459,9 +3479,9 @@ function bindThemes(): void {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `theme-sound-item${id === current ? ' is-active' : ''}`;
-        button.disabled = !uploadedSounds.premium;
-        if (!uploadedSounds.premium) {
-          button.title = 'Los sonidos de temas requieren Battly+';
+        button.disabled = custom && !uploadedSounds.premium;
+        if (button.disabled) {
+          button.title = 'Los sonidos personalizados requieren Battly+';
         }
         button.innerHTML = /* HTML */ `<i
             class="fa-solid fa-music"
@@ -3489,6 +3509,7 @@ function bindThemes(): void {
         const preview = document.createElement('button');
         preview.type = 'button';
         preview.className = 'theme-sound-preview';
+        preview.disabled = button.disabled;
         preview.textContent = themePreviewSound === id ? '■' : '▶';
         preview.title = translateUiText('Reproducir');
         preview.setAttribute('aria-label', `${translateUiText('Reproducir')}: ${name}`);
@@ -3544,7 +3565,7 @@ function bindThemes(): void {
           if (soundStatus) {
             soundStatus.textContent = library.premium
               ? 'MP3, WAV, OGG, M4A o AAC · máximo 10 segundos y 5 MB.'
-              : 'Los sonidos de temas requieren Battly+.';
+              : 'Subir sonidos personalizados requiere Battly+.';
           }
         })
         .catch(() => {

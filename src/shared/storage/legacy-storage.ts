@@ -62,6 +62,7 @@ export const knownLegacyRootKeys = [
   'sonido-inicio',
   'sonido-inicio-volumen',
   'sound-click',
+  'sound-click-volume',
   'startup-sound-enabled',
   'theme-color',
   'theme-color-bottom-bar',

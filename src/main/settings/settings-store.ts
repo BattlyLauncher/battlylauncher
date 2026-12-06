@@ -162,7 +162,8 @@ export class SettingsStore {
       closeToBackground: own(launcher, 'closeApp') !== 'close',
       downloadConcurrency: own(launcher, 'downloadFileMultiple') ?? 50,
       simpleMode: own(launcher, 'simpleMode') === true,
-      clickSounds: own(values, 'sound-click') === 'true',
+      clickSounds: truthyLegacy(own(values, 'sound-click')),
+      clickSoundVolume: own(values, 'sound-click-volume') ?? undefined,
       startupSoundEnabled: own(values, 'startup-sound-enabled') !== false,
       ogIntroEnabled: own(values, 'og-intro-enabled') === true,
       launchBoostEnabled: own(values, 'launchboost') !== false,
@@ -229,6 +230,7 @@ export class SettingsStore {
         'java-path': draft.runtime.javaPath,
         'b-auto-ram-enabled': String(draft.runtime.autoRamEnabled),
         'sound-click': String(draft.runtime.clickSounds),
+        'sound-click-volume': draft.runtime.clickSoundVolume,
         'startup-sound-enabled': draft.runtime.startupSoundEnabled,
         'og-intro-enabled': draft.runtime.ogIntroEnabled,
         launchboost: draft.runtime.launchBoostEnabled,
@@ -288,7 +290,7 @@ export class SettingsStore {
             maximum < minimum || maximum > Math.min(64, installedGb)) throw new Error('remote_ram_invalid');
         stores.ram = storeEntry(stores, 'ram', { ...ram, uuid: ram.uuid ?? '1234', ramMin: String(minimum), ramMax: String(maximum) });
       }
-      if ((patch.startupSoundEnabled === true || patch.launchBoostEnabled === true) && !premium) throw new Error('remote_settings_premium');
+      if (patch.launchBoostEnabled === true && !premium) throw new Error('remote_settings_premium');
       if (patch.windowFullscreen !== undefined || patch.windowWidth !== undefined || patch.windowHeight !== undefined) {
         const screen = databaseValue(values, 'screen');
         stores.screen = storeEntry(stores, 'screen', { ...screen, uuid: screen.uuid ?? '1234',

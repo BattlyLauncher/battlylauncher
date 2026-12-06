@@ -29,6 +29,7 @@ export interface RuntimeSettings {
   readonly downloadConcurrency: number;
   readonly simpleMode: boolean;
   readonly clickSounds: boolean;
+  readonly clickSoundVolume: number;
   readonly startupSoundEnabled: boolean;
   readonly ogIntroEnabled: boolean;
   readonly launchBoostEnabled: boolean;
@@ -88,6 +89,7 @@ export const defaultRuntimeSettings: RuntimeSettings = Object.freeze({
   downloadConcurrency: 50,
   simpleMode: false,
   clickSounds: false,
+  clickSoundVolume: 50,
   startupSoundEnabled: true,
   ogIntroEnabled: false,
   launchBoostEnabled: true,
@@ -141,6 +143,7 @@ export function normalizeRuntimeSettings(value: unknown): RuntimeSettings {
     downloadConcurrency: Math.round(boundedNumber(own(source, 'downloadConcurrency'), 50, 1, 500)),
     simpleMode: boolean(own(source, 'simpleMode'), false),
     clickSounds: boolean(own(source, 'clickSounds'), false),
+    clickSoundVolume: Math.round(boundedNumber(own(source, 'clickSoundVolume'), 50, 0, 100)),
     startupSoundEnabled: boolean(own(source, 'startupSoundEnabled'), true),
     ogIntroEnabled: boolean(own(source, 'ogIntroEnabled'), false),
     launchBoostEnabled: boolean(own(source, 'launchBoostEnabled'), true),
