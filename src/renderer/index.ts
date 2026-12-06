@@ -1614,20 +1614,27 @@ function bindNewsPanel(): void {
 }
 
 async function selectInitialPanel(): Promise<void> {
+  const revision = accountRenderRevision;
   try {
     const [accounts, news] = await Promise.all([
       window.battly.getAccounts(),
       window.battly.getNewsState().catch(() => ({ seen: false })),
     ]);
+    if (revision !== accountRenderRevision) {
+      return;
+    }
     renderAccountCollection(accounts);
-    document.body.dataset.accounts = 'ready';
     if (!news.seen) {
       return activatePanel('news', false);
     }
     return activatePanel(rendererHasAccount ? 'home' : 'login', false);
   } catch {
+    if (revision !== accountRenderRevision) {
+      return;
+    }
     document.body.dataset.accounts = 'error';
     await activatePanel('login', false);
+    showToast('Cuentas guardadas', 'Battly no pudo leer las cuentas de este equipo.', 'error');
   }
 }
 
@@ -5471,6 +5478,7 @@ function syncAccountRealtime(collection: AccountCollection): void {
     });
 }
 function renderAccountCollection(collection: AccountCollection): void {
+  document.body.dataset.accounts = 'ready';
   rendererHasAccount = collection.accounts.length > 0;
   document.body.dataset.accountAccess = rendererHasAccount ? 'allowed' : 'required';
   const back = document.querySelector<HTMLButtonElement>('[data-login-back]');
@@ -5709,12 +5717,10 @@ async function renderAccounts(): Promise<void> {
       return;
     }
     renderAccountCollection(accounts);
-    document.body.dataset.accounts = 'ready';
   } catch {
     if (revision !== accountRenderRevision) {
       return;
     }
-    renderAccountCollection({ accounts: [], selectedAccountUuid: null });
     document.body.dataset.accounts = 'error';
   }
 }
@@ -6354,7 +6360,12 @@ function bindLogin(): void {
         renderAccountCollection(accounts);
         return activatePanel(accounts.accounts.length ? 'home' : 'login');
       })
-      .catch(() => activatePanel('login', false));
+      .catch(() => {
+        showToast('Cuentas guardadas', 'Battly no pudo leer las cuentas de este equipo.', 'error');
+        if (rendererHasAccount) {
+          return activatePanel('home', false);
+        }
+      });
   });
 }
 
@@ -8519,10 +8530,10 @@ function startInstance(
   }
   if (details) {
     details.textContent = `Versión: ${instance.version} | Loader: ${instance.loader ?? 'vanilla'}`;
-    void window.battly.getAccounts().then((accounts) => {
-      const account = accounts.accounts.find((candidate) => candidate.selected);
-      details.textContent = `Cuenta: ${account?.name ?? 'Desconocido'} | Versión: ${instance.version} | Loader: ${instance.loader ?? 'vanilla'}`;
-    });
+    const account = profileAccounts.find((candidate) => candidate.selected);
+    if (account) {
+      details.textContent = `Cuenta: ${account.name} | ${details.textContent}`;
+    }
   }
   document.querySelectorAll<HTMLElement>('[data-instance-phase-card]').forEach((card) => {
     card.classList.remove('is-expanded');
@@ -18310,7 +18321,6 @@ function mountLauncher(): void {
 }
 
 async function initializeLauncher(): Promise<void> {
-  window.addEventListener('focus', () => void renderAccounts());
   const loader = document.querySelector<HTMLElement>('[data-panel-loader]');
   const loaderText = document.querySelector<HTMLElement>('[data-panel-loader-text]');
   if (loader) {
@@ -18331,6 +18341,13 @@ async function initializeLauncher(): Promise<void> {
     loaderText.textContent = 'Cargando panel de inicio';
   }
   await selectInitialPanel();
+  window.addEventListener('focus', () => {
+    if (!rendererHasAccount && document.body.dataset.accounts === 'error') {
+      void selectInitialPanel();
+    } else {
+      void renderAccounts();
+    }
+  });
   if (loader) {
     loader.hidden = true;
     loader.classList.remove('hide');

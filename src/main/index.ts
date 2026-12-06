@@ -6538,8 +6538,11 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     assertTrustedSender(event.senderFrame?.url);
     try {
       return await accountPremium.refresh(await resolveAccountStore().store.list());
-    } catch {
-      return { accounts: [], selectedAccountUuid: null };
+    } catch (error) {
+      void resolveStructuredLogger()
+        .log('error', 'auth.accounts-read-failed', { error })
+        .catch(() => undefined);
+      throw new Error('No se pudieron leer las cuentas guardadas en este equipo.');
     }
   });
   trackedHandle(desktopChannels.selectAccount, async (event, uuid: unknown) => {
