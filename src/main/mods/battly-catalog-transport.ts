@@ -1,12 +1,27 @@
 const publicBase = 'https://api.battlylauncher.com/mods/catalog/';
+const modrinthCdn = 'https://cdn.modrinth.com';
+const curseForgeCdns = new Set([
+  'https://edge.forgecdn.net',
+  'https://media.forgecdn.net',
+  'https://mediafilez.forgecdn.net',
+]);
 
 export const publicModrinthAssetFetch: typeof fetch = (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input);
-  if (url.origin !== 'https://cdn.modrinth.com' || url.username || url.password) {
+  if (url.origin !== modrinthCdn || url.username || url.password) {
     throw new TypeError('Invalid catalog download URL');
   }
-  return fetch(url, { ...init, redirect: 'error' });
+  return fetch(url, { ...init, credentials: 'omit', redirect: 'error' });
 };
+
+export function catalogImageTransport(curseForgeFetch: typeof fetch): typeof fetch {
+  return (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    return url.origin === modrinthCdn
+      ? publicModrinthAssetFetch(url, init)
+      : curseForgeFetch(url, init);
+  };
+}
 
 export function battlyCatalogBase(): URL {
   const url = new URL(process.env.BATTLY_CATALOG_API_URL ?? publicBase);
@@ -29,12 +44,16 @@ export function authenticatedCatalogFetch(
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     const base = battlyCatalogBase();
-    const destination =
+    const relative =
       url.origin === base.origin && url.pathname.startsWith(base.pathname)
+        ? url.pathname.slice(base.pathname.length)
+        : '';
+    const destination =
+      relative.startsWith('curseforge/') || relative === 'recommended'
         ? url
         : new URL('file', base);
     if (destination !== url) {
-      if (url.protocol !== 'https:' || url.username || url.password || url.port) {
+      if (!curseForgeCdns.has(url.origin) || url.username || url.password) {
         throw new TypeError('Invalid catalog download URL');
       }
       destination.searchParams.set('url', url.href);

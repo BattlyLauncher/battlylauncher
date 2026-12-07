@@ -69,4 +69,8 @@ export class RecommendedMods {
       });
     return this.pending;
   }
+
+  snapshot(): Recommendations {
+    return this.current;
+  }
 }

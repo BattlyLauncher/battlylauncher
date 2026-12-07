@@ -463,7 +463,12 @@ import { ModrinthModpackInstaller } from './mods/modrinth-modpack-installer';
 import { MrpackInstaller } from './mods/mrpack-installer';
 import { CurseForgeModpackInstaller } from './mods/curseforge-modpack-installer';
 import { CurseForgeCatalog } from './mods/curseforge-catalog';
-import { authenticatedCatalogFetch, battlyCatalogBase, publicModrinthAssetFetch } from './mods/battly-catalog-transport';
+import {
+  authenticatedCatalogFetch,
+  battlyCatalogBase,
+  catalogImageTransport,
+  publicModrinthAssetFetch,
+} from './mods/battly-catalog-transport';
 import { searchCombinedCatalog } from './mods/combined-catalog';
 import { readProfileValuesFile } from './storage/profile-values-file';
 import {
@@ -913,7 +918,6 @@ let worldBackupService: WorldBackupService | undefined;
 let localModStore: LocalModStore | undefined;
 let modInstaller: ModInstaller | undefined;
 let modrinthClient: ModrinthClient | undefined;
-let publicModrinthClient: ModrinthClient | undefined;
 let recommendedMods: RecommendedMods | undefined;
 let instanceArtworkCache: InstanceArtworkCache | undefined;
 function resolveInstanceArtworkCache(): InstanceArtworkCache {
@@ -1252,7 +1256,7 @@ async function installMrpackPath(
     throw new TypeError('Mrpack must be a regular file');
   }
   return resolveInstanceArtworkCache().enrich(
-    await resolveMrpackInstaller(await usesModrinthOnly()).install(path, undefined, onProgress),
+    await resolveMrpackInstaller().install(path, undefined, onProgress),
   );
 }
 
@@ -1489,8 +1493,7 @@ function resolveCrashAnalysisService(): CrashAnalysisService {
       onProgress?.('searching', dependencyId);
       const query = dependencyId === 'fabric-resource-loader-v0' ? 'fabric-api' : dependencyId;
       // Resolve an exact project slug, never the first fuzzy search result.
-      const modrinthOnly = await usesModrinthOnly();
-      const modrinth = resolveModrinthClient(modrinthOnly);
+      const modrinth = resolveModrinthClient();
       const versions = await modrinth.projectVersions(query, gameVersion, loader);
       const version = versions.find(
         (entry) =>
@@ -1507,7 +1510,7 @@ function resolveCrashAnalysisService(): CrashAnalysisService {
       const outcome = await new ModInstaller(
         modrinth,
         gameDirectory,
-        modrinthOnly ? publicModrinthAssetFetch : fetch,
+        publicModrinthAssetFetch,
       ).install(
         {
           projectId: version.projectId,
@@ -2218,17 +2221,12 @@ function resolveThemeService(): ThemeService {
   return themeService;
 }
 
-function resolveModrinthClient(modrinthOnly = false): ModrinthClient {
-  if (modrinthOnly) {return (publicModrinthClient ??= new ModrinthClient());}
-  modrinthClient ??= new ModrinthClient({
-    baseUrl: new URL('modrinth/', battlyCatalogBase()).href,
-    fetchImplementation: catalogFetch,
-  });
-  return modrinthClient;
+function resolveModrinthClient(): ModrinthClient {
+  return (modrinthClient ??= new ModrinthClient());
 }
 
 function resolveModInstaller(): ModInstaller {
-  modInstaller ??= new ModInstaller(resolveModrinthClient(), contentRootPath(), catalogFetch);
+  modInstaller ??= new ModInstaller(resolveModrinthClient(), contentRootPath(), publicModrinthAssetFetch);
   return modInstaller;
 }
 
@@ -2240,9 +2238,8 @@ function resolveLocalModStore(): LocalModStore {
   return localModStore;
 }
 
-function resolveMrpackInstaller(modrinthOnly = false): MrpackInstaller {
-  if (modrinthOnly) {return new MrpackInstaller(instancesPath());}
-  mrpackInstaller ??= new MrpackInstaller(instancesPath(), undefined, catalogFetch);
+function resolveMrpackInstaller(): MrpackInstaller {
+  mrpackInstaller ??= new MrpackInstaller(instancesPath());
   return mrpackInstaller;
 }
 
@@ -2270,20 +2267,12 @@ function resolveCurseForgeModpackInstaller(): CurseForgeModpackInstaller {
   return curseForgeModpackInstaller;
 }
 
-function resolveModrinthModpackInstaller(modrinthOnly = false): ModrinthModpackInstaller {
-  if (modrinthOnly) {
-    return new ModrinthModpackInstaller(
-      resolveModrinthClient(true),
-      resolveMrpackInstaller(true),
-      join(app.getPath('temp'), 'BattlyRemake', 'modpacks'),
-      publicModrinthAssetFetch,
-    );
-  }
+function resolveModrinthModpackInstaller(): ModrinthModpackInstaller {
   modrinthModpackInstaller ??= new ModrinthModpackInstaller(
     resolveModrinthClient(),
     resolveMrpackInstaller(),
     join(app.getPath('temp'), 'BattlyRemake', 'modpacks'),
-    catalogFetch,
+    publicModrinthAssetFetch,
   );
   return modrinthModpackInstaller;
 }
@@ -2994,7 +2983,7 @@ async function selectedBattlyToken(): Promise<string> {
 }
 
 const catalogFetch = authenticatedCatalogFetch(selectedBattlyToken);
-const catalogImageFetch = authenticatedCatalogFetch(selectedBattlyToken, true);
+const catalogImageFetch = catalogImageTransport(authenticatedCatalogFetch(selectedBattlyToken, true));
 
 async function usesModrinthOnly(): Promise<boolean> {
   const { collection, battly } = await resolveAccountStore().store.serviceContext();
@@ -4469,7 +4458,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       id,
       (root, target, progress) =>
         extension === '.mrpack'
-          ? new MrpackInstaller(root, undefined, catalogFetch).install(
+          ? new MrpackInstaller(root).install(
               path,
               signal,
               progress,
@@ -4850,12 +4839,10 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   ipcMain.handle(desktopChannels.searchMods, async (event, request: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     const normalized = normalizeModSearchRequest(request);
-    const modrinthOnly = await usesModrinthOnly();
-    if (modrinthOnly) {
-      return resolveModrinthClient(true).search({ ...normalized, provider: 'modrinth' });
-    }
-    await selectedBattlyToken();
-    if (normalized.provider === 'curseforge') {
+    const provider = normalized.provider === 'modrinth' || (await usesModrinthOnly())
+      ? 'modrinth'
+      : normalized.provider;
+    if (provider === 'curseforge') {
       return resolveCurseForgeCatalog().search(normalized);
     }
     recommendedMods ??= new RecommendedMods(
@@ -4864,13 +4851,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       new URL('recommended', battlyCatalogBase()).href,
     );
     const [result, recommendations] = await Promise.all([
-      normalized.provider === 'all'
+      provider === 'all'
         ? searchCombinedCatalog(
           normalized, (query) => resolveModrinthClient().search(query),
           (query) => resolveCurseForgeCatalog().search(query),
         )
-        : resolveModrinthClient().search(normalized),
-      recommendedMods.load(),
+        : resolveModrinthClient().search({ ...normalized, provider }),
+      provider === 'all' ? recommendedMods.load() : recommendedMods.snapshot(),
     ]);
     const ids = new Set([
       ...recommendations.modrinth,
@@ -4893,13 +4880,12 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       loader: 'minecraft',
     });
     const curseForgeId = curseForgeProjectId(normalized.projectId);
-    const modrinthOnly = await usesModrinthOnly();
     if (curseForgeId) {
-      await requireCurseForgeAccount(modrinthOnly);
+      await requireCurseForgeAccount(await usesModrinthOnly());
       return resolveCurseForgeCatalog().versions(curseForgeId);
     }
     return (
-      await resolveModrinthClient(modrinthOnly)
+      await resolveModrinthClient()
         .projectVersions(normalized.projectId, '', '')
         .catch((error) => {
           if (isNetworkFailure(error)) {
@@ -4915,12 +4901,11 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     assertTrustedSender(event.senderFrame?.url);
     const normalized = normalizeModInstallRequest(request);
     const curseForgeId = curseForgeProjectId(normalized.projectId);
-    const modrinthOnly = await usesModrinthOnly();
     if (curseForgeId) {
-      await requireCurseForgeAccount(modrinthOnly);
+      await requireCurseForgeAccount(await usesModrinthOnly());
       return resolveCurseForgeCatalog().detail(curseForgeId, normalized);
     }
-    const modrinth = resolveModrinthClient(modrinthOnly);
+    const modrinth = resolveModrinthClient();
     const [project, versions] = await Promise.all([
       modrinth
         .project(normalized.projectId)
@@ -4985,7 +4970,6 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   trackedHandle(desktopChannels.installModBasket, async (event, raw: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     const request = normalizeModBasketRequest(raw);
-    const modrinthOnly = await usesModrinthOnly();
     let directory = contentRootPath();
     let targetLoaderVersion: string | undefined;
     const validateDestination = async (): Promise<void> => {
@@ -5039,12 +5023,12 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     try {
       await validateDestination();
       return await new ModBasketInstaller(
-        resolveModrinthClient(modrinthOnly),
+        resolveModrinthClient(),
         directory,
         targetLoaderVersion,
         contentRootPath(),
         undefined,
-        modrinthOnly ? publicModrinthAssetFetch : catalogFetch,
+        publicModrinthAssetFetch,
       ).install(
         request,
         remoteOperationContext.getStore(),
@@ -5065,11 +5049,8 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   trackedHandle(desktopChannels.installMod, async (event, request: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     const normalized = normalizeModInstallRequest(request);
-    const modrinthOnly = await usesModrinthOnly();
     const fromCurseForge = Boolean(curseForgeProjectId(normalized.projectId));
-    if (fromCurseForge) {await requireCurseForgeAccount(modrinthOnly);}
-    else if (!modrinthOnly) {await selectedBattlyToken();}
-    const download = modrinthOnly ? publicModrinthAssetFetch : catalogFetch;
+    if (fromCurseForge) await requireCurseForgeAccount(await usesModrinthOnly());
     if (normalized.projectType === 'datapack') {
       const root = normalized.destinationInstanceId
         ? await resolveInstanceStore().directoryPathInternal(normalized.destinationInstanceId)
@@ -5126,9 +5107,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           }
           return new ModrinthModpackInstaller(
             resolveModrinthClient(),
-            new MrpackInstaller(root, undefined, catalogFetch),
+            new MrpackInstaller(root),
             root,
-            catalogFetch,
+            publicModrinthAssetFetch,
           ).install(normalized, signal, progress, target);
         },
         modpackProgressTo(event.sender),
@@ -5181,7 +5162,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       );
     }
     if (normalized.projectType === 'modpack') {
-      const instance = await resolveModrinthModpackInstaller(modrinthOnly).install(
+      const instance = await resolveModrinthModpackInstaller().install(
         normalized,
         remoteOperationContext.getStore(),
         modpackProgressTo(event.sender),
@@ -5210,7 +5191,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           throw new Error('El mod debe coincidir con la versión y el loader del servidor');
         }
         const directory = await resolveServerStore().directoryPathInternal(id);
-        return await new ModInstaller(resolveModrinthClient(modrinthOnly), directory, download).install(
+        return await new ModInstaller(resolveModrinthClient(), directory, publicModrinthAssetFetch).install(
           normalized,
           remoteOperationContext.getStore(),
           (current, total) => {
@@ -5226,7 +5207,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       const instanceDirectory = await resolveInstanceStore().directoryPathInternal(
         normalized.destinationInstanceId,
       );
-      return new ModInstaller(resolveModrinthClient(modrinthOnly), instanceDirectory, download).install(
+      return new ModInstaller(resolveModrinthClient(), instanceDirectory, publicModrinthAssetFetch).install(
         normalized,
         remoteOperationContext.getStore(),
         (current, total) => {
@@ -5235,10 +5216,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         },
       );
     }
-    const installer = modrinthOnly
-      ? new ModInstaller(resolveModrinthClient(true), contentRootPath(), download)
-      : resolveModInstaller();
-    return installer.install(
+    return resolveModInstaller().install(
       normalized,
       remoteOperationContext.getStore(),
       (current, total) => {
@@ -5362,7 +5340,6 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     }
     repairingLocalMods = true;
     try {
-      const modrinthOnly = await usesModrinthOnly();
       return target
         ? await resolveLocalModStore().repair(target, async (id, chosen) => {
             // Fixed, reviewed project identifiers. Never install a fuzzy search result as a dependency.
@@ -5380,9 +5357,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               return [];
             }
             const result = await new ModInstaller(
-              resolveModrinthClient(modrinthOnly),
+              resolveModrinthClient(),
               contentRootPath(),
-              modrinthOnly ? publicModrinthAssetFetch : fetch,
+              publicModrinthAssetFetch,
             ).install(
               {
                 projectId,
@@ -8616,15 +8593,12 @@ if (singleInstanceLock) {
         return new Response(null, { status: 400 });
       }
       try {
-        if (await usesModrinthOnly()) {
-          const response = await publicModrinthAssetFetch(source, { signal: request.signal });
-          if (!response.ok || !/^image\/(?:png|jpeg|webp|gif|avif)(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
-            await response.body?.cancel();
-            return new Response(null, { status: 404 });
-          }
-          return response;
+        const response = await catalogImageFetch(source, { signal: request.signal });
+        if (!response.ok || !/^image\/(?:png|jpeg|webp|gif|avif)(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
+          await response.body?.cancel();
+          return new Response(null, { status: 404 });
         }
-        return await catalogImageFetch(source, { signal: request.signal });
+        return response;
       } catch {
         return new Response(null, { status: 403 });
       }
