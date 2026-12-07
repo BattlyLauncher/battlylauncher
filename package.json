@@ -12,7 +12,7 @@
     "type": "patch",
     "channel": "stable",
     "repository": "BattlyLauncher/battlylauncher",
-    "notes": "- **Battly Remote.** La asistencia autorizada admite cuentas, ajustes, archivos, registros y las vistas del launcher y Minecraft.",
+    "notes": "- Corregido un fallo que podía devolverte al inicio de sesión si Battly no conseguía leer las cuentas guardadas.\n- La descarga del núcleo de Minecraft se reintenta si falla la conexión.\n- Vincula tu cuenta de Microsoft con una de Battly desde Ajustes → Cuentas para usar Amigos, Worlds, Música y CurseForge.\n- Modrinth se consulta directamente. CurseForge sigue pasando por Battly.\n- Los sonidos incluidos son gratis y el volumen de clics se guarda.\n- Ornithe ya aparece en Descargas y en el editor de instancias. Usa Fabric para jugar con mods en versiones clásicas de Minecraft.\n- Battly Lite tiene accesos directos a tus cuentas, descargas e instancias y reduce las cargas en segundo plano, como las noticias y el fondo animado.\n- Battly Remote amplía la asistencia autorizada para consultar cuentas, ajustes, archivos y registros, y ver el launcher y Minecraft.\n- El registro de cambios tiene una tipografía más legible.",
     "baseTag": "v3.1.2",
     "build": 2,
     "patchVersion": "3.1.2-patch2"
