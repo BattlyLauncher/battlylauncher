@@ -8,6 +8,7 @@ dialog.patch-notes {
   background: #111a27;
   color-scheme: dark;
   color: #f3f7fe;
+  font: 400 14px/1.5 system-ui, sans-serif;
   box-shadow: 0 18px 56px #0009;
   overflow: hidden;
 }
@@ -30,14 +31,13 @@ dialog.patch-notes {
 
 .patch-notes > header h2 {
   margin: 0;
-  font-size: 1.22rem;
-  font-weight: 800;
+  font: 600 20px/1.25 system-ui, sans-serif;
 }
 
 .patch-notes > header p {
   margin: 0.18rem 0 0;
   color: #b8c8dc;
-  font-size: 0.8rem;
+  font: 400 12px/1.4 system-ui, sans-serif;
   overflow-wrap: anywhere;
 }
 
@@ -72,15 +72,21 @@ dialog.patch-notes {
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
   color: #dce9f7;
-  font-size: 0.88rem;
-  line-height: 1.55;
+}
+
+.patch-notes__body :is(p, li, ul, ol, blockquote, a) {
+  font: 400 14px/1.5 system-ui, sans-serif;
+}
+
+.patch-notes__body strong {
+  font: 600 14px/1.5 system-ui, sans-serif;
 }
 
 .patch-notes__art {
   display: grid;
   place-items: center;
-  height: clamp(4rem, 20vh, 8.5rem);
-  margin-block-end: 0.75rem;
+  height: clamp(64px, 17vh, 112px);
+  margin-block-end: 1rem;
   border-radius: 0.65rem;
   background:
     linear-gradient(#0d152733, #0d1527c4),
@@ -121,8 +127,7 @@ dialog.patch-notes {
   padding-block-end: 0.35rem;
   border-bottom: 1px solid #344557;
   color: #ffda66;
-  font-size: 0.9rem;
-  font-weight: 750;
+  font: 600 14px/1.4 system-ui, sans-serif;
 }
 
 .patch-notes__critical {
@@ -159,13 +164,23 @@ dialog.patch-notes {
   text-underline-offset: 0.18em;
 }
 
-.patch-notes > footer .button.is-info {
+.patch-notes__continue {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid #4587b7;
   background: #255e89;
   color: #fff;
+  font: 600 13px/1.25 system-ui, sans-serif;
+  cursor: pointer;
 }
 
-.patch-notes > footer .button.is-info:hover {
+.patch-notes__continue:hover {
   background: #2a6b9c;
+}
+
+/* The legacy panels set a global button font with !important. */
+dialog.patch-notes button {
+  font-family: system-ui, sans-serif !important;
 }
 
 .patch-notes :focus-visible {

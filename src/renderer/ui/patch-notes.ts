@@ -44,8 +44,6 @@ export function showPatchNotes(patch: InstalledPatchNotes | undefined): void {
   logo.src = battlyLogo;
   logo.alt = '';
   artwork.append(logo);
-  const intro = document.createElement('p');
-  setUiText(intro, 'Gracias por seguir jugando con Battly.');
   if (patch.notes) {
     const content = DOMPurify.sanitize(marked.parse(patch.notes, { async: false }), {
       ALLOWED_TAGS: [
@@ -97,15 +95,17 @@ export function showPatchNotes(patch: InstalledPatchNotes | undefined): void {
       }
       body.append(critical);
     }
-    body.append(artwork, intro, content);
+    body.append(artwork, content);
   } else {
+    const intro = document.createElement('p');
+    setUiText(intro, 'Gracias por seguir jugando con Battly.');
     body.append(artwork, intro);
   }
 
   const footer = document.createElement('footer');
   const done = document.createElement('button');
   done.type = 'button';
-  done.className = 'button is-info';
+  done.className = 'patch-notes__continue';
   setUiText(done, 'Continuar');
   done.addEventListener('click', () => dialog.close());
   footer.append(done);
