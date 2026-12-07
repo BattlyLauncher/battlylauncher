@@ -530,6 +530,7 @@ export function bindBattlyWorlds(
   }
 
   async function refresh(): Promise<void> {
+    if (document.body.dataset.simpleMode === 'true' && !dialog.open) return;
     if (busy || refreshing || (!dialog.open && Date.now() - lastRefresh < 15000)) {
       return;
     }

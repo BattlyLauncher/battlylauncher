@@ -1,5 +1,5 @@
 export type MinecraftLoaderKind =
-  'fabric' | 'forge' | 'legacyfabric' | 'neoforge' | 'quilt' | 'optifine';
+  'fabric' | 'forge' | 'legacyfabric' | 'neoforge' | 'quilt' | 'optifine' | 'ornithe';
 
 export interface LoaderBuild {
   readonly isStable: boolean;
@@ -35,6 +35,7 @@ export function normalizeLoaderBuildRequest(
     loader !== 'legacyfabric' &&
     loader !== 'neoforge' &&
     loader !== 'optifine' &&
+    loader !== 'ornithe' &&
     loader !== 'quilt'
   ) {
     throw new TypeError('Invalid Minecraft loader');

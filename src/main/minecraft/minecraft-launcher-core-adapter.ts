@@ -1448,6 +1448,22 @@ export class MinecraftLauncherCoreAdapter implements MinecraftLauncherAdapter {
       });
     };
 
+    if (options.installOnly && options.version.customId?.startsWith('ornithe-loader-')) {
+      let prepared = false;
+      Reflect.set(client, 'startMinecraft', () => {
+        prepared = true;
+        return null;
+      });
+      await client.launch(toLauncherCoreOptions(options));
+      if (!prepared) {
+        const error = new Error('Ornithe installation failed');
+        reportFailure(error);
+        throw error;
+      }
+      emit({ type: 'state', state: 'exited' });
+      return { completion: Promise.resolve({ code: 0, signal: null }), cancel: () => false };
+    }
+
     let gameProcess: ObservedLauncherProcess;
     try {
       // launch() returns after calling spawn(), which can still fail on the

@@ -12,6 +12,7 @@ const loaders: readonly MinecraftLoaderKind[] = [
   'fabric',
   'forge',
   'legacyfabric',
+  'ornithe',
   'neoforge',
   'quilt',
   'optifine',

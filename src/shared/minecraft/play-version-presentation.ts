@@ -6,6 +6,7 @@ interface PlayOption {
 
 const loaderNames: Readonly<Record<string, string>> = {
   legacyfabric: 'Legacy Fabric',
+  ornithe: 'Ornithe',
   fabric: 'Fabric',
   forge: 'Forge',
   neoforge: 'NeoForge',
@@ -107,6 +108,10 @@ export function formatPlayVersion(version = ''): string {
     const minecraft = version.match(/(?:^|\s)(\d+\.\d+(?:\.\d+)?)(?:\s|$)/)?.[1];
     const build = version.match(/\(([^)]+)\)/)?.[1];
     return `OptiFine${minecraft ? ` ${minecraft}` : ''}${build ? ` (${build})` : ''}`;
+  }
+  const ornithe = /^ornithe-loader-(.+?)-(\d.+|[a-z]\d.+)$/i.exec(version);
+  if (ornithe) {
+    return `Ornithe ${ornithe[2]} (${ornithe[1]})`;
   }
   const legacy = version.match(/^legacyfabric-(?:loader-)?([0-9.]+)-(.+)$/i);
   if (legacy) {

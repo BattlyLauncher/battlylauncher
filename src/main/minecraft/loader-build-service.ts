@@ -7,6 +7,7 @@ import type {
   MinecraftLoaderKind,
 } from '../../shared/minecraft/loader-build-contract';
 
+import { ornitheCatalog } from './ornithe-profile';
 import { fetchOptiFineCatalog } from './optifine-catalog';
 import { isObsoleteFabricLoader } from './fabric-loader-compatibility';
 
@@ -106,7 +107,9 @@ export class LoaderBuildService {
   async list(loader: MinecraftLoaderKind, minecraftVersion: string): Promise<LoaderBuildSnapshot> {
     return this.#cached(`builds:${loader}:${minecraftVersion}`, async () => {
       const builds =
-        loader === 'optifine'
+        loader === 'ornithe'
+          ? await this.#fabricCompatibleBuilds(ornitheCatalog, 'fabric-loader', minecraftVersion)
+          : loader === 'optifine'
           ? (await this.#optifine()).filter((entry) => entry.minecraftVersion === minecraftVersion)
           : loader === 'forge'
             ? await this.#forge(minecraftVersion)
@@ -124,7 +127,9 @@ export class LoaderBuildService {
   async gameVersions(loader: MinecraftLoaderKind): Promise<LoaderGameVersionSnapshot> {
     return this.#cached(`game-versions:${loader}`, async () => {
       const versions =
-        loader === 'optifine'
+        loader === 'ornithe'
+          ? await this.#ornitheGameVersions()
+          : loader === 'optifine'
           ? (await this.#optifine()).map((entry) => ({
               version: entry.minecraftVersion,
               stable: entry.isStable,
@@ -196,9 +201,15 @@ export class LoaderBuildService {
   }
 
   async #legacyFabric(minecraftVersion: string): Promise<readonly LoaderBuild[]> {
-    const value = await this.#json(
-      `https://meta.legacyfabric.net/v2/versions/loader/${encodeURIComponent(minecraftVersion)}`,
+    return this.#fabricCompatibleBuilds(
+      'https://meta.legacyfabric.net/v2/versions', 'loader', minecraftVersion,
     );
+  }
+
+  async #fabricCompatibleBuilds(
+    catalog: string, endpoint: string, minecraftVersion: string,
+  ): Promise<readonly LoaderBuild[]> {
+    const value = await this.#json(`${catalog}/${endpoint}/${encodeURIComponent(minecraftVersion)}`);
     if (!Array.isArray(value)) {
       return [];
     }
@@ -257,6 +268,26 @@ export class LoaderBuildService {
           ? [{ version, isStable: !version.includes('-beta') }]
           : [];
       });
+  }
+
+  async #ornitheGameVersions(): Promise<readonly LoaderGameVersion[]> {
+    const [ornithe, mojang] = await Promise.all([
+      this.#json(`${ornitheCatalog}/game`),
+      this.#json('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'),
+    ]);
+    const vanilla = own(object(mojang), 'versions');
+    if (!Array.isArray(ornithe) || !Array.isArray(vanilla)) {
+      throw new TypeError('Invalid Ornithe or Minecraft catalog');
+    }
+    const ids = new Set(vanilla.map((entry) => own(object(entry), 'id')));
+    return ornithe.slice(0, maximumBuilds).flatMap((candidate) => {
+      const entry = object(candidate);
+      const version = gameVersion(own(entry, 'version'));
+      const environment = own(entry, 'environment');
+      return version && ids.has(version) && (environment === '*' || environment === 'client')
+        ? [{ version, stable: own(entry, 'stable') === true }]
+        : [];
+    });
   }
 
   async #forgeGameVersions(): Promise<readonly LoaderGameVersion[]> {

@@ -21,6 +21,7 @@ const selectableLoaders = new Set([
   'fabric',
   'forge',
   'legacyfabric',
+  'ornithe',
   'neoforge',
   'optifine',
   'quilt',
@@ -49,6 +50,11 @@ function loaderInstallation(
   let minecraftVersion = [...knownMinecraftVersions]
     .sort((left, right) => right.length - left.length)
     .find((candidate) => folder.toLowerCase().endsWith(`-${candidate.toLowerCase()}`));
+  if (loader === 'ornithe') {
+    const prefix = 'ornithe-loader-';
+    const build = minecraftVersion && folder.slice(prefix.length, -(minecraftVersion.length + 1));
+    return build && minecraftVersion && folder.startsWith(prefix) ? { build, minecraftVersion } : null;
+  }
   if (loader === 'fabric' || loader === 'legacyfabric' || loader === 'quilt') {
     minecraftVersion ??= folder.match(/^(?:fabric|quilt)-loader-[0-9.]+-(.+)$/i)?.[1];
     if (!minecraftVersion || !identifier.test(minecraftVersion)) {
@@ -314,7 +320,7 @@ export class PlayVersionService {
                 .map((candidate) => candidate.type.toLowerCase()),
             ),
           ];
-      const detectedLoader = ['legacyfabric', 'fabric', 'quilt', 'neoforge', 'forge']
+      const detectedLoader = ['legacyfabric', 'fabric', 'quilt', 'neoforge', 'forge', 'ornithe']
         .sort((a, b) => b.length - a.length)
         .find((loader) => entry.name.toLowerCase().includes(loader));
       const detected =

@@ -36,6 +36,12 @@ export const loaderPresentations: readonly LoaderPresentation[] = [
     description: 'Un modloader moderno basado en el ecosistema de Fabric.',
   },
   {
+    id: 'ornithe',
+    icon: 'fa-feather',
+    title: 'Ornithe',
+    description: 'Fabric para versiones antiguas de Minecraft.',
+  },
+  {
     id: 'legacyfabric',
     icon: 'fa-scroll',
     title: 'LegacyFabric',

@@ -558,7 +558,7 @@ function mountLegacyHomePanel(): void {
       'sandbox="allow-same-origin allow-scripts allow-popups allow-forms"',
       'sandbox=""',
     ),
-  );
+  ).replace(/src="([^"]*music(?:-[^"/]+)?\.gif)"/, 'data-home-media-src="$1"');
   panel.querySelectorAll('script').forEach((script) => script.remove());
   applyLegacyStrings(panel);
   const legacyBottomBar = panel.querySelector<HTMLElement>('.bottom_bar');
@@ -566,11 +566,10 @@ function mountLegacyHomePanel(): void {
   if (legacyBottomBar) {
     const simpleModeExit = document.createElement('button');
     simpleModeExit.type = 'button';
-    simpleModeExit.className = 'button is-info';
+    simpleModeExit.className = 'button lite-exit';
     simpleModeExit.dataset.simpleModeExit = '';
     simpleModeExit.hidden = true;
-    simpleModeExit.innerHTML =
-      '<span><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Salir modo simple</span>';
+    setUiText(simpleModeExit, 'Volver a Battly');
     legacyBottomBar.append(simpleModeExit);
   }
   const bindings: ReadonlyArray<readonly [string, string, string?]> = [
@@ -1377,6 +1376,11 @@ const panelNames: Record<string, string> = {
 let rendererHasAccount = false;
 function setActivePanel(panelId: string): void {
   panelId = resolveLauncherPanel(panelId, rendererHasAccount);
+  const previous = document.body.dataset.panel;
+  if (previous === 'language' && panelId !== previous) {
+    document.querySelector('[data-panel-view="language"]')
+      ?.dispatchEvent(new Event('battly:panel-exit'));
+  }
   document.body.dataset.panel = panelId;
   updateDiscordUiContext();
   document.querySelectorAll<HTMLElement>('[data-panel-view]').forEach((panel) => {
@@ -1459,8 +1463,10 @@ async function activatePanel(panelId: string, animate = true): Promise<void> {
   }
   const loader = document.querySelector<HTMLElement>('[data-panel-loader]');
   const loaderText = document.querySelector<HTMLElement>('[data-panel-loader-text]');
-  const shouldAnimate = animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lite = document.body.dataset.simpleMode === 'true';
+  const shouldAnimate = animate && !lite && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!loader || !shouldAnimate) {
+    if (lite && panelId !== 'settings') await restoreThemePreview();
     setActivePanel(panelId);
     notifyPanelEntered(target, panelId);
     target.querySelector<HTMLElement>('h1, button, input, select')?.focus({ preventScroll: true });
@@ -1624,7 +1630,9 @@ async function selectInitialPanel(): Promise<void> {
   try {
     const [accounts, news] = await Promise.all([
       window.battly.getAccounts(),
-      window.battly.getNewsState().catch(() => ({ seen: false })),
+      document.body.dataset.simpleMode === 'true'
+        ? { seen: true }
+        : window.battly.getNewsState().catch(() => ({ seen: false })),
     ]);
     if (revision !== accountRenderRevision) {
       return;
@@ -1712,9 +1720,9 @@ window.battly.onVisualPreferencesChanged((visual) => {
   });
 });
 
-async function renderVisualPreferences(): Promise<void> {
+async function renderVisualPreferences(visual?: SettingsSnapshot['visual']): Promise<void> {
   try {
-    const preferences = await window.battly.getVisualPreferences();
+    const preferences = visual ?? await window.battly.getVisualPreferences();
     await applyVisualPreferences(preferences, false);
     document.body.dataset.visualPreferences = 'ready';
   } catch {
@@ -1753,7 +1761,18 @@ async function applyVisualPreferences(
   root.style.setProperty('--friends-accent', preferences.buttonColor);
   root.style.setProperty('--friends-accent-dark', preferences.buttonHoverColor);
   await applyLanguage(preferences.language);
-  document.querySelector('#theme-background-video')?.remove();
+  if (revision !== visualBackgroundRevision) return;
+  const previousVideo = document.querySelector<HTMLVideoElement>('#theme-background-video');
+  if (previousVideo) {
+    previousVideo.pause();
+    previousVideo.removeAttribute('src');
+    previousVideo.load();
+    previousVideo.remove();
+  }
+  if (document.body.dataset.simpleMode === 'true') {
+    document.body.style.removeProperty('background-image');
+    return;
+  }
   if (!preferences.backgroundUrl) {
     document.body.style.removeProperty('background-image');
     return;
@@ -1840,6 +1859,7 @@ function setChecked(name: string, checked: boolean): void {
 }
 
 function applySimpleMode(enabled: boolean): void {
+  const wasEnabled = document.body.dataset.simpleMode === 'true';
   if (enabled) {
     document.body.dataset.simpleMode = 'true';
   } else {
@@ -1848,6 +1868,24 @@ function applySimpleMode(enabled: boolean): void {
   const exit = document.querySelector<HTMLButtonElement>('[data-simple-mode-exit]');
   if (exit) {
     exit.hidden = !enabled;
+  }
+  const heading = document.querySelector<HTMLElement>('.lite-home-heading');
+  if (heading) {
+    heading.hidden = !enabled;
+  }
+  const liteSettings = document.querySelector<HTMLElement>('[data-lite-settings]');
+  if (liteSettings) liteSettings.hidden = !enabled;
+  if (enabled) ogIntro?.stop();
+  document.querySelectorAll<HTMLImageElement>('[data-home-media-src]').forEach((image) => {
+    if (enabled) {
+      image.removeAttribute('src');
+    } else if (image.dataset.homeMediaSrc && !image.hasAttribute('src')) {
+      image.setAttribute('src', image.dataset.homeMediaSrc);
+    }
+  });
+  if (wasEnabled !== enabled) {
+    ++homeRequestRevision;
+    if (!enabled) void renderHome();
   }
 }
 
@@ -5249,15 +5287,19 @@ function bindSettings(): void {
         simpleMode.checked = false;
       }
       button.disabled = true;
-      button.textContent = 'Saliendo…';
+      setUiText(button, 'Saliendo…');
       void window.battly
         .saveSettings(settingsDraft())
-        .then((snapshot) => {
+        .then(async (snapshot) => {
           renderSettings(snapshot);
-          button.innerHTML =
-            '<i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i> Salir modo simple';
+          await applyVisualPreferences(snapshot.visual, false);
+        })
+        .catch(() => {
+          setChecked('simpleMode', currentSettingsSnapshot?.runtime.simpleMode ?? true);
+          showToast('Battly Lite', 'No se pudieron guardar los ajustes', 'error');
         })
         .finally(() => {
+          setUiText(button, 'Volver a Battly');
           button.disabled = false;
         });
     });
@@ -5922,6 +5964,7 @@ function renderHomeNews(items: HomeSnapshot['news'], minecraft = false): void {
 }
 
 window.addEventListener('minecraft-news-translation-change', () => {
+  if (document.body.dataset.simpleMode === 'true') return;
   void window.battly
     .getHome(translateMinecraftNews())
     .then(renderHomeSnapshot)
@@ -5929,6 +5972,7 @@ window.addEventListener('minecraft-news-translation-change', () => {
 });
 
 function renderHomeSnapshot(snapshot: HomeSnapshot): void {
+  if (document.body.dataset.simpleMode === 'true') return;
   const newsSelector = document.querySelector<HTMLSelectElement>('.news-filter select');
   const renderSelectedNews = (): void => {
     const minecraft = newsSelector?.value === 'minecraft';
@@ -6020,6 +6064,7 @@ function renderSocialRequestBadges(count: number): void {
 
 let homeRequestRevision = 0;
 async function renderHome(): Promise<void> {
+  if (document.body.dataset.simpleMode === 'true') return;
   const revision = ++homeRequestRevision;
   const homeFriends = document.querySelector<HTMLElement>('[data-home-friends]');
   const renderHomeFriends = (snapshot: SocialSnapshot): void => {
@@ -8900,7 +8945,7 @@ function readInstanceIcon(file: File | undefined): Promise<string | undefined> {
   });
 }
 
-function bindLegacyDownloadPanel(): void {
+function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
   const dialog = document.querySelector<HTMLElement>('[data-download-dialog]');
   if (dialog) {
     fitDownloadVersionLabels(dialog);
@@ -8960,7 +9005,6 @@ function bindLegacyDownloadPanel(): void {
   let battlyBuildsRevision = 0;
   let versionsRevision = 0;
   let buildsRevision = 0;
-  const loaderCatalog = new LoaderCatalogCache(privateStorage, window.battly);
   const battlyClientStatus = document.querySelector<HTMLElement>(
     '[data-download-battly-client-status]',
   );
@@ -9165,6 +9209,7 @@ function bindLegacyDownloadPanel(): void {
     }
   };
   window.setTimeout(() => {
+    if (currentSettingsSnapshot?.runtime.simpleMode !== false) return;
     void loadCatalog().catch(() => undefined);
     void loaderCatalog.preload();
   }, 1500);
@@ -9421,6 +9466,7 @@ function bindLegacyDownloadPanel(): void {
       'fabric',
       'forge',
       'legacyfabric',
+      'ornithe',
       'neoforge',
       'optifine',
       'quilt',
@@ -9844,7 +9890,7 @@ function bindLegacyDownloadPanel(): void {
       showTypes();
       // Reuse the ready catalogue while checking for new releases in the background.
       void loadCatalog(true).catch(() => undefined);
-      void loaderCatalog.preload();
+      if (document.body.dataset.simpleMode !== 'true') void loaderCatalog.preload();
       showLegacyModal(dialog);
       void downloadArchitecture.then(async (architecture) => {
         if (
@@ -9879,7 +9925,7 @@ function showBypackImport(source?: string | File): void {
   );
 }
 
-function bindInstances(): void {
+function bindInstances(loaderCatalog: LoaderCatalogCache): void {
   window.battly.onBypackOpenRequested((path) => showBypackImport(path));
   document
     .querySelector<HTMLButtonElement>('[data-bypack-import]')
@@ -10214,10 +10260,10 @@ function bindInstances(): void {
     }
     const allowed =
       selectedType === 'snapshot'
-        ? ['', 'fabric', 'quilt']
+        ? ['', 'fabric', 'quilt', 'ornithe']
         : selectedType === 'old_beta' || selectedType === 'old_alpha'
-          ? ['']
-          : ['', 'forge', 'fabric', 'quilt', 'neoforge'];
+          ? ['', 'ornithe']
+          : ['', 'forge', 'fabric', 'quilt', 'neoforge', 'ornithe'];
     const previousLoader = loader.value;
     for (const option of loader.options) {
       option.hidden = !allowed.includes(option.value);
@@ -10256,7 +10302,7 @@ function bindInstances(): void {
     loaderVersion.disabled = false;
     try {
       const snapshot = await window.battly.getLoaderBuilds(
-        selectedLoader as 'fabric' | 'forge' | 'legacyfabric' | 'neoforge' | 'quilt',
+        selectedLoader as MinecraftLoaderKind,
         selectedMinecraftVersion,
       );
       if (
@@ -10292,7 +10338,34 @@ function bindInstances(): void {
       loaderVersion.disabled = false;
     }
   };
-  loader?.addEventListener('change', () => void updateLoaderVersion());
+  let versionFilterRevision = 0;
+  loader?.addEventListener('change', () => {
+    const revision = ++versionFilterRevision;
+    if (!versionSelect || loader.value !== 'ornithe') {
+      Array.from(versionSelect?.options ?? []).forEach((option) => {
+        option.hidden = false;
+        option.disabled = false;
+      });
+      void updateLoaderVersion();
+      return;
+    }
+    void loaderCatalog.gameVersions('ornithe')
+      .then(({ versions }) => {
+        if (revision !== versionFilterRevision) return;
+        const supported = new Set(versions.map(({ version }) => version));
+        const options = Array.from(versionSelect.options);
+        for (const option of options) {
+          option.hidden = option.disabled = !supported.has(option.value);
+        }
+        if (!supported.has(versionSelect.value)) {
+          versionSelect.value = options.find((option) => !option.disabled)?.value ?? '';
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (revision === versionFilterRevision) void updateLoaderVersion();
+      });
+  });
   versionSelect?.addEventListener('change', () => void updateLoaderVersion());
   form?.querySelectorAll<HTMLInputElement>('input[name="instanceVersionType"]').forEach((input) => {
     input.addEventListener('change', () => void populateInstanceVersions());
@@ -14505,6 +14578,7 @@ function bindSocial(): void {
     : null;
   let socialRefreshRevision = 0;
   const socialRefresh = new CoalescedRefresh(async () => {
+    if (document.body.dataset.simpleMode === 'true' && document.body.dataset.panel !== 'social') return;
     const revision = socialRefreshRevision;
     const snapshot = await window.battly.getSocial();
     if (revision === socialRefreshRevision) {
@@ -17567,7 +17641,8 @@ function bindMusic(): void {
   }
   renderMusicInviteBadges(0);
   const refreshInvites = (): void => {
-    if (document.visibilityState === 'visible') {
+    if (document.visibilityState === 'visible' &&
+      (document.body.dataset.simpleMode !== 'true' || document.body.dataset.panel === 'music')) {
       void musicInviteRefresh.refresh().catch(() => {});
     }
   };
@@ -18403,10 +18478,11 @@ function mountLauncher(): void {
   bindAccountSelector();
   bindLogin();
   bindTwoFactor();
-  bindInstances();
+  const loaderCatalog = new LoaderCatalogCache(privateStorage, window.battly);
+  bindInstances(loaderCatalog);
   bindActionTooltips();
   bindErrorReporter();
-  bindLegacyDownloadPanel();
+  bindLegacyDownloadPanel(loaderCatalog);
   bindLaunchLifecycle();
   bindMods();
   bindSocial();
@@ -18469,8 +18545,13 @@ async function initializeLauncher(): Promise<void> {
   }
   await Promise.allSettled([
     renderAppInfo(),
-    renderVisualPreferences(),
-    window.battly.getSettings().then(renderSettings),
+    window.battly.getSettings().then(
+      async (snapshot) => {
+        renderSettings(snapshot);
+        await renderVisualPreferences(snapshot.visual);
+      },
+      () => renderVisualPreferences(),
+    ),
   ]);
   mountNotifications();
   if (loaderText) {
@@ -18496,10 +18577,11 @@ async function initializeLauncher(): Promise<void> {
       .then((snapshot) => showPatchNotes(snapshot.installedPatchNotes))
       .catch(() => undefined);
   };
-  const releaseWelcome = needsReleaseWelcome()
+  const releaseWelcome = document.body.dataset.simpleMode !== 'true' && needsReleaseWelcome()
     ? new ReleaseWelcome(showStartupPatchNotes)
     : undefined;
-  if (!releaseWelcome && rendererHasAccount && currentSettingsSnapshot?.runtime.ogIntroEnabled) {
+  if (!releaseWelcome && rendererHasAccount && currentSettingsSnapshot?.runtime.ogIntroEnabled &&
+    document.body.dataset.simpleMode !== 'true') {
     ogIntro = new OgIntro(ogIntroUrl, ogLoopUrl, showStartupPatchNotes);
   } else {
     releaseStartupUi();

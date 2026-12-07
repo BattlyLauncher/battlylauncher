@@ -1986,25 +1986,22 @@ label.theme-marketplace-search {
 body:not([data-panel='home']) .bottom-bar {
   display: none;
 }
-body[data-simple-mode='true'] .home-panel {
+.lite-home-heading[hidden],
+.bottom-bar > [data-lite-settings][hidden] {
   display: none;
 }
-body[data-simple-mode='true'] .music-mini-player {
+
+body[data-simple-mode='true'] {
+  background: #101621;
+}
+
+body[data-simple-mode='true'] .music-mini-player,
+body[data-simple-mode='true'] [data-home-tutorial-prompt],
+body[data-simple-mode='true'] .bottom-bar > .servers-dropdown,
+body[data-simple-mode='true'] .bottom-bar > :is(button, ul):not(
+  [data-downloads-open], [data-play-open], [data-instances-open], [data-simple-mode-exit], [data-lite-settings]
+) {
   display: none;
-}
-body[data-simple-mode='true'] .bottom-bar > button,
-body[data-simple-mode='true'] .bottom-bar > ul {
-  display: none;
-}
-body[data-simple-mode='true'] .bottom-bar > [data-downloads-open],
-body[data-simple-mode='true'] .bottom-bar > [data-play-open],
-body[data-simple-mode='true'] .bottom-bar > [data-simple-mode-exit] {
-  display: inline-flex;
-}
-body[data-simple-mode='true'] .bottom-bar {
-  bottom: 50%;
-  padding: 18px;
-  transform: translate(-50%, 50%);
 }
 .more-options {
   position: absolute;

@@ -17,7 +17,15 @@ export function mountOnboardingPanel({ navigate, applyLanguage }: OnboardingPane
   const spanishFlag = document.querySelector<HTMLImageElement>('[data-language-flag="es"]');
   const englishFlag = document.querySelector<HTMLImageElement>('[data-language-flag="en"]');
   if (video) {
-    video.src = languageVideoUrl;
+    const languagePanel = video.closest('[data-panel-view]');
+    languagePanel?.addEventListener('battly:panel-enter', () => {
+      if (!video.hasAttribute('src')) video.src = languageVideoUrl;
+    });
+    languagePanel?.addEventListener('battly:panel-exit', () => {
+      video.pause();
+      video.removeAttribute('src');
+      video.load();
+    });
   }
   if (welcomeLogo) {
     welcomeLogo.src = battlyLogoUrl;

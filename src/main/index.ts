@@ -417,6 +417,7 @@ import { CustomClientInstaller } from './minecraft/custom-client-installer';
 import { LabyModService } from './minecraft/labymod-service';
 import { normalizeLabyModVersion } from '../shared/minecraft/labymod-contract';
 import { InstanceStore } from './minecraft/instance-store';
+import { prepareOrnithe } from './minecraft/ornithe-profile';
 import { buildInstanceLaunchOptions } from './minecraft/instance-launch-profile';
 import {
   normalizeMinecraftLaunchOptions,
@@ -7223,7 +7224,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             },
           });
         } else {
-          options = normalizeMinecraftLaunchOptions(baseOptions);
+          options = await prepareOrnithe(baseOptions, resolveLoaderBuildService(), emit);
         }
         options = await prepareLaunchJava(
           {
@@ -7893,7 +7894,10 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           );
         }
         const preparedOptions = await prepareLaunchJava(
-          { ...baseOptions, ...(request.javaPath ? { javaPath: request.javaPath } : {}) },
+          {
+            ...await prepareOrnithe(baseOptions, resolveLoaderBuildService(), emit),
+            ...(request.javaPath ? { javaPath: request.javaPath } : {}),
+          },
           {
             contentRoot: contentRootPath(),
             explicitInstancePath:
