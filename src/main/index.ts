@@ -35,7 +35,7 @@ import { remoteOperations, remoteOperation } from '../shared/social/remote-opera
 import { RemoteFiles } from './social/remote-files';
 import { RemoteAccountChanges, supportAccounts } from './social/remote-accounts';
 import { supportInstance, supportInstanceDraft, supportJava, supportRuntime, supportSettings, supportSettingsPatch } from './social/remote-settings';
-import type { AccountCollection } from '../shared/accounts/account';
+import { battlyServiceAccount, type AccountCollection } from '../shared/accounts/account';
 import { remoteGameFrame, remoteGameTap, streamMinecraft } from './social/remote-game';
 import { streamLauncher, navigateSupportLauncher } from './social/remote-launcher';
 import { redactSupportText } from './diagnostics/redaction';
@@ -59,9 +59,10 @@ async function sampleDesktopUsage(): Promise<void> {
   const selected = accounts.accounts.find(
     (account) => account.uuid === accounts.selectedAccountUuid,
   );
+  const serviceAccount = battlyServiceAccount(accounts.accounts);
   const token =
-    selected?.type === 'battly'
-      ? await selectedBattlyIdentity(true, selected.uuid)
+    serviceAccount && (selected?.type === 'battly' || selected?.type === 'microsoft')
+      ? await selectedBattlyIdentity(true, serviceAccount.uuid)
           .then((identity) => identity.token)
           .catch(() => '')
       : '';
@@ -1276,6 +1277,9 @@ async function installLocalModpackPath(
   const info = await lstat(path);
   if (!info.isFile() || info.isSymbolicLink()) {
     throw new TypeError('Modpack must be a regular file');
+  }
+  if (await usesModrinthOnly()) {
+    throw new Error('Vincula una cuenta de Battly en Ajustes → Cuentas para importar modpacks de CurseForge con Microsoft.');
   }
   return resolveInstanceArtworkCache().enrich(
     await resolveCurseForgeModpackInstaller().install(
@@ -2697,10 +2701,9 @@ let analyticsRevision = 0;
 async function refreshLauncherAnalytics(): Promise<void> {
   const revision = ++analyticsRevision;
   try {
-    const [settings, account, accounts] = await Promise.all([
+    const [settings, { battly: account, collection: accounts }] = await Promise.all([
       resolveSettingsStore().snapshot(),
-      resolveAccountStore().store.selectedBattlyInternal(),
-      resolveAccountStore().store.list(),
+      resolveAccountStore().store.serviceContext(),
     ]);
     if (revision !== analyticsRevision) {
       return;
@@ -2708,7 +2711,8 @@ async function refreshLauncherAnalytics(): Promise<void> {
     const token: unknown = account && Object.getOwnPropertyDescriptor(account, 'token')?.value;
     const uuid: unknown = account && Object.getOwnPropertyDescriptor(account, 'uuid')?.value;
     const selected = accounts.accounts.find((entry) => entry.selected);
-    const linked = selected && (selected.uuid === uuid || selected.name === account?.name);
+    const linked = selected &&
+      (selected.uuid === uuid || selected.linkedBattlyUuid === uuid || selected.name === account?.name);
     launcherAnalytics.configure({
       privacy: settings.privacy,
       identity:
@@ -2993,8 +2997,8 @@ const catalogFetch = authenticatedCatalogFetch(selectedBattlyToken);
 const catalogImageFetch = authenticatedCatalogFetch(selectedBattlyToken, true);
 
 async function usesModrinthOnly(): Promise<boolean> {
-  const account = await resolveAccountStore().store.selectedInternal();
-  return account?.type === 'microsoft';
+  const { collection, battly } = await resolveAccountStore().store.serviceContext();
+  return !battly && collection.accounts.some((account) => account.selected && account.type === 'microsoft');
 }
 
 async function selectedBattlyIdentity(
@@ -3012,7 +3016,11 @@ async function selectedBattlyIdentity(
     typeof accountUuid === 'string'
       ? await resolveAccountStore().store.getInternal(accountUuid)
       : activeOnly
-        ? await resolveAccountStore().store.selectedInternal()
+        ? await resolveAccountStore().store.serviceContext().then(({ collection, battly }) =>
+            collection.accounts.some(
+              (entry) => entry.selected && (entry.type === 'battly' || entry.type === 'microsoft'),
+            ) ? battly : null,
+          )
         : await resolveAccountStore().store.selectedBattlyInternal();
   const value = (key: string): unknown =>
     account ? (Object.getOwnPropertyDescriptor(account, key)?.value as unknown) : undefined;
@@ -3350,6 +3358,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             [
               desktopChannels.saveSettings,
               desktopChannels.selectAccount,
+              desktopChannels.linkBattlyAccount,
               desktopChannels.removeAccount,
               desktopChannels.removeAllAccounts,
               desktopChannels.startAuth,
@@ -4091,9 +4100,10 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       receivedRequestCount: number;
       receivedRequests: readonly string[];
     } | null = null;
-    if (selected?.type === 'battly') {
+    const serviceAccount = battlyServiceAccount(accounts.accounts);
+    if (serviceAccount && (selected?.type === 'battly' || selected?.type === 'microsoft')) {
       try {
-        const { token } = await selectedBattlyIdentity(true);
+        const { token } = await selectedBattlyIdentity(true, serviceAccount.uuid);
         const signal = AbortSignal.timeout(2_500);
         const [statistics, socialSnapshot] = await Promise.allSettled([
           resolveSocialService().desktopUsage(token, signal),
@@ -4833,7 +4843,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     ));
   const requireCurseForgeAccount = async (modrinthOnly: boolean): Promise<void> => {
     if (modrinthOnly) {
-      throw new Error('Selecciona una cuenta de Battly para usar esta función');
+      throw new Error('Vincula una cuenta de Battly en Ajustes → Cuentas para usar CurseForge con Microsoft.');
     }
     await selectedBattlyToken();
   };
@@ -6555,6 +6565,20 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     const selected = await accountStore.store.select(uuid);
     const accounts = await accountPremium.refresh(selected);
     return accounts;
+  });
+  trackedHandle(desktopChannels.linkBattlyAccount, async (event, microsoftUuid: unknown, battlyUuid: unknown) => {
+    assertTrustedSender(event.senderFrame?.url);
+    const accountStore = resolveAccountStore();
+    if (!accountStore.writable || typeof microsoftUuid !== 'string' ||
+        (battlyUuid !== null && typeof battlyUuid !== 'string')) {
+      throw new TypeError('Vínculo de cuenta inválido.');
+    }
+    const accounts = await accountStore.store.linkBattly(microsoftUuid, battlyUuid);
+    if (accounts.selectedAccountUuid === microsoftUuid) {
+      socialRealtimeService.stop();
+      await worldsService?.stop().catch(() => undefined);
+    }
+    return accountPremium.refresh(accounts);
   });
   trackedHandle(desktopChannels.removeAccount, async (event, uuid: unknown) => {
     assertTrustedSender(event.senderFrame?.url);

@@ -300,6 +300,8 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
     invokeDesktop(desktopChannels.getAccountSkinUrl, uuid) as Promise<string | null>,
   selectAccount: (uuid: string) =>
     invokeDesktop(desktopChannels.selectAccount, uuid) as Promise<AccountCollection>,
+  linkBattlyAccount: (microsoftUuid: string, battlyUuid: string | null) =>
+    invokeDesktop(desktopChannels.linkBattlyAccount, microsoftUuid, battlyUuid) as Promise<AccountCollection>,
   removeAccount: (uuid: string) =>
     invokeDesktop(desktopChannels.removeAccount, uuid) as Promise<AccountCollection>,
   removeAllAccounts: () =>

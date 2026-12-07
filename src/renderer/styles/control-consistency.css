@@ -318,6 +318,20 @@
   accent-color: var(--theme-color, #7850c6);
 }
 
+[data-link-battly-account][hidden],
+[data-battly-link-dialog] [hidden] {
+  display: none;
+}
+
+.account-service-link {
+  display: block;
+  margin-top: 3px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #b6c5d8;
+  overflow-wrap: anywhere;
+}
+
 .launcher-setting-row {
   display: flex;
   align-items: center;

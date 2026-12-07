@@ -24,6 +24,7 @@ export const knownLegacyRootKeys = [
   'background-loading-screen-color',
   'background-video',
   'backupHistory',
+  'battly-service-links',
   'baseTutorialCompleted',
   'christmas-music-disabled',
   'dataDirectory',

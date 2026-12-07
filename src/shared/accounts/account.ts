@@ -7,6 +7,7 @@ export interface AccountSummary {
   readonly selected: boolean;
   readonly type: AccountType;
   readonly uuid: string;
+  readonly linkedBattlyUuid?: string;
 }
 
 export interface AccountCollection {
@@ -83,6 +84,24 @@ function isOfflineAccount(account: Record<string, unknown>, type: AccountType): 
   );
 }
 
+export function battlyServiceAccount(
+  accounts: AccountCollection['accounts'],
+): AccountSummary | undefined {
+  const selected = accounts.find((account) => account.selected);
+  if (selected?.type === 'battly') {
+    return selected;
+  }
+  if (selected?.type === 'microsoft') {
+    return accounts.find(
+      (account) => account.type === 'battly' && account.uuid === selected.linkedBattlyUuid,
+    );
+  }
+  return (
+    accounts.find((account) => account.type === 'battly' && account.name === selected?.name) ??
+    accounts.find((account) => account.type === 'battly')
+  );
+}
+
 export function normalizeAccountCollection(value: unknown): AccountCollection {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return { accounts: [], selectedAccountUuid: null };
@@ -119,10 +138,29 @@ export function normalizeAccountCollection(value: unknown): AccountCollection {
 
   const selectedAccountUuid =
     selectedCandidate && seenIds.has(selectedCandidate) ? selectedCandidate : null;
+  const links = new Map<string, string>();
+  const savedLinks = readOwnValue(root, 'battly-service-links');
+  if (Array.isArray(savedLinks)) {
+    const types = new Map(projected.map((account) => [account.uuid, account.type]));
+    for (const link of savedLinks.slice(0, maxAccounts)) {
+      if (!link || typeof link !== 'object' || Array.isArray(link)) continue;
+      const microsoft = readOwnValue(link, 'microsoftUuid');
+      const battly = readOwnValue(link, 'battlyUuid');
+      if (
+        isValidAccountId(microsoft) &&
+        types.get(microsoft) === 'microsoft' &&
+        isValidAccountId(battly) &&
+        types.get(battly) === 'battly'
+      ) {
+        links.set(microsoft, battly);
+      }
+    }
+  }
   return {
     accounts: projected.map((account) => ({
       ...account,
       selected: account.uuid === selectedAccountUuid,
+      ...(links.has(account.uuid) ? { linkedBattlyUuid: links.get(account.uuid)! } : {}),
     })),
     selectedAccountUuid,
   };

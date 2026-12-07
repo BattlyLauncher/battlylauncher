@@ -159,6 +159,7 @@ export const desktopChannels = {
   getAccounts: 'accounts:list',
   getAccountSkinUrl: 'accounts:skin',
   selectAccount: 'accounts:select',
+  linkBattlyAccount: 'accounts:link-battly',
   removeAccount: 'accounts:remove',
   removeAllAccounts: 'accounts:remove-all',
   startAuth: 'auth:start',
@@ -473,6 +474,7 @@ export interface BattlyDesktopApi {
   getAccounts(): Promise<AccountCollection>;
   getAccountSkinUrl(uuid: string): Promise<string | null>;
   selectAccount(uuid: string): Promise<AccountCollection>;
+  linkBattlyAccount(microsoftUuid: string, battlyUuid: string | null): Promise<AccountCollection>;
   removeAccount(uuid: string): Promise<AccountCollection>;
   removeAllAccounts(): Promise<AccountCollection>;
   startAuth(request: AuthRequest): Promise<AuthOutcome>;

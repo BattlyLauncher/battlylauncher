@@ -315,7 +315,7 @@ import {
   type TransferSampleState,
 } from './minecraft/launch-telemetry';
 
-import type { AccountCollection } from '../shared/accounts/account';
+import { battlyServiceAccount, type AccountCollection } from '../shared/accounts/account';
 import type { AuthOutcome, AuthRequest } from '../shared/auth/auth-contract';
 import type { InstanceDraft, InstanceSummary } from '../shared/minecraft/instance';
 import { type MinecraftLaunchEvent } from '../shared/minecraft/launch-contract';
@@ -3984,6 +3984,74 @@ function renderOwnSocialProfile(profile: SocialProfile): void {
 let profileLoadGeneration = 0;
 let editableProfileUuid: string | null = null;
 let profileAccounts: AccountCollection['accounts'] = [];
+let pendingMicrosoftLink: { uuid: string; selected: boolean } | null = null;
+
+function openBattlyLink(uuid: string): void {
+  const account = profileAccounts.find((entry) => entry.uuid === uuid && entry.type === 'microsoft');
+  const dialog = document.querySelector<HTMLDialogElement>('[data-battly-link-dialog]');
+  const form = dialog?.querySelector<HTMLFormElement>('[data-battly-link-form]');
+  if (!account || !dialog || !form) return;
+  const choices = profileAccounts.filter((entry) => entry.type === 'battly');
+  const select = form.querySelector<HTMLSelectElement>('#battly-link-choice')!;
+  select.replaceChildren(
+    new Option('Sin vincular', ''),
+    ...choices.map((entry) => new Option(entry.name, entry.uuid)),
+  );
+  select.value = account.linkedBattlyUuid ?? '';
+  form.dataset.microsoftUuid = uuid;
+  form.querySelector('[data-battly-link-microsoft]')!.textContent = account.name;
+  form.querySelector<HTMLElement>('[data-battly-link-field]')!.hidden = !choices.length;
+  form.querySelector<HTMLButtonElement>('[data-battly-link-save]')!.hidden = !choices.length;
+  form.querySelector<HTMLButtonElement>('[data-battly-link-add]')!.hidden = !!choices.length;
+  form.querySelector('[data-battly-link-status]')!.textContent =
+    choices.length ? '' : 'Añade primero una cuenta de Battly al launcher.';
+  if (!dialog.open) dialog.showModal();
+}
+
+function bindBattlyAccountLink(): void {
+  const dialog = document.querySelector<HTMLDialogElement>('[data-battly-link-dialog]');
+  const form = dialog?.querySelector<HTMLFormElement>('[data-battly-link-form]');
+  if (!dialog || !form) return;
+  const save = form.querySelector<HTMLButtonElement>('[data-battly-link-save]')!;
+  const close = form.querySelector<HTMLButtonElement>('[data-battly-link-close]')!;
+  const select = form.querySelector<HTMLSelectElement>('#battly-link-choice')!;
+  const status = form.querySelector<HTMLElement>('[data-battly-link-status]')!;
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', (event) => {
+    if (save.disabled) event.preventDefault();
+  });
+  form.querySelector('[data-battly-link-add]')?.addEventListener('click', () => {
+    const account = profileAccounts.find((entry) => entry.uuid === form.dataset.microsoftUuid);
+    if (!account) return;
+    pendingMicrosoftLink = { uuid: account.uuid, selected: account.selected };
+    dialog.close();
+    void activatePanel('login', false);
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const account = profileAccounts.find((entry) => entry.uuid === form.dataset.microsoftUuid);
+    if (!account || save.disabled) return;
+    const target = select.value || null;
+    if (target === (account.linkedBattlyUuid ?? null)) {
+      dialog.close();
+      return;
+    }
+    save.disabled = close.disabled = select.disabled = true;
+    status.textContent = 'Guardando…';
+    void window.battly.linkBattlyAccount(account.uuid, target)
+      .then((collection) => {
+        renderAccountCollection(collection);
+        dialog.close();
+        showToast('Cuentas', target ? 'Cuenta de Battly vinculada.' : 'Cuenta de Battly desvinculada.', 'success');
+      })
+      .catch((error: unknown) => {
+        status.textContent = userErrorMessage(error, 'No se pudo guardar el vínculo.');
+      })
+      .finally(() => {
+        save.disabled = close.disabled = select.disabled = false;
+      });
+  });
+}
 function loadOwnSocialProfile(): void {
   if (!editableProfileUuid) {
     return;
@@ -4472,6 +4540,7 @@ function bindLegacySettingsControls(): void {
 
   const profileModal = document.querySelector<HTMLElement>('[data-profile-customization-modal]');
   const profileMenu = document.querySelector<HTMLElement>('#b-settings-profile-menu');
+  const linkOption = profileMenu?.querySelector<HTMLButtonElement>('[data-link-battly-account]');
   const closeProfileMenu = (): void => {
     if (!profileMenu) {
       return;
@@ -4490,6 +4559,12 @@ function bindLegacySettingsControls(): void {
       }
       profileMenu.dataset.uuid = card.dataset.uuid ?? card.id;
       profileMenu.dataset.username = card.dataset.username ?? '';
+      if (linkOption) {
+        linkOption.hidden = card.dataset.accountType !== 'microsoft';
+        linkOption.querySelector('span')!.textContent = profileAccounts.find(
+          (account) => account.uuid === profileMenu.dataset.uuid,
+        )?.linkedBattlyUuid ? 'Gestionar vínculo con Battly' : 'Vincular cuenta de Battly';
+      }
       const editOption = profileMenu.querySelector<HTMLButtonElement>(
         '#b-settings-customize-profile',
       );
@@ -4531,6 +4606,11 @@ function bindLegacySettingsControls(): void {
     if (!target.closest('#b-settings-profile-menu, [data-guided-tutorial="settings"]')) {
       closeProfileMenu();
     }
+  });
+  linkOption?.addEventListener('click', () => {
+    const uuid = profileMenu?.dataset.uuid;
+    closeProfileMenu();
+    if (uuid) openBattlyLink(uuid);
   });
   document
     .querySelector<HTMLButtonElement>('#b-settings-copy-uuid')
@@ -4672,6 +4752,7 @@ function bindLegacySettingsControls(): void {
 }
 
 function bindSettings(): void {
+  bindBattlyAccountLink();
   bindLegacySettingsControls();
   const settingsRoot = document.querySelector<HTMLElement>('[data-panel-view="settings"]');
   if (settingsRoot) {
@@ -5470,9 +5551,7 @@ let ownAccountNames = new Set<string>();
 let realtimeAccountKey = '';
 let realtimeAccountQueue: Promise<void> = Promise.resolve();
 function syncAccountRealtime(collection: AccountCollection): void {
-  const identity =
-    collection.accounts.find((account) => account.type === 'battly' && account.selected) ??
-    collection.accounts.find((account) => account.type === 'battly');
+  const identity = battlyServiceAccount(collection.accounts);
   const key = identity?.uuid ?? '';
   if (key === realtimeAccountKey) {
     return;
@@ -5510,7 +5589,6 @@ function renderAccountCollection(collection: AccountCollection): void {
   if (!rendererHasAccount && !document.querySelector('[data-panel-view="news"].is-active')) {
     setActivePanel('login');
   }
-  syncAccountRealtime(collection);
   accountRenderRevision += 1;
   const skinRevision = accountRenderRevision;
   ownAccountNames = new Set(collection.accounts.map((account) => account.name.toLowerCase()));
@@ -5520,16 +5598,11 @@ function renderAccountCollection(collection: AccountCollection): void {
   const accountList = document.querySelector<HTMLElement>('[data-account-list]');
   const settingsList = document.querySelector<HTMLElement>('[data-settings-account-list]');
   const selected = visibleAccounts.find((account) => account.selected) ?? null;
-  const musicAccount =
-    selected?.type === 'battly'
-      ? selected
-      : (visibleAccounts.find(
-          (account) => account.type === 'battly' && account.name === selected?.name,
-        ) ?? visibleAccounts.find((account) => account.type === 'battly'));
-  musicInviteRefresh.setAccount(musicAccount?.uuid ?? null);
+  const serviceAccount = battlyServiceAccount(visibleAccounts);
+  musicInviteRefresh.setAccount(serviceAccount?.uuid ?? null);
   void musicInviteRefresh.refresh().catch(() => {});
 
-  const nextEditableUuid = selected?.type === 'battly' ? selected.uuid : null;
+  const nextEditableUuid = serviceAccount?.uuid ?? null;
   if (editableProfileUuid !== nextEditableUuid) {
     profileLoadGeneration += 1;
     ownSocialProfile = null;
@@ -5539,6 +5612,7 @@ function renderAccountCollection(collection: AccountCollection): void {
   }
   editableProfileUuid = nextEditableUuid;
   profileAccounts = collection.accounts;
+  syncAccountRealtime(collection);
   if (document.body.dataset.panel === 'mods' && modsLastSearchMode !== isModrinthOnlyCatalog()) {
     modsOffset = 0;
     searchMods();
@@ -5640,6 +5714,13 @@ function renderAccountCollection(collection: AccountCollection): void {
     accountName.className = 'account-name';
     accountName.id = 'user-name';
     accountName.append(document.createTextNode(account.name));
+    const linked = visibleAccounts.find((candidate) => candidate.uuid === account.linkedBattlyUuid);
+    if (linked) {
+      const description = document.createElement('small');
+      description.className = 'account-service-link';
+      description.textContent = `Servicios de Battly · ${linked.name}`;
+      accountName.append(description);
+    }
     if (account.premium) {
       const premium = document.createElement('i');
       premium.className = 'fa-solid fa-fire';
@@ -6202,6 +6283,20 @@ function startAuthentication(request: AuthRequest): Promise<AuthOutcome> {
           .querySelector<HTMLElement>('[data-legacy-two-factor]')
           ?.classList.remove('is-active');
         document.querySelector<HTMLDialogElement>('[data-offline-dialog]')?.close();
+        const pending = pendingMicrosoftLink;
+        pendingMicrosoftLink = null;
+        const added = outcome.accounts.accounts.find((account) => account.selected);
+        if (pending && added?.type === 'battly') {
+          const accounts = pending.selected
+            ? await window.battly.selectAccount(pending.uuid).catch(() => outcome.accounts)
+            : outcome.accounts;
+          renderAccountCollection(accounts);
+          await activatePanel('settings', false);
+          openBattlyLink(pending.uuid);
+          const select = document.querySelector<HTMLSelectElement>('#battly-link-choice');
+          if (select) select.value = added.uuid;
+          return outcome;
+        }
         renderAccountCollection(outcome.accounts);
         const news = await window.battly.getNewsState().catch(() => ({ seen: false }));
         const panelId = news.seen ? 'home' : 'news';
@@ -6375,6 +6470,7 @@ function bindLogin(): void {
       void window.battly.openBattlyRegister();
     });
   document.querySelector<HTMLButtonElement>('[data-login-back]')?.addEventListener('click', () => {
+    pendingMicrosoftLink = null;
     void window.battly
       .getAccounts()
       .then((accounts) => {
@@ -10524,7 +10620,7 @@ function isCurseForgeCatalog(): boolean {
 }
 
 function isModrinthOnlyCatalog(): boolean {
-  return profileAccounts.some((account) => account.selected && account.type === 'microsoft');
+  return profileAccounts.some((account) => account.selected && account.type === 'microsoft' && !account.linkedBattlyUuid);
 }
 
 function syncModCatalogFilters(): void {
@@ -13406,15 +13502,7 @@ function updateSocialProfilePresence(): void {
   );
   presence.dataset.state = friend?.status ?? 'unknown';
   if (!friend) {
-    const selected = profileAccounts.find((account) => account.selected);
-    const identity =
-      profileAccounts.find(
-        (account) => account.type === 'battly' && account.uuid === selected?.uuid,
-      ) ??
-      profileAccounts.find(
-        (account) => account.type === 'battly' && account.name === selected?.name,
-      ) ??
-      profileAccounts.find((account) => account.type === 'battly');
+    const identity = battlyServiceAccount(profileAccounts);
     const ownAccount =
       identity?.name.toLowerCase() === profile.username.toLowerCase() &&
       socialRealtimeState === 'connected';
@@ -13554,7 +13642,6 @@ let chatSelection = 0;
 let chatRefreshTimer: number | undefined;
 let chatSkinCleanup: (() => void) | undefined;
 let chatRenderedSignature = '';
-const chatAccountUsername = '';
 const chatDrafts = new Map<string, string>();
 interface PresentedChatMessage {
   readonly item: ChatMessage;
@@ -13571,7 +13658,7 @@ const serverChatMessages = new Map<string, readonly ChatMessage[]>();
 const recoveredChatDrafts = new Map<string, string>();
 
 function currentChatUsername(): string {
-  return document.querySelector<HTMLElement>('[data-current-username]')?.textContent?.trim() ?? '';
+  return battlyServiceAccount(profileAccounts)?.name ?? '';
 }
 
 function isOwnChatMessage(author: string): boolean {
@@ -14316,15 +14403,18 @@ function renderSocial(snapshot: SocialSnapshot): void {
 }
 
 function loadSocial(): void {
+  const accountUuid = battlyServiceAccount(profileAccounts)?.uuid;
   const status = document.querySelector<HTMLElement>('[data-social-status]');
   if (status) {
     status.textContent = 'Cargando Battly Social…';
   }
   void window.battly
     .getSocial()
-    .then(renderSocial)
+    .then((snapshot) => {
+      if (accountUuid === battlyServiceAccount(profileAccounts)?.uuid) renderSocial(snapshot);
+    })
     .catch(() => {
-      if (status) {
+      if (status && accountUuid === battlyServiceAccount(profileAccounts)?.uuid) {
         status.textContent = 'Inicia sesión con una cuenta de Battly para usar Social';
       }
     });
@@ -14425,7 +14515,20 @@ function bindSocial(): void {
     socialRefreshRevision += 1;
     socialRefresh.cancel();
   };
-  window.addEventListener('battly:account-changed', cancelSocialRefresh);
+  window.addEventListener('battly:account-changed', () => {
+    cancelSocialRefresh();
+    chatDialog()?.close();
+    chatConversations = [];
+    activeConversation = undefined;
+    for (const cache of [
+      chatDrafts, localChatMessages, knownChatMessageIds, confirmedChatMessageIds,
+      serverChatMessages, recoveredChatDrafts,
+    ]) cache.clear();
+    renderSocial({ friends: [], receivedRequests: [], sentRequests: [] });
+    const panel = document.body.dataset.panel;
+    if (panel === 'social') loadSocial();
+    if (panel === 'home') void renderHome();
+  });
   window.addEventListener('beforeunload', cancelSocialRefresh, { once: true });
   window.battly.onSocialChanged(() => {
     socialRefresh.request();
@@ -14741,7 +14844,7 @@ function bindSocial(): void {
       const conversation = activeConversation;
       const messages = document.querySelector<HTMLElement>('[data-social-messages]');
       const author = currentChatUsername() || 'Tú';
-      const account = chatAccountUsername;
+      const account = battlyServiceAccount(profileAccounts)?.uuid;
       const pending: LocalChatMessage = {
         item: {
           id: `pending-${crypto.randomUUID()}`,
@@ -14793,7 +14896,7 @@ function bindSocial(): void {
       void window.battly
         .sendChatMessage(conversation.recipientId, content)
         .then(() => {
-          if (account !== chatAccountUsername) {
+          if (account !== battlyServiceAccount(profileAccounts)?.uuid) {
             return;
           }
           pending.state = 'sent';
@@ -14809,7 +14912,7 @@ function bindSocial(): void {
           }
         })
         .catch(() => {
-          if (account !== chatAccountUsername || pending.confirmedServerId) {
+          if (account !== battlyServiceAccount(profileAccounts)?.uuid || pending.confirmedServerId) {
             return;
           }
           pending.state = 'failed';
@@ -16902,6 +17005,8 @@ function openMusicCollaborationDialog(
 }
 
 function loadMusic(): void {
+  const accountUuid = battlyServiceAccount(profileAccounts)?.uuid;
+  const isCurrent = () => accountUuid === battlyServiceAccount(profileAccounts)?.uuid;
   const status = document.querySelector<HTMLElement>('[data-music-status]');
   if (status) {
     status.textContent = 'Cargando Battly Music…';
@@ -16909,15 +17014,18 @@ function loadMusic(): void {
   status?.setAttribute('aria-busy', 'true');
   void Promise.all([window.battly.getMusic(), window.battly.getMusicFavorites().catch(() => [])])
     .then(([snapshot, favorites]) => {
+      if (!isCurrent()) return;
       musicFavorites = [...favorites];
       renderMusicLibrary(snapshot);
     })
     .catch(() => {
-      if (status) {
+      if (status && isCurrent()) {
         status.textContent = 'No se pudo cargar Battly Music';
       }
     })
-    .finally(() => status?.setAttribute('aria-busy', 'false'));
+    .finally(() => {
+      if (isCurrent()) status?.setAttribute('aria-busy', 'false');
+    });
 }
 
 function musicInviteButton(
@@ -17420,6 +17528,13 @@ async function openMusicImportFlow(): Promise<void> {
 }
 
 function bindMusic(): void {
+  window.addEventListener('battly:account-changed', () => {
+    musicFavorites = [];
+    editingMusicPlaylist = null;
+    playlistDraftSongs = null;
+    renderMusicLibrary({ featured: [], homePlaylists: [], playlists: [], fromCache: false });
+    if (document.body.dataset.panel === 'music') loadMusic();
+  });
   if (musicOverlayEnabled) {
     const overlayButton = document.createElement('button');
     overlayButton.type = 'button';

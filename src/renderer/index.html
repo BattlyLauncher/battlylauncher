@@ -5096,6 +5096,28 @@ Esperando al core…</pre>
         </footer>
       </div>
     </dialog>
+    <dialog class="theme-dialog" data-battly-link-dialog aria-labelledby="battly-link-title">
+      <form class="modal-card" data-battly-link-form>
+        <header class="modal-card-head">
+          <h2 class="modal-card-title" id="battly-link-title">Vincular cuenta de Battly</h2>
+        </header>
+        <section class="modal-card-body">
+          <p>Jugarás con <strong data-battly-link-microsoft></strong>. La cuenta de Battly que elijas se usará para amigos, Worlds, Servers, Music y Mods.</p>
+          <div class="field" data-battly-link-field>
+            <label for="battly-link-choice" class="label">Cuenta de Battly</label>
+            <div class="select is-fullwidth">
+              <select id="battly-link-choice"></select>
+            </div>
+          </div>
+          <p data-battly-link-status role="status"></p>
+        </section>
+        <footer class="modal-card-foot">
+          <button type="submit" class="button is-info" data-battly-link-save>Guardar vínculo</button>
+          <button type="button" class="button is-info" data-battly-link-add hidden>Añadir cuenta de Battly</button>
+          <button type="button" class="button" data-battly-link-close>Cancelar</button>
+        </footer>
+      </form>
+    </dialog>
     <dialog
       class="theme-dialog"
       data-theme-import-dialog

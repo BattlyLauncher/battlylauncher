@@ -1,6 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 
 import {
+  battlyServiceAccount,
   isValidAccountId,
   normalizeAccountCollection,
   type AccountCollection,
@@ -80,26 +81,55 @@ export class AccountStore {
   }
 
   async selectedBattlyInternal(): Promise<Readonly<Record<string, JsonValue>> | null> {
+    return (await this.serviceContext()).battly;
+  }
+
+  async serviceContext(): Promise<{
+    readonly collection: AccountCollection;
+    readonly battly: Readonly<Record<string, JsonValue>> | null;
+  }> {
     await this.#writeQueue;
     const values = await this.#readValues();
-    if (!Array.isArray(values.accounts)) {
-      return null;
-    }
     const collection = normalizeAccountCollection(values);
-    const selected = collection.accounts.find(
-      (account) => account.uuid === collection.selectedAccountUuid,
-    );
-    const candidates = values.accounts.filter(
-      (candidate): candidate is Record<string, JsonValue> =>
-        candidate !== null && typeof candidate === 'object' && !Array.isArray(candidate),
-    );
-    const battly = candidates.filter(
-      (candidate) => candidate.type === 'battly' && typeof candidate.token === 'string',
-    );
-    const selectedBattly = battly.find((candidate) => candidate.uuid === selected?.uuid);
-    const matchingName = battly.find((candidate) => candidate.name === selected?.name);
-    const fallback = selectedBattly ?? matchingName ?? battly[0];
-    return fallback ? { ...fallback } : null;
+    const identity = battlyServiceAccount(collection.accounts);
+    const account =
+      identity &&
+      Array.isArray(values.accounts) &&
+      values.accounts.find((candidate): candidate is Record<string, JsonValue> =>
+        savedBattlyAccount(candidate, identity.uuid),
+      );
+    return { collection, battly: account ? { ...account } : null };
+  }
+
+  linkBattly(microsoftUuid: string, battlyUuid: string | null): Promise<AccountCollection> {
+    return this.#mutate(microsoftUuid, (values, collection) => {
+      if (
+        !collection.accounts.some(
+          (account) => account.uuid === microsoftUuid && account.type === 'microsoft',
+        )
+      ) {
+        throw new Error('Selecciona una cuenta de Microsoft guardada.');
+      }
+      const links: JsonValue[] = collection.accounts.flatMap((account) =>
+        account.uuid !== microsoftUuid && account.linkedBattlyUuid
+          ? [{ microsoftUuid: account.uuid, battlyUuid: account.linkedBattlyUuid }]
+          : [],
+      );
+      if (battlyUuid !== null) {
+        if (
+          !isValidAccountId(battlyUuid) ||
+          !Array.isArray(values.accounts) ||
+          !collection.accounts.some(
+            (account) => account.uuid === battlyUuid && account.type === 'battly',
+          ) ||
+          !values.accounts.some((candidate) => savedBattlyAccount(candidate, battlyUuid))
+        ) {
+          throw new Error('Inicia sesión con la cuenta de Battly antes de vincularla.');
+        }
+        links.push({ microsoftUuid, battlyUuid });
+      }
+      values['battly-service-links'] = links;
+    });
   }
 
   add(account: Readonly<Record<string, JsonValue>>): Promise<AccountCollection> {
@@ -151,7 +181,10 @@ export class AccountStore {
     });
   }
 
-  select(uuid: string, check?: (collection: AccountCollection) => void): Promise<AccountCollection> {
+  select(
+    uuid: string,
+    check?: (collection: AccountCollection) => void,
+  ): Promise<AccountCollection> {
     return this.#mutate(uuid, (values, accounts) => {
       check?.(accounts);
       if (!accounts.accounts.some((account) => account.uuid === uuid)) {
@@ -161,7 +194,10 @@ export class AccountStore {
     });
   }
 
-  remove(uuid: string, check?: (collection: AccountCollection) => void): Promise<AccountCollection> {
+  remove(
+    uuid: string,
+    check?: (collection: AccountCollection) => void,
+  ): Promise<AccountCollection> {
     return this.#mutate(uuid, (values, accounts) => {
       check?.(accounts);
       if (!accounts.accounts.some((account) => account.uuid === uuid)) {
@@ -181,6 +217,13 @@ export class AccountStore {
       if (accounts.selectedAccountUuid === uuid) {
         delete values['selected-account'];
       }
+      if (Array.isArray(values['battly-service-links'])) {
+        values['battly-service-links'] = accounts.accounts.flatMap((account) =>
+          account.uuid !== uuid && account.linkedBattlyUuid && account.linkedBattlyUuid !== uuid
+            ? [{ microsoftUuid: account.uuid, battlyUuid: account.linkedBattlyUuid }]
+            : [],
+        );
+      }
     });
   }
 
@@ -188,6 +231,7 @@ export class AccountStore {
     return this.#enqueue((values) => {
       values.accounts = [];
       delete values['selected-account'];
+      delete values['battly-service-links'];
     });
   }
 
@@ -223,4 +267,17 @@ export class AccountStore {
       return result;
     });
   }
+}
+
+function savedBattlyAccount(value: JsonValue, uuid: string): value is Record<string, JsonValue> {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    value.uuid === uuid &&
+    value.type === 'battly' &&
+    typeof value.token === 'string' &&
+    value.token.length > 0 &&
+    value.token.length <= 8192
+  );
 }
