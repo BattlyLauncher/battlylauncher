@@ -1466,7 +1466,7 @@ async function activatePanel(panelId: string, animate = true): Promise<void> {
   const lite = document.body.dataset.simpleMode === 'true';
   const shouldAnimate = animate && !lite && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!loader || !shouldAnimate) {
-    if (lite && panelId !== 'settings') await restoreThemePreview();
+    if (lite && panelId !== 'settings') {await restoreThemePreview();}
     setActivePanel(panelId);
     notifyPanelEntered(target, panelId);
     target.querySelector<HTMLElement>('h1, button, input, select')?.focus({ preventScroll: true });
@@ -1761,7 +1761,7 @@ async function applyVisualPreferences(
   root.style.setProperty('--friends-accent', preferences.buttonColor);
   root.style.setProperty('--friends-accent-dark', preferences.buttonHoverColor);
   await applyLanguage(preferences.language);
-  if (revision !== visualBackgroundRevision) return;
+  if (revision !== visualBackgroundRevision) {return;}
   const previousVideo = document.querySelector<HTMLVideoElement>('#theme-background-video');
   if (previousVideo) {
     previousVideo.pause();
@@ -1874,8 +1874,8 @@ function applySimpleMode(enabled: boolean): void {
     heading.hidden = !enabled;
   }
   const liteSettings = document.querySelector<HTMLElement>('[data-lite-settings]');
-  if (liteSettings) liteSettings.hidden = !enabled;
-  if (enabled) ogIntro?.stop();
+  if (liteSettings) {liteSettings.hidden = !enabled;}
+  if (enabled) {ogIntro?.stop();}
   document.querySelectorAll<HTMLImageElement>('[data-home-media-src]').forEach((image) => {
     if (enabled) {
       image.removeAttribute('src');
@@ -1885,7 +1885,7 @@ function applySimpleMode(enabled: boolean): void {
   });
   if (wasEnabled !== enabled) {
     ++homeRequestRevision;
-    if (!enabled) void renderHome();
+    if (!enabled) {void renderHome();}
   }
 }
 
@@ -4028,7 +4028,7 @@ function openBattlyLink(uuid: string): void {
   const account = profileAccounts.find((entry) => entry.uuid === uuid && entry.type === 'microsoft');
   const dialog = document.querySelector<HTMLDialogElement>('[data-battly-link-dialog]');
   const form = dialog?.querySelector<HTMLFormElement>('[data-battly-link-form]');
-  if (!account || !dialog || !form) return;
+  if (!account || !dialog || !form) {return;}
   const choices = profileAccounts.filter((entry) => entry.type === 'battly');
   const select = form.querySelector<HTMLSelectElement>('#battly-link-choice')!;
   select.replaceChildren(
@@ -4043,24 +4043,24 @@ function openBattlyLink(uuid: string): void {
   form.querySelector<HTMLButtonElement>('[data-battly-link-add]')!.hidden = !!choices.length;
   form.querySelector('[data-battly-link-status]')!.textContent =
     choices.length ? '' : 'Añade primero una cuenta de Battly al launcher.';
-  if (!dialog.open) dialog.showModal();
+  if (!dialog.open) {dialog.showModal();}
 }
 
 function bindBattlyAccountLink(): void {
   const dialog = document.querySelector<HTMLDialogElement>('[data-battly-link-dialog]');
   const form = dialog?.querySelector<HTMLFormElement>('[data-battly-link-form]');
-  if (!dialog || !form) return;
+  if (!dialog || !form) {return;}
   const save = form.querySelector<HTMLButtonElement>('[data-battly-link-save]')!;
   const close = form.querySelector<HTMLButtonElement>('[data-battly-link-close]')!;
   const select = form.querySelector<HTMLSelectElement>('#battly-link-choice')!;
   const status = form.querySelector<HTMLElement>('[data-battly-link-status]')!;
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('cancel', (event) => {
-    if (save.disabled) event.preventDefault();
+    if (save.disabled) {event.preventDefault();}
   });
   form.querySelector('[data-battly-link-add]')?.addEventListener('click', () => {
     const account = profileAccounts.find((entry) => entry.uuid === form.dataset.microsoftUuid);
-    if (!account) return;
+    if (!account) {return;}
     pendingMicrosoftLink = { uuid: account.uuid, selected: account.selected };
     dialog.close();
     void activatePanel('login', false);
@@ -4068,7 +4068,7 @@ function bindBattlyAccountLink(): void {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const account = profileAccounts.find((entry) => entry.uuid === form.dataset.microsoftUuid);
-    if (!account || save.disabled) return;
+    if (!account || save.disabled) {return;}
     const target = select.value || null;
     if (target === (account.linkedBattlyUuid ?? null)) {
       dialog.close();
@@ -4648,7 +4648,7 @@ function bindLegacySettingsControls(): void {
   linkOption?.addEventListener('click', () => {
     const uuid = profileMenu?.dataset.uuid;
     closeProfileMenu();
-    if (uuid) openBattlyLink(uuid);
+    if (uuid) {openBattlyLink(uuid);}
   });
   document
     .querySelector<HTMLButtonElement>('#b-settings-copy-uuid')
@@ -5964,7 +5964,7 @@ function renderHomeNews(items: HomeSnapshot['news'], minecraft = false): void {
 }
 
 window.addEventListener('minecraft-news-translation-change', () => {
-  if (document.body.dataset.simpleMode === 'true') return;
+  if (document.body.dataset.simpleMode === 'true') {return;}
   void window.battly
     .getHome(translateMinecraftNews())
     .then(renderHomeSnapshot)
@@ -5972,7 +5972,7 @@ window.addEventListener('minecraft-news-translation-change', () => {
 });
 
 function renderHomeSnapshot(snapshot: HomeSnapshot): void {
-  if (document.body.dataset.simpleMode === 'true') return;
+  if (document.body.dataset.simpleMode === 'true') {return;}
   const newsSelector = document.querySelector<HTMLSelectElement>('.news-filter select');
   const renderSelectedNews = (): void => {
     const minecraft = newsSelector?.value === 'minecraft';
@@ -6064,7 +6064,7 @@ function renderSocialRequestBadges(count: number): void {
 
 let homeRequestRevision = 0;
 async function renderHome(): Promise<void> {
-  if (document.body.dataset.simpleMode === 'true') return;
+  if (document.body.dataset.simpleMode === 'true') {return;}
   const revision = ++homeRequestRevision;
   const homeFriends = document.querySelector<HTMLElement>('[data-home-friends]');
   const renderHomeFriends = (snapshot: SocialSnapshot): void => {
@@ -6339,7 +6339,7 @@ function startAuthentication(request: AuthRequest): Promise<AuthOutcome> {
           await activatePanel('settings', false);
           openBattlyLink(pending.uuid);
           const select = document.querySelector<HTMLSelectElement>('#battly-link-choice');
-          if (select) select.value = added.uuid;
+          if (select) {select.value = added.uuid;}
           return outcome;
         }
         renderAccountCollection(outcome.accounts);
@@ -9209,7 +9209,7 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     }
   };
   window.setTimeout(() => {
-    if (currentSettingsSnapshot?.runtime.simpleMode !== false) return;
+    if (currentSettingsSnapshot?.runtime.simpleMode !== false) {return;}
     void loadCatalog().catch(() => undefined);
     void loaderCatalog.preload();
   }, 1500);
@@ -9890,7 +9890,7 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
       showTypes();
       // Reuse the ready catalogue while checking for new releases in the background.
       void loadCatalog(true).catch(() => undefined);
-      if (document.body.dataset.simpleMode !== 'true') void loaderCatalog.preload();
+      if (document.body.dataset.simpleMode !== 'true') {void loaderCatalog.preload();}
       showLegacyModal(dialog);
       void downloadArchitecture.then(async (architecture) => {
         if (
@@ -10351,7 +10351,7 @@ function bindInstances(loaderCatalog: LoaderCatalogCache): void {
     }
     void loaderCatalog.gameVersions('ornithe')
       .then(({ versions }) => {
-        if (revision !== versionFilterRevision) return;
+        if (revision !== versionFilterRevision) {return;}
         const supported = new Set(versions.map(({ version }) => version));
         const options = Array.from(versionSelect.options);
         for (const option of options) {
@@ -10363,7 +10363,7 @@ function bindInstances(loaderCatalog: LoaderCatalogCache): void {
       })
       .catch(() => undefined)
       .finally(() => {
-        if (revision === versionFilterRevision) void updateLoaderVersion();
+        if (revision === versionFilterRevision) {void updateLoaderVersion();}
       });
   });
   versionSelect?.addEventListener('change', () => void updateLoaderVersion());
@@ -14484,7 +14484,7 @@ function loadSocial(): void {
   void window.battly
     .getSocial()
     .then((snapshot) => {
-      if (accountUuid === battlyServiceAccount(profileAccounts)?.uuid) renderSocial(snapshot);
+      if (accountUuid === battlyServiceAccount(profileAccounts)?.uuid) {renderSocial(snapshot);}
     })
     .catch(() => {
       if (status && accountUuid === battlyServiceAccount(profileAccounts)?.uuid) {
@@ -14578,7 +14578,7 @@ function bindSocial(): void {
     : null;
   let socialRefreshRevision = 0;
   const socialRefresh = new CoalescedRefresh(async () => {
-    if (document.body.dataset.simpleMode === 'true' && document.body.dataset.panel !== 'social') return;
+    if (document.body.dataset.simpleMode === 'true' && document.body.dataset.panel !== 'social') {return;}
     const revision = socialRefreshRevision;
     const snapshot = await window.battly.getSocial();
     if (revision === socialRefreshRevision) {
@@ -14597,11 +14597,11 @@ function bindSocial(): void {
     for (const cache of [
       chatDrafts, localChatMessages, knownChatMessageIds, confirmedChatMessageIds,
       serverChatMessages, recoveredChatDrafts,
-    ]) cache.clear();
+    ]) {cache.clear();}
     renderSocial({ friends: [], receivedRequests: [], sentRequests: [] });
     const panel = document.body.dataset.panel;
-    if (panel === 'social') loadSocial();
-    if (panel === 'home') void renderHome();
+    if (panel === 'social') {loadSocial();}
+    if (panel === 'home') {void renderHome();}
   });
   window.addEventListener('beforeunload', cancelSocialRefresh, { once: true });
   window.battly.onSocialChanged(() => {
@@ -17088,7 +17088,7 @@ function loadMusic(): void {
   status?.setAttribute('aria-busy', 'true');
   void Promise.all([window.battly.getMusic(), window.battly.getMusicFavorites().catch(() => [])])
     .then(([snapshot, favorites]) => {
-      if (!isCurrent()) return;
+      if (!isCurrent()) {return;}
       musicFavorites = [...favorites];
       renderMusicLibrary(snapshot);
     })
@@ -17098,7 +17098,7 @@ function loadMusic(): void {
       }
     })
     .finally(() => {
-      if (isCurrent()) status?.setAttribute('aria-busy', 'false');
+      if (isCurrent()) {status?.setAttribute('aria-busy', 'false');}
     });
 }
 
@@ -17607,7 +17607,7 @@ function bindMusic(): void {
     editingMusicPlaylist = null;
     playlistDraftSongs = null;
     renderMusicLibrary({ featured: [], homePlaylists: [], playlists: [], fromCache: false });
-    if (document.body.dataset.panel === 'music') loadMusic();
+    if (document.body.dataset.panel === 'music') {loadMusic();}
   });
   if (musicOverlayEnabled) {
     const overlayButton = document.createElement('button');

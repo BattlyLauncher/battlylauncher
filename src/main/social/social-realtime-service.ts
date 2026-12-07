@@ -86,21 +86,21 @@ export class SocialRealtimeService {
     pending?.controller.abort();
     const session = this.#supportSessions.get(operator);
     if (!session) {
-      if (pending && !this.#supportSessions.size) this.onSupportEnded?.();
+      if (pending && !this.#supportSessions.size) {this.onSupportEnded?.();}
       return;
     }
     this.#supportSessions.delete(operator);
     clearTimeout(session.timer);
     session.controller.abort();
-    if (this.#socket?.connected !== false) this.#socket?.emit('remote:ended', { replyTo: operator });
-    if (!this.#supportSessions.size) this.onSupportEnded?.();
+    if (this.#socket?.connected !== false) {this.#socket?.emit('remote:ended', { replyTo: operator });}
+    if (!this.#supportSessions.size) {this.onSupportEnded?.();}
   }
   #supportApprovals = new Map<string, { controller: AbortController; decision: Promise<boolean> }>();
   #supportRevision = 0;
   endSupportSessions(): void {
     this.#remoteWatchers.clear();
-    for (const operator of this.#supportSessions.keys()) this.#endSession(operator);
-    for (const operator of this.#supportApprovals.keys()) this.#endSession(operator);
+    for (const operator of this.#supportSessions.keys()) {this.#endSession(operator);}
+    for (const operator of this.#supportApprovals.keys()) {this.#endSession(operator);}
     this.#supportRevision += 1;
   }
   publishRemote(value: unknown): void {
@@ -391,13 +391,13 @@ export class SocialRealtimeService {
     }
     if (command === 'subscribe' && arguments_.enabled === false) {
       const stream = this.#streams.get(replyTo);
-      if (arguments_.streamId && stream?.id === arguments_.streamId) this.#stopStream(replyTo);
-      if (!arguments_.streamId) this.#remoteWatchers.delete(replyTo);
+      if (arguments_.streamId && stream?.id === arguments_.streamId) {this.#stopStream(replyTo);}
+      if (!arguments_.streamId) {this.#remoteWatchers.delete(replyTo);}
       respond({ subscribed: false }, null);
       return;
     }
     if ((this.#supportSessions.get(replyTo)?.expiresAt ?? 0) <= Date.now()) {
-      if (this.#supportSessions.has(replyTo)) this.#endSession(replyTo);
+      if (this.#supportSessions.has(replyTo)) {this.#endSession(replyTo);}
       if (command !== 'ping') {
         respond(null, 'support_not_authorized');
         return;
@@ -454,21 +454,21 @@ export class SocialRealtimeService {
         this.#streams.set(replyTo, stream);
         const publish = (data: unknown): void => {
           if (controller.signal.aborted || this.#socket !== socket || socket.connected === false ||
-              (this.#supportSessions.get(replyTo)?.expiresAt ?? 0) <= Date.now()) return;
+              (this.#supportSessions.get(replyTo)?.expiresAt ?? 0) <= Date.now()) {return;}
           const packet = { replyTo, data: { streamId: id, source, data } };
-          if (JSON.stringify(packet).length > 65000) return;
+          if (JSON.stringify(packet).length > 65000) {return;}
           const ended = !!data && typeof data === 'object' && 'ended' in data && data.ended === true;
           const isImage = !!data && typeof data === 'object' && 'image' in data;
           const transport = (source === 'game' || isImage) && !ended ? socket.volatile || socket : socket;
           transport.emit('remote:event', packet);
-          if (ended) this.#stopStream(replyTo);
+          if (ended) {this.#stopStream(replyTo);}
         };
         try {
           await this.#remoteExecutor('subscribe', { source, ...(source === 'launcher' && arguments_.pixels === true && { pixels: true }) }, controller.signal, publish);
-          if (controller.signal.aborted) throw new Error('support_not_authorized');
+          if (controller.signal.aborted) {throw new Error('support_not_authorized');}
           respond({ subscribed: true, source, streamId: id }, null);
         } catch (error) {
-          if (this.#streams.get(replyTo) === stream) this.#stopStream(replyTo);
+          if (this.#streams.get(replyTo) === stream) {this.#stopStream(replyTo);}
           respond(null, error instanceof Error ? error.message : 'remote_stream_unavailable');
         }
         return;
@@ -492,13 +492,13 @@ export class SocialRealtimeService {
     const revision = this.#supportRevision;
     try {
       const lease = this.#supportSessions.get(replyTo);
-      if (!lease || lease.expiresAt <= Date.now()) throw new Error('support_not_authorized');
+      if (!lease || lease.expiresAt <= Date.now()) {throw new Error('support_not_authorized');}
       let signal = lease.controller.signal;
       if (command === 'operation' && (arguments_.operation === 'launcher-navigate' ||
           arguments_.operation === 'game-tap')) {
         const live = this.#streams.get(replyTo);
         const source = arguments_.operation === 'launcher-navigate' ? 'launcher' : 'game';
-        if (!live || live.source !== source || live.id !== arguments_.streamId) throw new Error('remote_stream_inactive');
+        if (!live || live.source !== source || live.id !== arguments_.streamId) {throw new Error('remote_stream_inactive');}
         signal = live.controller.signal;
       }
       const result = await this.#remoteExecutor(command, arguments_, signal);

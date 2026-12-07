@@ -282,15 +282,15 @@ export class SettingsStore {
       const ram = databaseValue(values, 'ram');
       const automatic = patch.autoRamEnabled ?? truthyLegacy(values['b-auto-ram-enabled']);
       if (patch.ramMinGb !== undefined || patch.ramMaxGb !== undefined) {
-        if (automatic) throw new Error('remote_ram_automatic');
+        if (automatic) {throw new Error('remote_ram_automatic');}
         const minimum = patch.ramMinGb ?? Number(ram.ramMin ?? 0.5);
         const maximum = patch.ramMaxGb ?? Number(ram.ramMax ?? 2);
         const installedGb = Math.max(0.5, Math.floor(this.#systemMemory().totalBytes / 1024 ** 3));
         if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum < 0.5 ||
-            maximum < minimum || maximum > Math.min(64, installedGb)) throw new Error('remote_ram_invalid');
+            maximum < minimum || maximum > Math.min(64, installedGb)) {throw new Error('remote_ram_invalid');}
         stores.ram = storeEntry(stores, 'ram', { ...ram, uuid: ram.uuid ?? '1234', ramMin: String(minimum), ramMax: String(maximum) });
       }
-      if (patch.launchBoostEnabled === true && !premium) throw new Error('remote_settings_premium');
+      if (patch.launchBoostEnabled === true && !premium) {throw new Error('remote_settings_premium');}
       if (patch.windowFullscreen !== undefined || patch.windowWidth !== undefined || patch.windowHeight !== undefined) {
         const screen = databaseValue(values, 'screen');
         stores.screen = storeEntry(stores, 'screen', { ...screen, uuid: screen.uuid ?? '1234',

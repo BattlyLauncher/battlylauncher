@@ -24222,6 +24222,342 @@
         "zh": "结束远程支持"
       },
       "sourceLanguage": "es"
+    },
+    {
+      "source": "Selecciona una cuenta de Microsoft guardada.",
+      "translations": {
+        "es": "Selecciona una cuenta de Microsoft guardada.",
+        "en": "Select a saved Microsoft account.",
+        "pt": "Seleciona uma conta Microsoft guardada.",
+        "fr": "Sélectionnez un compte Microsoft enregistré.",
+        "de": "Wähle ein gespeichertes Microsoft-Konto.",
+        "it": "Seleziona un account Microsoft salvato.",
+        "ru": "Выберите сохранённую учётную запись Microsoft.",
+        "ja": "保存済みの Microsoft アカウントを選択してください。",
+        "ar": "اختر حساب Microsoft محفوظًا.",
+        "zh": "请选择已保存的 Microsoft 账号。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Inicia sesión con la cuenta de Battly antes de vincularla.",
+      "translations": {
+        "es": "Inicia sesión con la cuenta de Battly antes de vincularla.",
+        "en": "Sign in to your Battly account first.",
+        "pt": "Inicia primeiro sessão na conta Battly.",
+        "fr": "Connectez-vous d’abord à votre compte Battly.",
+        "de": "Melde dich zuerst bei Battly an.",
+        "it": "Accedi prima a Battly.",
+        "ru": "Сначала войдите в учётную запись Battly.",
+        "ja": "まず Battly にログインしてください。",
+        "ar": "سجّل الدخول إلى Battly أولًا.",
+        "zh": "请先登录 Battly 账号。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Vincula una cuenta de Battly en Ajustes → Cuentas para importar modpacks de CurseForge con Microsoft.",
+      "translations": {
+        "es": "Vincula una cuenta de Battly en Ajustes → Cuentas para importar modpacks de CurseForge con Microsoft.",
+        "en": "To import CurseForge modpacks with Microsoft, link a Battly account in Settings → Accounts.",
+        "pt": "Para importares modpacks do CurseForge com Microsoft, associa uma conta Battly em Definições → Contas.",
+        "fr": "Pour importer des modpacks CurseForge avec Microsoft, associez un compte Battly dans Paramètres → Comptes.",
+        "de": "Verknüpfe unter Einstellungen → Konten ein Battly-Konto, um CurseForge-Modpacks mit Microsoft zu importieren.",
+        "it": "Per importare modpack CurseForge con Microsoft, collega un account Battly in Impostazioni → Account.",
+        "ru": "Для импорта сборок CurseForge через Microsoft привяжите Battly в настройках учётных записей.",
+        "ja": "Microsoft で CurseForge の Mod パックをインポートするには、設定 → アカウントで Battly を連携してください。",
+        "ar": "لاستيراد حزم CurseForge عبر Microsoft، اربط حساب Battly في الإعدادات ← الحسابات.",
+        "zh": "要通过 Microsoft 导入 CurseForge 整合包，请在设置 → 账号中关联 Battly 账号。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Vincula una cuenta de Battly en Ajustes → Cuentas para usar CurseForge con Microsoft.",
+      "translations": {
+        "es": "Vincula una cuenta de Battly en Ajustes → Cuentas para usar CurseForge con Microsoft.",
+        "en": "Link a Battly account in Settings → Accounts to use CurseForge with Microsoft.",
+        "pt": "Associa uma conta Battly em Definições → Contas para usares o CurseForge com Microsoft.",
+        "fr": "Associez un compte Battly dans Paramètres → Comptes pour utiliser CurseForge avec Microsoft.",
+        "de": "Verknüpfe unter Einstellungen → Konten ein Battly-Konto, um CurseForge mit Microsoft zu nutzen.",
+        "it": "Collega un account Battly in Impostazioni → Account per usare CurseForge con Microsoft.",
+        "ru": "Чтобы использовать CurseForge через Microsoft, привяжите Battly в настройках учётных записей.",
+        "ja": "Microsoft で CurseForge を使うには、設定 → アカウントで Battly を連携してください。",
+        "ar": "لاستخدام CurseForge مع Microsoft، اربط حساب Battly في الإعدادات ← الحسابات.",
+        "zh": "要通过 Microsoft 使用 CurseForge，请在设置 → 账号中关联 Battly 账号。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudieron leer las cuentas guardadas en este equipo.",
+      "translations": {
+        "es": "No se pudieron leer las cuentas guardadas en este equipo.",
+        "en": "Could not read the accounts saved on this device.",
+        "pt": "Não foi possível ler as contas guardadas neste dispositivo.",
+        "fr": "Impossible de lire les comptes enregistrés sur cet appareil.",
+        "de": "Die gespeicherten Konten auf diesem Gerät konnten nicht gelesen werden.",
+        "it": "Impossibile leggere gli account salvati su questo dispositivo.",
+        "ru": "Не удалось прочитать учётные записи на этом устройстве.",
+        "ja": "この端末に保存されたアカウントを読み込めませんでした。",
+        "ar": "تعذّرت قراءة الحسابات المحفوظة على هذا الجهاز.",
+        "zh": "无法读取此设备上保存的账号。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Vínculo de cuenta inválido.",
+      "translations": {
+        "es": "Vínculo de cuenta inválido.",
+        "en": "Invalid account link.",
+        "pt": "Associação de conta inválida.",
+        "fr": "Association de comptes non valide.",
+        "de": "Ungültige Kontoverknüpfung.",
+        "it": "Collegamento dell’account non valido.",
+        "ru": "Недопустимая привязка учётной записи.",
+        "ja": "無効なアカウント連携です。",
+        "ar": "ربط الحساب غير صالح.",
+        "zh": "账号关联无效。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Los sonidos personalizados requieren Battly+",
+      "translations": {
+        "es": "Los sonidos personalizados requieren Battly+",
+        "en": "Custom sounds require Battly+",
+        "pt": "Os sons personalizados requerem Battly+",
+        "fr": "Les sons personnalisés nécessitent Battly+",
+        "de": "Eigene Sounds erfordern Battly+",
+        "it": "I suoni personalizzati richiedono Battly+",
+        "ru": "Для пользовательских звуков нужен Battly+",
+        "ja": "カスタムサウンドには Battly+ が必要です",
+        "ar": "تتطلب الأصوات المخصصة Battly+",
+        "zh": "自定义音效需要 Battly+"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Subir sonidos personalizados requiere Battly+.",
+      "translations": {
+        "es": "Subir sonidos personalizados requiere Battly+.",
+        "en": "Uploading custom sounds requires Battly+.",
+        "pt": "Carregar sons personalizados requer Battly+.",
+        "fr": "L’envoi de sons personnalisés nécessite Battly+.",
+        "de": "Zum Hochladen eigener Sounds ist Battly+ erforderlich.",
+        "it": "Per caricare suoni personalizzati serve Battly+.",
+        "ru": "Для загрузки пользовательских звуков нужен Battly+.",
+        "ja": "カスタムサウンドのアップロードには Battly+ が必要です。",
+        "ar": "يتطلب رفع الأصوات المخصصة Battly+.",
+        "zh": "上传自定义音效需要 Battly+。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Añade primero una cuenta de Battly al launcher.",
+      "translations": {
+        "es": "Añade primero una cuenta de Battly al launcher.",
+        "en": "Add a Battly account to the launcher first.",
+        "pt": "Adiciona primeiro uma conta Battly ao launcher.",
+        "fr": "Ajoutez d’abord un compte Battly au lanceur.",
+        "de": "Füge zuerst ein Battly-Konto zum Launcher hinzu.",
+        "it": "Aggiungi prima un account Battly al launcher.",
+        "ru": "Сначала добавьте учётную запись Battly в лаунчер.",
+        "ja": "先にランチャーに Battly アカウントを追加してください。",
+        "ar": "أضِف حساب Battly إلى المشغّل أولًا.",
+        "zh": "请先在启动器中添加 Battly 账号。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudo guardar el vínculo.",
+      "translations": {
+        "es": "No se pudo guardar el vínculo.",
+        "en": "Could not save the account link.",
+        "pt": "Não foi possível guardar a associação.",
+        "fr": "Impossible d’enregistrer l’association.",
+        "de": "Die Verknüpfung konnte nicht gespeichert werden.",
+        "it": "Impossibile salvare il collegamento.",
+        "ru": "Не удалось сохранить привязку.",
+        "ja": "アカウント連携を保存できませんでした。",
+        "ar": "تعذّر حفظ ربط الحساب.",
+        "zh": "无法保存账号关联。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Gestionar vínculo con Battly",
+      "translations": {
+        "es": "Gestionar vínculo con Battly",
+        "en": "Manage Battly account link",
+        "pt": "Gerir associação ao Battly",
+        "fr": "Gérer le compte Battly associé",
+        "de": "Battly-Verknüpfung verwalten",
+        "it": "Gestisci il collegamento a Battly",
+        "ru": "Управление привязкой к Battly",
+        "ja": "Battly アカウント連携を管理",
+        "ar": "إدارة ربط حساب Battly",
+        "zh": "管理 Battly 账号关联"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Vincular cuenta de Battly",
+      "translations": {
+        "es": "Vincular cuenta de Battly",
+        "en": "Link Battly account",
+        "pt": "Associar conta Battly",
+        "fr": "Associer un compte Battly",
+        "de": "Battly-Konto verknüpfen",
+        "it": "Collega account Battly",
+        "ru": "Привязать учётную запись Battly",
+        "ja": "Battly アカウントを連携",
+        "ar": "ربط حساب Battly",
+        "zh": "关联 Battly 账号"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Servicios de Battly · {0}",
+      "translations": {
+        "es": "Servicios de Battly · {0}",
+        "en": "Battly services · {0}",
+        "pt": "Serviços Battly · {0}",
+        "fr": "Services Battly · {0}",
+        "de": "Battly-Dienste · {0}",
+        "it": "Servizi Battly · {0}",
+        "ru": "Сервисы Battly · {0}",
+        "ja": "Battly サービス · {0}",
+        "ar": "خدمات Battly · {0}",
+        "zh": "Battly 服务 · {0}"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Cuenta: {0} | {1}",
+      "translations": {
+        "es": "Cuenta: {0} | {1}",
+        "en": "Account: {0} | {1}",
+        "pt": "Conta: {0} | {1}",
+        "fr": "Compte : {0} | {1}",
+        "de": "Konto: {0} | {1}",
+        "it": "Account: {0} | {1}",
+        "ru": "Учётная запись: {0} | {1}",
+        "ja": "アカウント: {0} | {1}",
+        "ar": "الحساب: {0} | {1}",
+        "zh": "账号：{0} | {1}"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Cuentas guardadas",
+      "translations": {
+        "es": "Cuentas guardadas",
+        "en": "Saved accounts",
+        "pt": "Contas guardadas",
+        "fr": "Comptes enregistrés",
+        "de": "Gespeicherte Konten",
+        "it": "Account salvati",
+        "ru": "Сохранённые учётные записи",
+        "ja": "保存済みアカウント",
+        "ar": "الحسابات المحفوظة",
+        "zh": "已保存的账号"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Battly no pudo leer las cuentas de este equipo.",
+      "translations": {
+        "es": "Battly no pudo leer las cuentas de este equipo.",
+        "en": "Battly could not read the accounts on this device.",
+        "pt": "O Battly não conseguiu ler as contas deste dispositivo.",
+        "fr": "Battly n’a pas pu lire les comptes de cet appareil.",
+        "de": "Battly konnte die Konten auf diesem Gerät nicht lesen.",
+        "it": "Battly non ha potuto leggere gli account su questo dispositivo.",
+        "ru": "Battly не удалось прочитать учётные записи на этом устройстве.",
+        "ja": "Battly はこの端末のアカウントを読み込めませんでした。",
+        "ar": "تعذّر على Battly قراءة الحسابات على هذا الجهاز.",
+        "zh": "Battly 无法读取此设备上的账号。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Sin vincular",
+      "translations": {
+        "es": "Sin vincular",
+        "en": "Not linked",
+        "pt": "Sem associação",
+        "fr": "Non associé",
+        "de": "Nicht verknüpft",
+        "it": "Non collegato",
+        "ru": "Не привязана",
+        "ja": "未連携",
+        "ar": "غير مرتبط",
+        "zh": "未关联"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Cuenta de Battly vinculada.",
+      "translations": {
+        "es": "Cuenta de Battly vinculada.",
+        "en": "Battly account linked.",
+        "pt": "Conta Battly associada.",
+        "fr": "Compte Battly associé.",
+        "de": "Battly-Konto verknüpft.",
+        "it": "Account Battly collegato.",
+        "ru": "Учётная запись Battly привязана.",
+        "ja": "Battly アカウントを連携しました。",
+        "ar": "تم ربط حساب Battly.",
+        "zh": "已关联 Battly 账号。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Cuenta de Battly desvinculada.",
+      "translations": {
+        "es": "Cuenta de Battly desvinculada.",
+        "en": "Battly account unlinked.",
+        "pt": "Conta Battly desassociada.",
+        "fr": "Compte Battly dissocié.",
+        "de": "Battly-Konto getrennt.",
+        "it": "Account Battly scollegato.",
+        "ru": "Учётная запись Battly отвязана.",
+        "ja": "Battly アカウントの連携を解除しました。",
+        "ar": "تم إلغاء ربط حساب Battly.",
+        "zh": "已解除 Battly 账号关联。"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Battly Lite",
+      "translations": {
+        "es": "Battly Lite",
+        "en": "Battly Lite",
+        "pt": "Battly Lite",
+        "fr": "Battly Lite",
+        "de": "Battly Lite",
+        "it": "Battly Lite",
+        "ru": "Battly Lite",
+        "ja": "Battly Lite",
+        "ar": "Battly Lite",
+        "zh": "Battly Lite"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Ornithe",
+      "translations": {
+        "es": "Ornithe",
+        "en": "Ornithe",
+        "pt": "Ornithe",
+        "fr": "Ornithe",
+        "de": "Ornithe",
+        "it": "Ornithe",
+        "ru": "Ornithe",
+        "ja": "Ornithe",
+        "ar": "Ornithe",
+        "zh": "Ornithe"
+      },
+      "sourceLanguage": "es"
     }
   ]
 }

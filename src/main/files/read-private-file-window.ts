@@ -24,7 +24,7 @@ export async function readPrivateFileWindow(
     const prefix = Buffer.alloc(32);
     const header = await handle.read(prefix, 0, prefix.length, 0);
     const encrypted = isEncryptedData(prefix.subarray(0, header.bytesRead));
-    if (encrypted && !decrypt) throw new Error('Protected file');
+    if (encrypted && !decrypt) {throw new Error('Protected file');}
     // Encrypted records include base64 and an authentication tag per log event.
     const budget = encrypted ? maximumBytes * 3 + 4096 : maximumBytes;
     const size = Math.min(info.size, budget);

@@ -12,15 +12,15 @@ const instanceKeys = ['name', 'description', 'version', 'loader', 'loaderVersion
 
 function onlyKeys(value: unknown, keys: readonly string[], code: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      ![null, Object.prototype].includes(Object.getPrototypeOf(value)) ||
-      Object.keys(value).some(key => !keys.includes(key))) throw new Error(code);
+      ![null, Object.prototype].includes(Object.getPrototypeOf(value) as object | null) ||
+      Object.keys(value).some(key => !keys.includes(key))) {throw new Error(code);}
   return value as Record<string, unknown>;
 }
 
 export function supportSettingsPatch(value: unknown): Partial<SupportRuntime> {
   const envelope = onlyKeys(value, ['runtime'], 'remote_settings_invalid');
   const patch = onlyKeys(envelope.runtime, runtimeKeys, 'remote_settings_invalid');
-  if (!Object.keys(patch).length) throw new Error('remote_settings_invalid');
+  if (!Object.keys(patch).length) {throw new Error('remote_settings_invalid');}
   for (const [key, val] of Object.entries(patch)) {
     const limits = integerLimits.get(key);
     if (limits) {
@@ -30,10 +30,10 @@ export function supportSettingsPatch(value: unknown): Partial<SupportRuntime> {
       continue;
     }
     if (key === 'ramMinGb' || key === 'ramMaxGb') {
-      if (typeof val !== 'number' || !Number.isFinite(val) || val < 0.5 || val > 64) throw new Error('remote_ram_invalid');
-    } else if (typeof val !== 'boolean') throw new Error('remote_settings_invalid');
+      if (typeof val !== 'number' || !Number.isFinite(val) || val < 0.5 || val > 64) {throw new Error('remote_ram_invalid');}
+    } else if (typeof val !== 'boolean') {throw new Error('remote_settings_invalid');}
   }
-  return { ...patch } as Partial<SupportRuntime>;
+  return { ...patch };
 }
 
 export function supportJava(snapshot: ManagedJavaSnapshot) {

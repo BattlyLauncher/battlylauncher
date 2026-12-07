@@ -142,10 +142,10 @@ export function normalizeAccountCollection(value: unknown): AccountCollection {
   const savedLinks = readOwnValue(root, 'battly-service-links');
   if (Array.isArray(savedLinks)) {
     const types = new Map(projected.map((account) => [account.uuid, account.type]));
-    for (const link of savedLinks.slice(0, maxAccounts)) {
-      if (!link || typeof link !== 'object' || Array.isArray(link)) continue;
-      const microsoft = readOwnValue(link, 'microsoftUuid');
-      const battly = readOwnValue(link, 'battlyUuid');
+    for (const link of (savedLinks as unknown[]).slice(0, maxAccounts)) {
+      if (!link || typeof link !== 'object' || Array.isArray(link)) {continue;}
+      const microsoft = readOwnValue(link as Record<string, unknown>, 'microsoftUuid');
+      const battly = readOwnValue(link as Record<string, unknown>, 'battlyUuid');
       if (
         isValidAccountId(microsoft) &&
         types.get(microsoft) === 'microsoft' &&

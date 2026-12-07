@@ -28,15 +28,15 @@ export class RemoteAccountChanges {
     if (params.length !== 2 || (action !== 'select' && action !== 'remove') || !isValidAccountId(id)) {
       throw new Error('remote_account_invalid');
     }
-    if (this.#pending) throw new Error('remote_account_pending');
+    if (this.#pending) {throw new Error('remote_account_pending');}
     this.#pending = true;
     try {
       const before = await list();
       const target = before.accounts.find(account => account.uuid === id);
-      if (!target) throw new Error('remote_account_missing');
+      if (!target) {throw new Error('remote_account_missing');}
       signal.throwIfAborted();
-      if (action === 'select' && target.selected) return { changed: false };
-      if (!await confirm(action, target, signal)) throw new Error('remote_account_declined');
+      if (action === 'select' && target.selected) {return { changed: false };}
+      if (!await confirm(action, target, signal)) {throw new Error('remote_account_declined');}
       signal.throwIfAborted();
       await change(action, id, collection => {
         signal.throwIfAborted();

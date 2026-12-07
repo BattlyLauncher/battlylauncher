@@ -24,15 +24,15 @@ function chooseCatalogItem(element: HTMLElement): HTMLInputElement | null {
 function sharedView(): SupportLauncherSnapshot {
   const panel = document.body.dataset.panel;
   const hidden: SupportLauncherSnapshot = { panel: null, items: [], previous: false, next: false };
-  if (!supportPanel(panel)) return hidden;
+  if (!supportPanel(panel)) {return hidden;}
   const overlays = [...document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"], .modal.is-active, input[type="password"]')].filter(visible);
-  if (overlays.length > 1) return hidden;
+  if (overlays.length > 1) {return hidden;}
   const overlay = overlays[0];
   const modDetail = panel === 'mods' && overlay?.matches('dialog[data-mod-detail-dialog][open]') ? overlay : null;
   if (overlay && !modDetail) {
     if (overlay.matches('[data-launch-dialog], [data-instance-launch-dialog]')) {
       const meter = overlay.querySelector<HTMLProgressElement>('[data-launch-progress],[data-instance-launch-progress]');
-      if (!meter) return hidden;
+      if (!meter) {return hidden;}
       const state = document.body.dataset.launchState || 'preparing';
       const percent = meter.hasAttribute('value') && meter.max > 0 ? Math.round(meter.value * 100 / meter.max) : null;
       return { panel: 'downloads', items: [], previous: false, next: false, transfer: {
@@ -56,9 +56,9 @@ function sharedView(): SupportLauncherSnapshot {
     }
     return hidden;
   }
-  if (panel === 'instances' || panel === 'downloads') return hidden;
+  if (panel === 'instances' || panel === 'downloads') {return hidden;}
   const root = document.querySelector<HTMLElement>('[data-panel-view="' + panel + '"]');
-  if (!root || !visible(root)) return { panel: null, items: [], previous: false, next: false };
+  if (!root || !visible(root)) {return { panel: null, items: [], previous: false, next: false };}
   if (modDetail && visible(modDetail)) {
     const title = modDetail.querySelector('[data-mod-detail-title]')?.textContent?.trim().slice(0, 120) || '';
     const description = modDetail.querySelector('[data-mod-detail-description]')?.textContent?.trim().slice(0, 450) || '';
@@ -74,8 +74,8 @@ function sharedView(): SupportLauncherSnapshot {
   return { panel, items, previous: canStep(false), next: canStep(true) };
 }
 function pageControl(panel: string, next: boolean): string {
-  if (panel === 'news') return next ? '[data-news-next]' : '[data-news-back]';
-  if (panel === 'mods') return next ? '[data-mod-page="next"], #nextPage' : '[data-mod-page="previous"], #prevPage';
+  if (panel === 'news') {return next ? '[data-news-next]' : '[data-news-back]';}
+  if (panel === 'mods') {return next ? '[data-mod-page="next"], #nextPage' : '[data-mod-page="previous"], #prevPage';}
   return '';
 }
 const sharedControls = {
@@ -88,13 +88,13 @@ const sharedControls = {
 };
 
 function useSharedPointer(state: SupportLauncherSnapshot, action: SupportLauncherPointer): boolean {
-  if (!state.panel || state.transfer) return false;
+  if (!state.panel || state.transfer) {return false;}
   const selector = state.detail ? 'dialog[data-mod-detail-dialog][open]' :
     state.panel === 'instances' || state.panel === 'downloads' ? librarySelectors[state.panel] :
     '[data-panel-view="' + state.panel + '"]';
   const root = document.querySelector<HTMLElement>(selector);
   const hit = document.elementFromPoint(action.x * innerWidth / 1000, action.y * innerHeight / 1000);
-  if (!hit || !root?.contains(hit)) return false;
+  if (!hit || !root?.contains(hit)) {return false;}
   if (action.pointer === 'scroll') {
     for (let element = hit instanceof HTMLElement ? hit : hit.parentElement; element && root.contains(element); element = element.parentElement) {
       if (element.scrollHeight > element.clientHeight && /^(?:auto|scroll)$/.test(getComputedStyle(element).overflowY)) {
@@ -114,11 +114,11 @@ function useSharedPointer(state: SupportLauncherSnapshot, action: SupportLaunche
     const card = hit.closest<HTMLElement>('.b-mods-mod-item');
     if (card && root.contains(card)) { card.click(); return true; }
   }
-  if (state.panel !== 'downloads') return false;
+  if (state.panel !== 'downloads') {return false;}
   const label = hit.closest('label');
   const choice = label?.querySelector<HTMLElement>(publicDownloadLabels);
   const button = choice && root.contains(choice) ? chooseCatalogItem(choice) : null;
-  if (!button) return false;
+  if (!button) {return false;}
   button.click();
   return true;
 }
@@ -126,11 +126,11 @@ function useSharedPointer(state: SupportLauncherSnapshot, action: SupportLaunche
 export function mountSupportLauncher(navigate: (panel: string) => Promise<void>): void {
   let stream = '', previous = '', timer: ReturnType<typeof setTimeout> | undefined;
   const send = (request?: string, error?: string): void => {
-    if (!stream) return;
+    if (!stream) {return;}
     const state = sharedView();
     const signature = JSON.stringify(state);
-    if (!request && signature === previous) return;
-    if (!request) previous = signature;
+    if (!request && signature === previous) {return;}
+    if (!request) {previous = signature;}
     window.battly.publishSupportLauncher(stream, state, request, error);
   };
   const observer = new MutationObserver(() => {
@@ -140,12 +140,12 @@ export function mountSupportLauncher(navigate: (panel: string) => Promise<void>)
       send();
       return;
     }
-    if (!timer) timer = setTimeout(() => { timer = undefined; send(); }, 50);
+    if (!timer) {timer = setTimeout(() => { timer = undefined; send(); }, 50);}
   });
   const stop = (): void => {
     observer.disconnect(); clearTimeout(timer); timer = undefined; previous = ''; stream = '';
   };
-  const unsubscribe = window.battly.onSupportLauncher(async ({ type, id, action, request, panel }: SupportMirrorCommand) => {
+  const receive = async ({ type, id, action, request, panel }: SupportMirrorCommand): Promise<void> => {
     if (type === 'start') {
       stop();
       stream = id;
@@ -154,7 +154,7 @@ export function mountSupportLauncher(navigate: (panel: string) => Promise<void>)
       send();
       return;
     }
-    if (!stream || id !== stream) return;
+    if (!stream || id !== stream) {return;}
     if (type === 'stop') { stop(); return; }
     if (type === 'inspect') { send(request); return; }
     const before = sharedView();
@@ -165,47 +165,50 @@ export function mountSupportLauncher(navigate: (panel: string) => Promise<void>)
       return;
     }
     try {
-      if (before.transfer) throw Error();
+      if (before.transfer) {throw Error();}
       const library = before.panel === 'instances' || before.panel === 'downloads' ? before.panel : null;
       if (action === 'back-downloads') {
-        if (before.panel !== 'downloads' || !before.previous) throw Error();
+        if (before.panel !== 'downloads' || !before.previous) {throw Error();}
         document.querySelector<HTMLButtonElement>('[data-download-dialog] [data-download-back]')?.click();
       } else if (typeof action === 'object' && 'catalog' in action) {
-        if (before.panel !== 'downloads' || !before.catalogChoices?.includes(action.catalog)) throw Error();
+        if (before.panel !== 'downloads' || !before.catalogChoices?.includes(action.catalog)) {throw Error();}
         const match = [...document.querySelectorAll<HTMLElement>(publicDownloadLabels)].filter(item => visible(item) && sharedName(item) === action.catalog);
-        if (match.length !== 1) throw Error();
+        if (match.length !== 1) {throw Error();}
         chooseCatalogItem(match[0])?.click();
       } else if (before.detail) {
-        if (action !== 'close-mod') throw Error();
+        if (action !== 'close-mod') {throw Error();}
         document.querySelector<HTMLDialogElement>('dialog[data-mod-detail-dialog][open]')?.close();
       } else if (typeof action === 'object') {
-        if (before.panel !== 'mods' || !before.items.includes(action.mod)) throw Error();
+        if (before.panel !== 'mods' || !before.items.includes(action.mod)) {throw Error();}
         const matches = [...document.querySelectorAll<HTMLElement>('[data-panel-view="mods"] .b-mods-mod-item .b-mod-project-title')]
           .filter(item => visible(item) && item.textContent?.trim() === action.mod);
-        if (matches.length !== 1) throw Error();
+        if (matches.length !== 1) {throw Error();}
         matches[0].closest<HTMLElement>('.b-mods-mod-item')?.click();
       } else if (supportPanel(action)) {
         if (library !== action) {
           if (library) {
             const close = document.querySelector<HTMLButtonElement>(librarySelectors[library] + (library === 'instances' ? ' button[data-instances-close]' : ' button[data-download-close]'));
-            if (!close) throw Error();
+            if (!close) {throw Error();}
             close.click();
           }
           if (action === 'instances' || action === 'downloads') {
             const open = document.querySelector<HTMLButtonElement>(action === 'instances' ? '[data-instances-open]' : '[data-downloads-open]');
-            if (!open || open.disabled) throw Error();
+            if (!open || open.disabled) {throw Error();}
             open.click();
-          } else await navigate(action);
+          } else {await navigate(action);}
         }
       }
       else {
         const next = action.startsWith('next-');
-        if (!action.endsWith('-' + before.panel) || !(next ? before.next : before.previous)) throw Error();
+        if (!action.endsWith('-' + before.panel) || !(next ? before.next : before.previous)) {throw Error();}
         const root = document.querySelector('[data-panel-view="' + before.panel + '"]');
         root?.querySelector<HTMLButtonElement>(pageControl(before.panel, next))?.click();
       }
-      if (id === stream) send(request);
-    } catch { if (id === stream) send(request, 'remote_launcher_unavailable'); }
+      if (id === stream) {send(request);}
+    } catch { if (id === stream) {send(request, 'remote_launcher_unavailable');} }
+  };
+  const unsubscribe = window.battly.onSupportLauncher((command) => {
+    void receive(command).catch(() => undefined);
   });
   window.addEventListener('beforeunload', () => { stop(); unsubscribe(); }, { once: true });
 }

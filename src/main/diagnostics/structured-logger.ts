@@ -91,7 +91,7 @@ export class StructuredLogger {
     const files = [];
     try { await this.#checkSupportDirectory(); }
     catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {return [];}
       throw error;
     }
     for (const id of ['current', 'previous'] as const) {
@@ -101,14 +101,14 @@ export class StructuredLogger {
           files.push({ id, modifiedAt: info.mtimeMs, size: info.size });
         }
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {throw error;}
       }
     }
     return files;
   }
 
   async supportTail(id: unknown, sensitiveValue: string) {
-    if (id !== 'current' && id !== 'previous') throw new TypeError('remote_log_invalid');
+    if (id !== 'current' && id !== 'previous') {throw new TypeError('remote_log_invalid');}
     await this.#queue;
     await this.#checkSupportDirectory();
     const file = id === 'current' ? this.#path : this.#path + '.previous';
@@ -117,15 +117,16 @@ export class StructuredLogger {
     for (const raw of window.content.toString('utf8').split('\n')) {
       try {
         // A window can start in the middle of a record. Share complete diagnostic events only.
-        const entry = JSON.parse(raw);
+        const entry = JSON.parse(raw) as Record<string, unknown> | null;
+        if (!entry || typeof entry.level !== 'string') {continue;}
         if (typeof entry.event !== 'string' || !eventPattern.test(entry.event) ||
             !['debug', 'info', 'warn', 'error'].includes(entry.level) || typeof entry.timestamp !== 'string' ||
-            !Number.isFinite(Date.parse(entry.timestamp))) continue;
+            !Number.isFinite(Date.parse(entry.timestamp))) {continue;}
         const context = sanitizeDiagnosticValue(entry.context);
         const event = { timestamp: new Date(entry.timestamp).toISOString(), level: entry.level, event: entry.event, context };
         // Sanitize each string independently so editing a URL or path never corrupts the JSON record.
-        entries.push(JSON.stringify(event, (key, val) => {
-          if (/api[_-]?key|access[_-]?key|private[_-]?key/i.test(key)) return '[REDACTED]';
+        entries.push(JSON.stringify(event, (key, val: unknown) => {
+          if (/api[_-]?key|access[_-]?key|private[_-]?key/i.test(key)) {return '[REDACTED]';}
           return typeof val === 'string' ? redactSupportText(val, sensitiveValue) : val;
         }));
       } catch { /* Skip partial or malformed records. */ }
@@ -135,7 +136,7 @@ export class StructuredLogger {
 
   async #checkSupportDirectory() {
     const info = await lstat(dirname(this.#path));
-    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('remote_log_invalid');
+    if (!info.isDirectory() || info.isSymbolicLink()) {throw new Error('remote_log_invalid');}
   }
 
   async #append(entry: DiagnosticLogEntry): Promise<void> {

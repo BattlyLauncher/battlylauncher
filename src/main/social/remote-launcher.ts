@@ -7,7 +7,7 @@ const active = new Map<AbortSignal, (action: unknown) => Promise<void>>();
 
 export async function navigateSupportLauncher(action: unknown, signal: AbortSignal): Promise<void> {
   const request = active.get(signal);
-  if (!request) throw new Error('remote_stream_inactive');
+  if (!request) {throw new Error('remote_stream_inactive');}
   return request(action);
 }
 
@@ -15,7 +15,7 @@ export async function streamLauncher(
   contents: WebContents, signal: AbortSignal, publish: (data: unknown) => void, shareImage = false,
 ): Promise<void> {
   signal.throwIfAborted();
-  if (active.size) throw new Error('remote_stream_busy');
+  if (active.size) {throw new Error('remote_stream_busy');}
   const id = randomUUID();
   let visibility: SupportPanel | '' = '';
   let visibleView = '';
@@ -29,7 +29,7 @@ export async function streamLauncher(
     const finish = (error?: string): void => {
       clearTimeout(timer);
       replies.delete(request);
-      if (error) reject(Error(error)); else resolve();
+      if (error) {reject(Error(error));} else {resolve();}
     };
     const timer = setTimeout(() => finish('remote_launcher_unavailable'), 3500);
     replies.set(request, finish);
@@ -38,9 +38,9 @@ export async function streamLauncher(
   const update = (event: IpcMainEvent, message: {
     id?: unknown; snapshot?: Partial<SupportLauncherSnapshot>; request?: unknown; error?: unknown;
   }): void => {
-    if (!message || signal.aborted || event.senderFrame !== contents.mainFrame || message.id !== id) return;
+    if (!message || signal.aborted || event.senderFrame !== contents.mainFrame || message.id !== id) {return;}
     const snapshot = message.snapshot;
-    if (!snapshot || snapshot.panel !== null && !supportPanel(snapshot.panel) || !Array.isArray(snapshot.items)) return;
+    if (!snapshot || snapshot.panel !== null && !supportPanel(snapshot.panel) || !Array.isArray(snapshot.items)) {return;}
     const view = snapshot.panel && !snapshot.transfer ? snapshot.panel : '';
     const viewKey = view && snapshot.detail ? view + ':detail' : view;
     visibility = view;
@@ -66,21 +66,21 @@ export async function streamLauncher(
   };
   let closed = false;
   const lost = (): void => {
-    if (!closed && !signal.aborted) publish({ ended: true });
+    if (!closed && !signal.aborted) {publish({ ended: true });}
     cancel();
   };
   const cancel = (): void => {
-    if (closed) return;
+    if (closed) {return;}
     closed = true;
     clearTimeout(timer);
-    if (!contents.isDestroyed()) contents.ipc.off(desktopChannels.supportMirrorUpdate, update);
+    if (!contents.isDestroyed()) {contents.ipc.off(desktopChannels.supportMirrorUpdate, update);}
     contents.off('destroyed', lost);
     contents.off('render-process-gone', lost);
     contents.off('did-navigate', lost);
     signal.removeEventListener('abort', cancel);
     active.delete(signal);
-    for (const complete of replies.values()) complete('remote_stream_inactive');
-    if (!contents.isDestroyed()) contents.send(desktopChannels.supportMirrorCommand, { id, type: 'stop' });
+    for (const complete of replies.values()) {complete('remote_stream_inactive');}
+    if (!contents.isDestroyed()) {contents.send(desktopChannels.supportMirrorCommand, { id, type: 'stop' });}
   };
   contents.ipc.on(desktopChannels.supportMirrorUpdate, update);
   contents.once('destroyed', lost);
@@ -91,14 +91,14 @@ export async function streamLauncher(
     if (action === 'focus') {
       signal.throwIfAborted();
       const owner = BrowserWindow.fromWebContents(contents);
-      if (!owner || !visibility) throw Error('remote_launcher_private');
-      if (owner.isMinimized()) owner.restore();
+      if (!owner || !visibility) {throw Error('remote_launcher_private');}
+      if (owner.isMinimized()) {owner.restore();}
       owner.show();
       owner.focus();
-      if (!owner.isFocused()) throw Error('remote_focus_blocked');
+      if (!owner.isFocused()) {throw Error('remote_focus_blocked');}
       return;
     }
-    if (!supportLauncherAction(action)) throw Error('remote_launcher_invalid_action');
+    if (!supportLauncherAction(action)) {throw Error('remote_launcher_invalid_action');}
     let panel: SupportPanel | undefined;
     if (typeof action === 'object' && 'pointer' in action) {
       const frame = frames.get(action.frame);
@@ -119,13 +119,13 @@ export async function streamLauncher(
       };
       const capture = async (): Promise<void> => {
         try {
-          if (!visibility) return;
+          if (!visibility) {return;}
           await inspect();
-          if (!visibility || closed || signal.aborted) return;
+          if (!visibility || closed || signal.aborted) {return;}
           const currentRevision = revision;
           const image = await contents.capturePage(undefined, { stayHidden: true });
           await inspect();
-          if (!visibility || currentRevision !== revision || closed || signal.aborted || image.isEmpty()) return;
+          if (!visibility || currentRevision !== revision || closed || signal.aborted || image.isEmpty()) {return;}
           let width = Math.min(image.getSize().width, 960);
           while (width >= 320) {
             const data = image.resize({ width, quality: 'good' }).toJPEG(55).toString('base64');
@@ -138,8 +138,8 @@ export async function streamLauncher(
             }
             width = Math.floor(width * 0.75);
           }
-        } catch { if (!closed && !signal.aborted) publish({ clearImage: true }); }
-        finally { if (!closed && !signal.aborted) timer = setTimeout(() => { void capture(); }, 500); }
+        } catch { if (!closed && !signal.aborted) {publish({ clearImage: true });} }
+        finally { if (!closed && !signal.aborted) {timer = setTimeout(() => { void capture(); }, 500);} }
       };
       void capture();
     }

@@ -19,7 +19,7 @@ export function mountOnboardingPanel({ navigate, applyLanguage }: OnboardingPane
   if (video) {
     const languagePanel = video.closest('[data-panel-view]');
     languagePanel?.addEventListener('battly:panel-enter', () => {
-      if (!video.hasAttribute('src')) video.src = languageVideoUrl;
+      if (!video.hasAttribute('src')) {video.src = languageVideoUrl;}
     });
     languagePanel?.addEventListener('battly:panel-exit', () => {
       video.pause();

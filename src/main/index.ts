@@ -1016,7 +1016,7 @@ const socialRealtimeService = new SocialRealtimeService(
     const closed = (): void => supportConsentRequests.cancel();
     const withdrawn = (): void => {
       closed();
-      if (!owner.isDestroyed()) owner.webContents.send(desktopChannels.supportSessionEnded);
+      if (!owner.isDestroyed()) {owner.webContents.send(desktopChannels.supportSessionEnded);}
     };
     owner.once('closed', closed);
     signal.addEventListener('abort', withdrawn, { once: true });
@@ -1053,7 +1053,7 @@ const socialRealtimeService = new SocialRealtimeService(
     }
   },
   () => {
-    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(desktopChannels.supportSessionEnded);
+    if (mainWindow && !mainWindow.isDestroyed()) {mainWindow.webContents.send(desktopChannels.supportSessionEnded);}
   },
 );
 const discordRpc = new NativeDiscordRpc(undefined, undefined, undefined, (status) => {
@@ -3090,8 +3090,8 @@ function resolveAccountStore(): { readonly store: AccountStore; readonly writabl
 
 async function changeSavedAccount(action: 'select' | 'remove', uuid: unknown, check?: (collection: AccountCollection) => void) {
   const { store, writable } = resolveAccountStore();
-  if (!writable) throw new Error('Legacy account profile is read-only in development');
-  if (typeof uuid !== 'string') throw new TypeError('Invalid account id');
+  if (!writable) {throw new Error('Legacy account profile is read-only in development');}
+  if (typeof uuid !== 'string') {throw new TypeError('Invalid account id');}
   await worldsService?.stop();
   return store[action](uuid, check);
 }
@@ -3148,12 +3148,15 @@ function assertTrustedSender(senderUrl: string | undefined): void {
 }
 
 function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['snapshot']>>): void {
-  const remoteHandlers = new Map<string, Parameters<typeof ipcMain.handle>[1]>();
+  const remoteHandlers = new Map<
+    string,
+    (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown>
+  >();
   const remoteControllers = new Set<AbortController>();
   // Covers all invoke handlers, including overlay handlers with their own sender validation.
   const handle = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (channel, listener) => {
-    const guarded: Parameters<typeof ipcMain.handle>[1] = async (event, ...args: unknown[]) => {
+    const guarded = async (event: Electron.IpcMainInvokeEvent, ...args: unknown[]): Promise<unknown> => {
       accessMonitor?.assertAllowed();
       if (rootMigrationActive) {
         throw new Error('Battly is moving its data. Wait for the restart.');
@@ -5051,7 +5054,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     assertTrustedSender(event.senderFrame?.url);
     const normalized = normalizeModInstallRequest(request);
     const fromCurseForge = Boolean(curseForgeProjectId(normalized.projectId));
-    if (fromCurseForge) await requireCurseForgeAccount(await usesModrinthOnly());
+    if (fromCurseForge) {await requireCurseForgeAccount(await usesModrinthOnly());}
     if (normalized.projectType === 'datapack') {
       const root = normalized.destinationInstanceId
         ? await resolveInstanceStore().directoryPathInternal(normalized.destinationInstanceId)
@@ -6058,7 +6061,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     assertTrustedSender(event.senderFrame?.url);
     supportConsentRequests.cancel();
     socialRealtimeService.endSupportSessions();
-    for (const controller of remoteControllers) controller.abort();
+    for (const controller of remoteControllers) {controller.abort();}
   });
   ipcMain.handle(desktopChannels.startSocialRealtime, async (event) => {
     assertTrustedSender(event.senderFrame?.url);
@@ -6098,7 +6101,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             return streamLauncher(mainWindow.webContents, supportSignal, publish, arguments_.pixels === true);
           }
           const games = [...runningMinecraftGames.entries()];
-          if (arguments_.source !== 'game' || games.length !== 1) throw new Error('remote_game_unavailable');
+          if (arguments_.source !== 'game' || games.length !== 1) {throw new Error('remote_game_unavailable');}
           const [id, game] = games[0];
           return streamMinecraft(game.pid, () => runningMinecraftGames.get(id) === game, supportSignal, publish);
         }
@@ -6125,11 +6128,11 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           }
           if (supportOperation === 'change-account') {
             const owner = mainWindow;
-            if (!owner || owner.isDestroyed()) throw new Error('client_disconnected');
+            if (!owner || owner.isDestroyed()) {throw new Error('client_disconnected');}
             const decisionSignal = AbortSignal.any([supportSignal, AbortSignal.timeout(60000)]);
             return supportAccountChanges.request(params, decisionSignal, () => resolveAccountStore().store.list(),
               async (action, account, signal) => {
-                if (owner.isDestroyed()) return false;
+                if (owner.isDestroyed()) {return false;}
                 const result = await dialog.showMessageBox(owner, {
                   type: 'question',
                   title: translateNative('Asistencia de Battly'),
@@ -6146,7 +6149,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
                 await changeSavedAccount(action, id, check);
                 // Give the socket its response before refreshing the renderer's signed-in identity.
                 setImmediate(() => {
-                  if (!owner.isDestroyed()) owner.webContents.send(desktopChannels.supportAccountsChanged);
+                  if (!owner.isDestroyed()) {owner.webContents.send(desktopChannels.supportAccountsChanged);}
                 });
                 void Promise.allSettled([refreshLauncherAnalytics(), refreshDiscordIdentity()]);
               },
@@ -6165,8 +6168,8 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           }
           if (supportOperation === 'game-frame' || supportOperation === 'game-tap') {
             const games = [...runningMinecraftGames.values()];
-            if (games.length !== 1) throw new Error('remote_game_unavailable');
-            if (supportOperation === 'game-frame') return remoteGameFrame(games[0].pid, supportSignal);
+            if (games.length !== 1) {throw new Error('remote_game_unavailable');}
+            if (supportOperation === 'game-frame') {return remoteGameFrame(games[0].pid, supportSignal);}
             await remoteGameTap(games[0].pid, params[0], supportSignal);
             return { ok: true };
           }
@@ -6195,22 +6198,22 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             const identity = await selectedBattlyIdentity();
             const worlds = resolveWorldsService();
             if (supportOperation === 'worlds-rooms') {
-              const page = params[0] ?? 1;
+              const page = (params[0] as unknown) ?? 1;
               if (typeof page !== 'number' || !Number.isSafeInteger(page) || page < 1 || page > 1000) {
                 throw new Error('remote_page_invalid');
               }
               return worlds.publicRooms(identity, page);
             }
-            if (supportOperation === 'worlds-room') return worlds.snapshot(identity);
+            if (supportOperation === 'worlds-room') {return worlds.snapshot(identity);}
             worlds.configure((await resolveSettingsStore().snapshot()).runtime.worlds);
             if (supportOperation === 'worlds-host') {
               const version = worldsDesktop?.hostingVersion();
-              if (!version) throw new Error('remote_game_unavailable');
+              if (!version) {throw new Error('remote_game_unavailable');}
               return worlds.act(identity, { type: 'host', version });
             }
-            if (supportOperation === 'worlds-leave') return worlds.act(identity, { type: 'leave' });
-            const action = normalizeWorldsAction({ type: 'join', code: params[0] });
-            if (action.type !== 'join') throw new Error('remote_world_unavailable');
+            if (supportOperation === 'worlds-leave') {return worlds.act(identity, { type: 'leave' });}
+            const action = normalizeWorldsAction({ type: 'join', code: params[0] as unknown });
+            if (action.type !== 'join') {throw new Error('remote_world_unavailable');}
             const controller = new AbortController();
             remoteControllers.add(controller);
             try {
@@ -6221,14 +6224,14 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
                 room = await worlds.snapshot(identity);
               }
               controller.signal.throwIfAborted();
-              if (room.state !== 'joined' || room.code !== action.code || !params[1]) return room;
+              if (room.state !== 'joined' || room.code !== action.code || !params[1]) {return room;}
               const address = parseMinecraftServerAddress(room.address);
               const launch = remoteHandlers.get(desktopChannels.startInstance);
               const owner = mainWindow;
-              if (!address || !launch || !owner || owner.isDestroyed()) throw new Error('remote_game_unavailable');
+              if (!address || !launch || !owner || owner.isDestroyed()) {throw new Error('remote_game_unavailable');}
               const instance = (await resolveInstanceStore().list()).find(({ id }) => id === params[1]);
               const target = parseWorldsVersion(room.version);
-              if (!instance || !target || !matchesWorldsVersion(instance, target)) throw new Error('remote_world_instance_incompatible');
+              if (!instance || !target || !matchesWorldsVersion(instance, target)) {throw new Error('remote_world_instance_incompatible');}
               controller.signal.throwIfAborted();
               const launchResult = await remoteOperationContext.run(controller.signal, () => launch({
                 sender: owner.webContents, senderFrame: owner.webContents.mainFrame,
@@ -6304,19 +6307,19 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         if (['ls', 'mkdir', 'rm', 'read-file', 'write-file'].includes(command)) {
           const files = new RemoteFiles(contentRootPath(), command === 'read-file' || command === 'write-file' ? await selectedBattlyToken() : '');
           if (command === 'ls') {
-            if (arguments_.archive === true) return files.archived(arguments_.offset);
+            if (arguments_.archive === true) {return files.archived(arguments_.offset);}
             return files.list(arguments_.path, arguments_.offset, arguments_.query);
           }
           if (command === 'read-file') {
-            if (arguments_.preview === true) return files.preview(arguments_.path, arguments_.tail === true);
+            if (arguments_.preview === true) {return files.preview(arguments_.path, arguments_.tail === true);}
             return { content: await files.read(arguments_.path) };
           }
           if (command === 'mkdir') {
             await files.make(arguments_.path);
           }
           if (command === 'rm') {
-            if (arguments_.restore !== undefined) await files.restore(arguments_.restore);
-            else await files.archive(arguments_.path);
+            if (arguments_.restore !== undefined) {await files.restore(arguments_.restore);}
+            else {await files.archive(arguments_.path);}
           }
           if (command === 'write-file') {
             await files.write(arguments_.path, arguments_.content, arguments_.revision);
@@ -6334,7 +6337,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           }
           if (arguments_.source === 'launcher') {
             const logger = resolveStructuredLogger();
-            if (arguments_.list === true) return { source: 'launcher', files: await logger.supportFiles() };
+            if (arguments_.list === true) {return { source: 'launcher', files: await logger.supportFiles() };}
             return { source: 'launcher', ...await logger.supportTail(arguments_.id, await selectedBattlyToken()) };
           }
           const service = resolveLaunchLogService();
@@ -6360,15 +6363,16 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             logs: logs.split('\n').map(line => {
               // Redact the message before serializing so a URL can't swallow JSON delimiters.
               try {
-                const item = JSON.parse(line);
-                if (typeof item.event?.message === 'string') {
+                const item = JSON.parse(line) as Record<string, unknown> | null;
+                const event = item?.event as Record<string, unknown> | null | undefined;
+                if (item && typeof event?.message === 'string') {
                   const timestamp = typeof item.timestamp === 'string' ? Date.parse(item.timestamp) : NaN;
                   return JSON.stringify({ timestamp: Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined, event: {
-                    type: 'log', level: ['debug', 'info', 'warn', 'error', 'fatal'].includes(item.event.level) ? item.event.level : undefined,
-                    message: redactSupportText(item.event.message, identity.token),
+                    type: 'log', level: typeof event.level === 'string' && ['debug', 'info', 'warn', 'error', 'fatal'].includes(event.level) ? event.level : undefined,
+                    message: redactSupportText(event.message, identity.token),
                   } });
                 }
-                return typeof item.version === 'string' ? JSON.stringify({ version: redactSupportText(item.version, identity.token) }) : '';
+                return typeof item?.version === 'string' ? JSON.stringify({ version: redactSupportText(item.version, identity.token) }) : '';
               } catch { return redactSupportText(line, identity.token); }
             }).filter(Boolean).join('\n'),
             truncated: document.truncated || document.content.length > 48000,
@@ -6527,7 +6531,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       void resolveStructuredLogger()
         .log('error', 'auth.accounts-read-failed', { error })
         .catch(() => undefined);
-      throw new Error('No se pudieron leer las cuentas guardadas en este equipo.');
+      throw new Error('No se pudieron leer las cuentas guardadas en este equipo.', { cause: error });
     }
   });
   trackedHandle(desktopChannels.selectAccount, async (event, uuid: unknown) => {

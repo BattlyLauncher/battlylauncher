@@ -36,7 +36,7 @@ const settingLine = /^(\s*[a-zA-Z0-9_.-]+\s*[:=]\s*)(true|false|-?\d+(?:\.\d+)?)
 const revisionOf = (text: string) => createHash('sha256').update(text).digest('hex');
 const pendingWrites = new Set<string>();
 async function exclusively<T>(file: string, operation: () => Promise<T>): Promise<T> {
-  if (pendingWrites.has(file)) throw new Error('remote_file_changed');
+  if (pendingWrites.has(file)) {throw new Error('remote_file_changed');}
   pendingWrites.add(file);
   try { return await operation(); } finally { pendingWrites.delete(file); }
 }
@@ -44,9 +44,9 @@ async function exclusively<T>(file: string, operation: () => Promise<T>): Promis
 function isSettingEdit(original: string, updated: string): boolean {
   const before = original.split(/\r?\n/);
   const after = updated.split(/\r?\n/);
-  if (before.length !== after.length) return false;
+  if (before.length !== after.length) {return false;}
   return after.every((line, index) => {
-    if (line === before[index]) return true;
+    if (line === before[index]) {return true;}
     const old = before[index].match(settingLine);
     const next = line.match(settingLine);
     return !!old && !!next && old[1] === next[1] && next[2].length <= 16 &&
@@ -111,7 +111,7 @@ export class RemoteFiles {
     const directory = await this.contentPath(value ?? '');
     const query = typeof search === 'string' ? search.trim().slice(0, 120).toLowerCase() : '';
     const offset = page === undefined ? 0 : Number(page);
-    if (!Number.isSafeInteger(offset) || offset < 0) throw new RangeError('remote_file_offset_invalid');
+    if (!Number.isSafeInteger(offset) || offset < 0) {throw new RangeError('remote_file_offset_invalid');}
     const entries = (await readdir(directory, { withFileTypes: true }))
       .filter((entry) => (entry.isDirectory() || entry.isFile()) && accessibleName(entry.name) && entry.name.toLowerCase().includes(query))
       .sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) ||
@@ -153,13 +153,13 @@ export class RemoteFiles {
         const entries = await readdir(directory, { withFileTypes: true });
         for (const entry of entries) {
           const id = [folder, entry.name].filter(Boolean).join('/');
-          if (!entry.isFile() || !accessibleName(entry.name) || !catalogCrashPath.test(id)) continue;
+          if (!entry.isFile() || !accessibleName(entry.name) || !catalogCrashPath.test(id)) {continue;}
           const info = await lstat(join(directory, entry.name)).catch(() => undefined);
-          if (info?.isFile() && !info.isSymbolicLink()) files.push({ id, name: id, modifiedAt: info.mtimeMs });
+          if (info?.isFile() && !info.isSymbolicLink()) {files.push({ id, name: id, modifiedAt: info.mtimeMs });}
         }
       } catch (error) {
         if (!['ENOENT', 'EACCES', 'EPERM', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code || '') &&
-            !(error instanceof Error && error.message === 'Links are not accessible remotely')) throw error;
+            !(error instanceof Error && error.message === 'Links are not accessible remotely')) {throw error;}
       }
     }
     const directories = ['', ...instanceIds.filter(id => /^[A-Za-z0-9_-]+$/.test(id)).map(id => 'instances/' + id)];
@@ -172,7 +172,7 @@ export class RemoteFiles {
   }
 
   async crashPreview(value: unknown) {
-    if (typeof value !== 'string' || !catalogCrashPath.test(value)) throw new Error('remote_log_invalid');
+    if (typeof value !== 'string' || !catalogCrashPath.test(value)) {throw new Error('remote_log_invalid');}
     const result = await this.preview(value);
     return { logs: result.content, truncated: result.truncated };
   }
@@ -184,32 +184,32 @@ export class RemoteFiles {
     const log = logExtension.test(file) || /[/\\](?:logs|crash-reports)[/\\]/i.test(file) && /\.txt$/i.test(file);
     if (pngOrJpeg.test(file)) {
       const { content: bytes, truncated } = await readPrivateFileWindow(file, 2 * 1024 * 1024, false, false);
-      if (truncated) throw new Error('remote_image_too_large');
+      if (truncated) {throw new Error('remote_image_too_large');}
       const mime = bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' ? 'image/png' :
         bytes.subarray(0, 3).toString('hex') === 'ffd8ff' ? 'image/jpeg' : null;
-      if (!mime) throw new Error('remote_preview_unsupported');
+      if (!mime) {throw new Error('remote_preview_unsupported');}
       if (bytes.length > 120 * 1024) {
         if (mime !== 'image/png' || bytes.length < 24 || bytes.toString('ascii', 12, 16) !== 'IHDR') {
           throw new Error('remote_image_too_large');
         }
         const width = bytes.readUInt32BE(16);
         const height = bytes.readUInt32BE(20);
-        if (!width || !height || width * height > 8_000_000) throw new Error('remote_image_too_large');
+        if (!width || !height || width * height > 8_000_000) {throw new Error('remote_image_too_large');}
         const { nativeImage } = await import('electron');
         const image = nativeImage.createFromBuffer(bytes);
-        if (image.isEmpty()) throw new Error('remote_preview_unsupported');
+        if (image.isEmpty()) {throw new Error('remote_preview_unsupported');}
         const thumb = image.resize(width >= height ? { width: Math.min(width, 640) } : { height: Math.min(height, 640) }).toJPEG(55);
-        if (thumb.length > 120 * 1024) throw new Error('remote_image_too_large');
+        if (thumb.length > 120 * 1024) {throw new Error('remote_image_too_large');}
         return { kind: 'image', content: `data:image/jpeg;base64,${thumb.toString('base64')}`, truncated: true, editable: false };
       }
       return { kind: 'image', content: `data:${mime};base64,${bytes.toString('base64')}`, truncated: false, editable: false };
     }
-    if (!log && !textExtension.test(file)) throw new Error('remote_preview_unsupported');
+    if (!log && !textExtension.test(file)) {throw new Error('remote_preview_unsupported');}
     let bytes: Buffer;
     let truncated: boolean;
     if (log && /\.gz$/i.test(file)) {
       const compressed = await readPrivateFileWindow(file, 2 * 1024 * 1024, false, false);
-      if (compressed.truncated) throw new Error('remote_log_too_large');
+      if (compressed.truncated) {throw new Error('remote_log_too_large');}
       const expanded = gunzipSync(compressed.content, { maxOutputLength: 4 * 1024 * 1024 });
       truncated = expanded.length > previewBytes;
       bytes = tail ? expanded.subarray(-previewBytes) : expanded.subarray(0, previewBytes);
@@ -218,7 +218,7 @@ export class RemoteFiles {
     } else {
       ({ content: bytes, truncated } = await readPrivateFileWindow(file, previewBytes, tail, false));
     }
-    if (bytes.includes(0)) throw new Error('Binary file');
+    if (bytes.includes(0)) {throw new Error('Binary file');}
     let text = new TextDecoder().decode(bytes);
     // At a window boundary a fragment may contain a private value without its identifying field.
     if (truncated) {
@@ -238,7 +238,7 @@ export class RemoteFiles {
 
   async read(value: unknown): Promise<string> {
     const file = await this.contentPath(value);
-    if (crashFile.test(relative(this.root, file).replaceAll('\\', '/'))) return (await this.preview(value)).content;
+    if (crashFile.test(relative(this.root, file).replaceAll('\\', '/'))) {return (await this.preview(value)).content;}
     const { content: bytes, truncated } = await readPrivateFileWindow(file, maximumTextBytes, false, false);
     if (truncated || !textExtension.test(file)) {
       throw new Error('Only text files up to 16 KiB can be opened');
@@ -254,11 +254,11 @@ export class RemoteFiles {
       throw new Error('File size limit');
     }
     const file = await this.contentPath(value);
-    if (!settingsFile.test(relative(this.root, file).replaceAll('\\', '/'))) throw new Error('remote_settings_read_only');
+    if (!settingsFile.test(relative(this.root, file).replaceAll('\\', '/'))) {throw new Error('remote_settings_read_only');}
     await exclusively(file, async () => {
       const current = await this.preview(value);
-      if (!current.editable || !isSettingEdit(current.content, text)) throw new Error('remote_settings_read_only');
-      if (revision !== undefined && revision !== current.revision) throw new Error('remote_file_changed');
+      if (!current.editable || !isSettingEdit(current.content, text)) {throw new Error('remote_settings_read_only');}
+      if (revision !== undefined && revision !== current.revision) {throw new Error('remote_file_changed');}
       const temporary = join(dirname(file), '.remote-' + randomUUID());
       await writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
       try { await rename(temporary, file); }
@@ -281,12 +281,12 @@ export class RemoteFiles {
     if (!kind || packKind(destination) !== kind || !(await lstat(source)).isFile()) {
       throw new Error('remote_move_unsupported');
     }
-    if (source === destination) return;
+    if (source === destination) {return;}
     await exclusively(source, () => exclusively(destination, async () => {
       signal.throwIfAborted();
       try { await link(source, destination); }
       catch (error) {
-        if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new Error('remote_restore_conflict');
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {throw new Error('remote_restore_conflict', { cause: error });}
         throw error;
       }
       try { await unlink(source); }
@@ -302,14 +302,14 @@ export class RemoteFiles {
     const trash = join(this.root, '.remote-trash');
     await mkdir(trash, { recursive: true, mode: 0o700 });
     const info = await lstat(trash);
-    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Invalid archive directory');
+    if (!info.isDirectory() || info.isSymbolicLink()) {throw new Error('Invalid archive directory');}
     return trash;
   }
 
   async archive(value: unknown): Promise<void> {
     const file = await this.contentPath(value, { write: true });
     const original = relative(this.root, file).replaceAll('\\', '/');
-    if (!archivePattern.test(original) || !(await lstat(file)).isFile()) throw new Error('remote_archive_unsupported');
+    if (!archivePattern.test(original) || !(await lstat(file)).isFile()) {throw new Error('remote_archive_unsupported');}
     const trash = await this.trashDirectory();
     const id = randomUUID();
     const receipt = join(trash, id + '.json');
@@ -321,23 +321,23 @@ export class RemoteFiles {
   }
 
   private async archivedItem(trash: string, id: unknown) {
-    if (typeof id !== 'string' || !archiveId.test(id)) throw new Error('remote_archive_invalid');
+    if (typeof id !== 'string' || !archiveId.test(id)) {throw new Error('remote_archive_invalid');}
     const receipt = await readPrivateFileWindow(join(trash, id + '.json'), 4096, false, false);
-    if (receipt.truncated) throw new Error('remote_archive_invalid');
-    const metadata = JSON.parse(receipt.content.toString('utf8'));
+    if (receipt.truncated) {throw new Error('remote_archive_invalid');}
+    const metadata = JSON.parse(receipt.content.toString('utf8')) as Record<string, unknown> | null;
     const original: unknown = metadata?.original;
-    if (typeof original !== 'string') throw new Error('remote_archive_invalid');
+    if (!metadata || typeof original !== 'string') {throw new Error('remote_archive_invalid');}
     const path = original.replaceAll('\\', '/');
     if (!archivePattern.test(path) || path.split('/').some(part => !accessibleName(part)) ||
-        typeof metadata.date !== 'string' || !Number.isFinite(Date.parse(metadata.date))) throw new Error('remote_archive_invalid');
+        typeof metadata.date !== 'string' || !Number.isFinite(Date.parse(metadata.date))) {throw new Error('remote_archive_invalid');}
     const info = await lstat(join(trash, id));
-    if (!info.isFile() || info.isSymbolicLink()) throw new Error('remote_archive_invalid');
-    return { id, path, date: metadata.date as string, size: info.size };
+    if (!info.isFile() || info.isSymbolicLink()) {throw new Error('remote_archive_invalid');}
+    return { id, path, date: metadata.date, size: info.size };
   }
 
   async archived(page: unknown = 0) {
     const offset = Number(page);
-    if (!Number.isSafeInteger(offset) || offset < 0) throw new RangeError('remote_file_offset_invalid');
+    if (!Number.isSafeInteger(offset) || offset < 0) {throw new RangeError('remote_file_offset_invalid');}
     const trash = await this.trashDirectory();
     const ids = (await readdir(trash)).filter(name => archiveId.test(name)).sort();
     const items = await Promise.all(ids.slice(offset, offset + 100).map(id => this.archivedItem(trash, id).catch(() => null)));
@@ -354,14 +354,14 @@ export class RemoteFiles {
         // Both operations refuse to overwrite a newly installed pack. FAT volumes lack hard links.
         try { await link(archived, destination); }
         catch (error) {
-          if (!['ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'EPERM', 'ENOSYS'].includes((error as NodeJS.ErrnoException).code || '')) throw error;
+          if (!['ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'EPERM', 'ENOSYS'].includes((error as NodeJS.ErrnoException).code || '')) {throw error;}
           await copyFile(archived, destination, constants.COPYFILE_EXCL);
         }
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {throw error;}
         const [from, to] = await Promise.all([lstat(archived), lstat(destination)]);
         // Resume interrupted cleanup only for the exact link created from this receipt.
-        if (!from.ino || !to.isFile() || to.ino !== from.ino || to.dev !== from.dev) throw new Error('remote_restore_conflict');
+        if (!from.ino || !to.isFile() || to.ino !== from.ino || to.dev !== from.dev) {throw new Error('remote_restore_conflict', { cause: error });}
       }
       await unlink(archived);
       await unlink(join(trash, item.id + '.json'));

@@ -623,5 +623,60 @@
     "file": "src/main/storage/private-data-recovery.ts",
     "text": "This file cannot be reset automatically",
     "reason": "Internal recovery safety guard; logged on failure, with a translated storage dialog shown to the user"
+  },
+  {
+    "file": "src/main/minecraft/loader-build-service.ts",
+    "text": "Invalid Ornithe or Minecraft catalog",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/minecraft-launcher-core-adapter.ts",
+    "text": "Ornithe installation failed",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Invalid Ornithe profile",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Invalid Ornithe library",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Ornithe: HTTP {0}",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Invalid Minecraft client metadata for Ornithe",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Invalid Minecraft client URL for Ornithe",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Minecraft client integrity check failed",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Invalid Minecraft version for Ornithe",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Invalid Ornithe loader version",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
+  },
+  {
+    "file": "src/main/minecraft/ornithe-profile.ts",
+    "text": "Ornithe profile identifier is too long",
+    "reason": "Technical diagnosis for a failed Ornithe catalog, profile validation or installation step."
   }
 ]

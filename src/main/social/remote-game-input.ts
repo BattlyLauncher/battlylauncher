@@ -8,12 +8,13 @@ const keys = new Map([
 ]);
 
 function inputCommand(action: unknown): string {
-  if (action === 'focus') return 'F';
+  if (action === 'focus') {return 'F';}
   const key = typeof action === 'string' ? keys.get(action) : undefined;
-  if (key !== undefined) return 'K ' + key;
+  if (key !== undefined) {return 'K ' + key;}
   if (action && typeof action === 'object' && 'x' in action && 'y' in action &&
-      [action.x, action.y].every(n => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 1000)) {
-    return ('move' in action && action.move === true ? 'M ' : 'C ') + action.x + ' ' + action.y;
+      typeof action.x === 'number' && typeof action.y === 'number' &&
+      [action.x, action.y].every(n => Number.isInteger(n) && n >= 0 && n <= 1000)) {
+    return `${'move' in action && action.move === true ? 'M' : 'C'} ${action.x} ${action.y}`;
   }
   throw new Error('remote_game_invalid_action');
 }
@@ -131,8 +132,8 @@ export class GameWindowInput {
   #seq = 0;
   #closed = false;
   constructor(pid: number, signal: AbortSignal) {
-    if (process.platform !== 'win32') throw new Error('remote_game_windows_only');
-    if (!Number.isSafeInteger(pid) || pid <= 0) throw new Error('remote_game_unavailable');
+    if (process.platform !== 'win32') {throw new Error('remote_game_windows_only');}
+    if (!Number.isSafeInteger(pid) || pid <= 0) {throw new Error('remote_game_unavailable');}
     signal.throwIfAborted();
     const shell = win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     this.#child = spawn(shell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand',
@@ -143,7 +144,7 @@ export class GameWindowInput {
     this.#child.stdin.on('error', () => this.close());
     createInterface({ input: this.#child.stdout }).on('line', line => {
       const match = /^(\d+):(\d+)$/.exec(line);
-      if (match) this.#pending.get(Number(match[1]))?.(match[2]);
+      if (match) {this.#pending.get(Number(match[1]))?.(match[2]);}
     });
     const abort = (): void => this.close();
     signal.addEventListener('abort', abort, { once: true });
@@ -155,13 +156,13 @@ export class GameWindowInput {
     this.#child.once('close', closed);
   }
   close(): void {
-    if (this.#closed) return;
+    if (this.#closed) {return;}
     this.#closed = true;
     this.#child.kill();
-    for (const complete of this.#pending.values()) complete('0');
+    for (const complete of this.#pending.values()) {complete('0');}
   }
   async #command(command: string): Promise<string> {
-    if (this.#closed || this.#pending.size > 3) throw new Error('remote_game_unavailable');
+    if (this.#closed || this.#pending.size > 3) {throw new Error('remote_game_unavailable');}
     const id = ++this.#seq;
     return new Promise(resolve => {
       const timeout = setTimeout(() => this.close(), 5000);
@@ -175,12 +176,12 @@ export class GameWindowInput {
   }
   async handle(): Promise<string> {
     const handle = await this.#command('H');
-    if (handle === '0') throw new Error('remote_game_unavailable');
+    if (handle === '0') {throw new Error('remote_game_unavailable');}
     return handle;
   }
   async tap(action: unknown): Promise<void> {
     const result = await this.#command(inputCommand(action));
-    if (result === '2') throw new Error('remote_game_outside_client');
-    if (result !== '1') throw new Error(action === 'focus' ? 'remote_focus_blocked' : 'remote_game_focus_required');
+    if (result === '2') {throw new Error('remote_game_outside_client');}
+    if (result !== '1') {throw new Error(action === 'focus' ? 'remote_focus_blocked' : 'remote_game_focus_required');}
   }
 }
