@@ -18,7 +18,8 @@ function mockProbe(t, result) {
   });
   childProcess.execFile = t.mock.fn((_app, _args, _options, done) => {
     if (result instanceof Error) done(result);
-    else done(null, { stdout: result });
+    else done(null, result);
+    return { stdin: { end: t.mock.fn() } };
   });
   return childProcess.execFile.mock;
 }
@@ -111,7 +112,7 @@ test(
           { ...fixtureOptions(options), env },
           (error, stdout, stderr) => {
             output = { error, stdout, stderr };
-            done(error, { stdout });
+            done(error, stdout);
           },
         );
       };
@@ -168,6 +169,9 @@ test(
     assert.equal(basename(executable), 'powershell.exe');
     assert.equal(args.join(' ').includes(file), false);
     assert.equal(options.env.BATTLY_LOCK_TARGET, file);
+    assert.equal(options.env.USERPROFILE, process.env.USERPROFILE);
+    assert.equal(options.env.PSModulePath, join(dirname(executable), 'Modules'));
+    assert.equal(probe.calls[0].result.stdin.end.mock.callCount(), 1);
     assert.equal(options.windowsHide, true);
     assert(options.timeout > 0 && options.timeout <= 3000);
     assert(options.maxBuffer > 0 && options.maxBuffer <= 16384);
@@ -193,7 +197,7 @@ test(
       childProcess.execFile = original;
     });
     childProcess.execFile = (app, args, options, done) =>
-      original(app, args, fixtureOptions(options), (error, stdout) => done(error, { stdout }));
+      original(app, args, fixtureOptions(options), done);
     const root = await mkdtemp(join(tmpdir(), 'battly-file-holders-'));
     assert.equal(resolve(dirname(root)), resolve(tmpdir()));
     assert(basename(root).startsWith('battly-file-holders-'));

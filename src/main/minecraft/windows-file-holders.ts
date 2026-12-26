@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { win32 } from 'node:path';
-import { promisify } from 'node:util';
 
 function localPath(value: string): string | undefined {
   if (value.length > 4096 || !/^[a-z]:[\\/]/i.test(value)) {
@@ -119,26 +118,49 @@ async function runProbe(script: string, file: string, since?: number): Promise<s
   try {
     const systemRoot = process.env.SystemRoot || 'C:\\Windows';
     const cwd = win32.join(systemRoot, 'System32');
-    const { stdout } = await promisify(execFile)(
-      win32.join(cwd, 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-      ['-NoProfile', '-NonInteractive', '-Command', script],
-      {
-        cwd,
-        env: {
-          SystemRoot: systemRoot,
-          windir: systemRoot,
-          TEMP: process.env.TEMP,
-          TMP: process.env.TMP,
-          BATTLY_LOCK_TARGET: file,
-          BATTLY_BLOCK_SINCE: since?.toString(),
+    const shell = win32.join(cwd, 'WindowsPowerShell', 'v1.0');
+    return await new Promise<string>((resolve) => {
+      const child = execFile(
+        win32.join(shell, 'powershell.exe'),
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          // Avoid a cold module discovery scan for Add-Type and Select-Object.
+          String.raw`Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1" -ErrorAction Stop` +
+            '\n' +
+            script,
+        ],
+        {
+          cwd,
+          // Supply Windows' profile and module locations without passing launcher
+          // credentials, custom PowerShell modules or user-controlled search paths.
+          env: {
+            SystemRoot: systemRoot,
+            windir: systemRoot,
+            SystemDrive: win32.parse(systemRoot).root.slice(0, 2),
+            ComSpec: win32.join(cwd, 'cmd.exe'),
+            Path: [cwd, systemRoot, shell].join(';'),
+            PSModulePath: win32.join(shell, 'Modules'),
+            ProgramData: process.env.ProgramData,
+            ProgramFiles: process.env.ProgramFiles,
+            USERPROFILE: process.env.USERPROFILE,
+            LOCALAPPDATA: process.env.LOCALAPPDATA,
+            APPDATA: process.env.APPDATA,
+            TEMP: process.env.TEMP,
+            TMP: process.env.TMP,
+            BATTLY_LOCK_TARGET: file,
+            BATTLY_BLOCK_SINCE: since?.toString(),
+          },
+          windowsHide: true,
+          timeout: 3000,
+          maxBuffer: 16384,
+          encoding: 'utf8',
         },
-        windowsHide: true,
-        timeout: 3000,
-        maxBuffer: 16384,
-        encoding: 'utf8',
-      },
-    );
-    return stdout;
+        (error, stdout) => resolve(error ? '' : stdout),
+      );
+      child.stdin?.end();
+    });
   } catch {
     // Neither unavailable event logs nor a timed-out probe should hide the original error.
     return '';
