@@ -53,6 +53,12 @@
 [data-modpack-install-dialog][data-failed] [data-modpack-install-percent] {
   display: none;
 }
+.modpack-install-modal [data-modpack-recovery]:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
 .modpack-install-details {
   min-width: 0;
   margin-top: 12px;
@@ -133,7 +139,7 @@
   color: #f5f8ff !important;
 }
 
-.modpack-install-modal [data-modpack-install-progress] {
+.modpack-install-modal [data-modpack-install-progress]:not([hidden]) {
   appearance: none;
   display: block;
   width: 100%;
@@ -356,4 +362,51 @@ body[data-launch-state='failed']
 
 .launch-inline-percent:empty {
   display: none;
+}
+
+.launching-state-panel #launch-title {
+  max-width: 100%;
+  font-size: clamp(20px, 2.2vw, 26px);
+  overflow-wrap: anywhere;
+}
+.launching-state-panel .launching-mc-modal-status-container {
+  width: min(100%, 410px);
+  gap: 8px;
+  padding-inline: 8px;
+}
+.launching-state-panel .launching-mc-modal-status-container p {
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 500;
+}
+.launching-state-panel .launching-mc-modal-status-container i {
+  flex: none;
+  width: 18px;
+  text-align: center;
+}
+.launching-state-panel .is-waiting :is(p, i) {
+  color: #a9bad0;
+}
+.launching-state-panel .launching-mc-modal-status-container .fa-check {
+  color: #72dcaa;
+}
+
+.launching-state-panel [data-launch-cancel][hidden] {
+  display: none;
+}
+.launching-state-panel [data-launch-cancel] {
+  margin-bottom: 10px;
+}
+.launch-file-holders {
+  display: block;
+  margin-block-start: 2px;
+  overflow-wrap: anywhere;
+  color: #b6cadd;
+  font-weight: 400;
+}
+.launching-modal .launch-download-progress-row [data-launch-phase]:has(.launch-file-holders) {
+  display: block;
+  max-height: none;
 }

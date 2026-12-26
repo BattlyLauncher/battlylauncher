@@ -6,8 +6,13 @@ export const supportedLanguages = Object.freeze([
   'fr',
   'it',
   'ja',
+  'ko',
+  'nl',
+  'pl',
   'pt',
   'ru',
+  'tr',
+  'uk',
   'zh',
 ] as const);
 export type SupportedLanguage = (typeof supportedLanguages)[number];
@@ -19,8 +24,13 @@ export const languageNames: Record<SupportedLanguage, string> = {
   fr: 'Français',
   it: 'Italiano',
   ja: '日本語',
+  ko: '한국어',
+  nl: 'Nederlands',
+  pl: 'Polski',
   pt: 'Português',
   ru: 'Русский',
+  tr: 'Türkçe',
+  uk: 'Українська',
   zh: '简体中文',
 };
 export function isSupportedLanguage(value: unknown): value is SupportedLanguage {

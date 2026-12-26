@@ -1,3 +1,51 @@
+.titlebar .battly-update-restart,
+.titlebar .battly-update-progress {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid #65caff75;
+  border-radius: 7px;
+  background: #15324b;
+  color: #a4e1ff;
+  font:
+    600 12px/1 'Poppins',
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+.titlebar .battly-update-progress {
+  background-image: linear-gradient(#2979aa66, #2979aa66);
+  background-size: var(--update-progress, 0%) 100%;
+  background-repeat: no-repeat;
+  color: #d6f1ff;
+}
+.titlebar .battly-update-progress:dir(rtl) {
+  background-position: right;
+}
+.titlebar .battly-update-progress bdi {
+  min-width: 3em;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.titlebar .battly-update-restart {
+  cursor: pointer;
+}
+.titlebar .battly-update-restart:hover:not(:disabled) {
+  background: #77d2ff;
+  color: #0f1623;
+}
+.titlebar .battly-update-restart:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+.titlebar .battly-update-restart:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
 .battly-updates {
   padding: 18px;
   border: 1px solid #34465b;
@@ -78,6 +126,9 @@
   width: 100%;
   accent-color: var(--theme-color);
 }
+.titlebar .battly-update-restart[hidden],
+.titlebar .battly-update-progress[hidden],
+.battly-update-notice [hidden],
 .battly-updates [hidden],
 .battly-update-notice[hidden] {
   display: none !important;

@@ -10,6 +10,7 @@ import type {
 } from './minecraft/battly-client-contract';
 import type { JavaRuntimeProvider } from './settings/java-runtime-contract';
 import type { CapeLibrarySnapshot, CapeActionResult } from './skins/skin-contract';
+import type { CosmeticsApi } from './skins/cosmetics';
 import type { UpdateAction, UpdateSettings, UpdateSnapshot } from './updates';
 import type { ServerSoftwareAvailability } from './servers/server-contract';
 import type {
@@ -18,7 +19,7 @@ import type {
   WorldsVoiceCommand,
   WorldsVoiceStatus,
 } from './social/battly-worlds-contract';
-import type { WorldsAction, WorldsSnapshot } from './social/battly-worlds-contract';
+import type { WorldsAction, WorldsFilePreview, WorldsSnapshot } from './social/battly-worlds-contract';
 import type { DriveState } from './mybattly/mybattly-contract';
 import type {
   MusicOverlaySnapshot,
@@ -137,6 +138,7 @@ import type {
 import type { CommunitySkinPage, SkinActionResult, SkinLibrarySnapshot } from './skins/skin-contract';
 import type { LabyModVersion } from './minecraft/labymod-contract';
 import type {
+  MinecraftCrashRepairHistoryEntry,
   MinecraftCrashRepairResult,
   MinecraftCrashRepairProgress,
   MinecraftCrashReport,
@@ -153,6 +155,8 @@ export const desktopChannels = {
   worldsVoiceParty: 'worlds:voice-party',
 
   getWorldsSnapshot: 'worlds:snapshot',
+  getWorldsFiles: 'worlds:files',
+  prepareWorldsInstance: 'worlds:prepare-instance',
   openWorldsSource: 'worlds:source',
   openWorldsGamePanel: 'worlds:open-game-panel',
   worldsAction: 'worlds:action',
@@ -208,6 +212,8 @@ export const desktopChannels = {
   crashReportEvent: 'minecraft:crash-report',
   applyCrashRepair: 'minecraft:crash-repair-apply',
   rollbackCrashRepair: 'minecraft:crash-repair-rollback',
+  getCrashRepairHistory: 'minecraft:crash-repair-history',
+  saveCrashLog: 'minecraft:crash-log-save',
   openLaunchLogs: 'minecraft:open-logs',
   listLaunchLogs: 'minecraft:list-logs',
   readLaunchLog: 'minecraft:read-log',
@@ -268,6 +274,18 @@ export const desktopChannels = {
   setCape: 'capes:set',
   deleteCape: 'capes:delete',
   removeCape: 'capes:remove',
+  cosmeticsCatalog: 'cosmetics:catalog',
+  cosmeticsLibrary: 'cosmetics:library',
+  cosmeticsHistory: 'cosmetics:history',
+  cosmeticsPurchase: 'cosmetics:purchase',
+  cosmeticsEquip: 'cosmetics:equip',
+  cosmeticsCheckout: 'cosmetics:checkout',
+  emotes: 'cosmetics:emotes',
+  purchaseEmote: 'cosmetics:emotes:purchase',
+  emoteGroups: 'cosmetics:emotes:groups',
+  playEmote: 'cosmetics:emotes:play',
+  joinEmote: 'cosmetics:emotes:join',
+  leaveEmote: 'cosmetics:emotes:leave',
   getSkins: 'skins:get-library',
   getCommunitySkins: 'skins:get-community',
   getCommunitySkinTags: 'skins:get-community-tags',
@@ -459,6 +477,8 @@ export interface BattlyDesktopApi {
   worldsVoiceParty(action: 'room' | 'join' | 'create', value?: string | string[]): Promise<void>;
 
   getWorldsSnapshot(): Promise<WorldsSnapshot>;
+  getWorldsFiles(contentId: string): Promise<readonly WorldsFilePreview[]>;
+  prepareWorldsInstance(contentId: string, instanceId: string | null): Promise<InstanceSummary>;
   openWorldsSource(): Promise<void>;
   openWorldsGamePanel(): Promise<void>;
   worldsAction(action: WorldsAction): Promise<WorldsSnapshot>;
@@ -530,17 +550,17 @@ export interface BattlyDesktopApi {
     minecraftVersion: string,
   ): Promise<LoaderBuildSnapshot>;
   getLoaderGameVersions(loader: MinecraftLoaderKind): Promise<LoaderGameVersionSnapshot>;
-  installPlayClient(id: string): Promise<void>;
+  installPlayClient(id: string): Promise<true | null>;
   getBattlyClientBuilds(): Promise<readonly BattlyClientBuild[]>;
   installBattlyClient(id: string): Promise<{
     readonly customVersion: string;
     readonly minecraftVersion: string;
     readonly requiredJavaVersion: string;
-  }>;
+  } | null>;
   getLabyModVersions(): Promise<readonly LabyModVersion[]>;
   installLabyMod(
     version: string,
-  ): Promise<{ readonly customVersion: string; readonly minecraftVersion: string }>;
+  ): Promise<{ readonly customVersion: string; readonly minecraftVersion: string } | null>;
   startPlayVersion(request: PlayVersionLaunchRequest): Promise<MinecraftLaunchOutcome>;
   createPlayShortcut(request: PlayVersionLaunchRequest, label: string): Promise<string>;
   onDirectPlayRequested(listener: (request: PlayVersionLaunchRequest) => void): () => void;
@@ -565,6 +585,8 @@ export interface BattlyDesktopApi {
   onCrashReport(listener: (report: MinecraftCrashReport) => void): () => void;
   applyCrashRepair(reportId: string, repairId: string): Promise<MinecraftCrashRepairResult>;
   rollbackCrashRepair(repairId: string): Promise<MinecraftCrashRepairResult>;
+  getCrashRepairHistory(): Promise<readonly MinecraftCrashRepairHistoryEntry[]>;
+  saveCrashLog(reportId: string): Promise<boolean>;
   getHome(translateNews?: boolean): Promise<HomeSnapshot>;
   onHomeUpdated(listener: (snapshot: HomeSnapshot) => void): () => void;
   getNewsState(): Promise<{ readonly seen: boolean }>;
@@ -644,6 +666,7 @@ export interface BattlyDesktopApi {
   setCape(id: string, accountUuid?: string): Promise<CapeActionResult>;
   deleteCape(id: string, accountUuid?: string): Promise<CapeActionResult>;
   removeCape(accountUuid?: string): Promise<CapeActionResult>;
+  readonly cosmetics: CosmeticsApi;
   getSkins(accountUuid?: string): Promise<SkinLibrarySnapshot>;
   getCommunitySkins(query: string, model: string, sort: string, page: number, tags?: readonly string[]): Promise<CommunitySkinPage>;
   getCommunitySkinTags(): Promise<readonly string[]>;
@@ -796,7 +819,7 @@ export interface BattlyDesktopApi {
   copyGoogleDriveAuthorization(): Promise<boolean>;
   cancelGoogleDriveAuthorization(): Promise<void>;
   writeClipboardText(value: string): Promise<boolean>;
-  updateSocialProfile(customization: ProfileCustomization, accountUuid?: string): Promise<void>;
+  updateSocialProfile(customization: ProfileCustomization, accountUuid?: string): Promise<ProfileCustomization | null>;
   selectSocialProfileBackground(accountUuid?: string): Promise<ProfileBackgroundSelection | null>;
   removeSocialProfileBackground(accountUuid?: string): Promise<void>;
   prepareErrorReport(): Promise<string>;

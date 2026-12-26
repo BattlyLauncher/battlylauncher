@@ -1,6 +1,7 @@
 import type { LaunchLogFile } from '../../shared/desktop-api';
 import { setUiText } from '../i18n/dialog-text';
 import { shareMinecraftLog } from './share-minecraft-log';
+import { openCrashHistory } from './crash-report';
 
 export function mountSettingsLogReader(options: {
   format: (value: string) => string;
@@ -16,6 +17,9 @@ export function mountSettingsLogReader(options: {
     return;
   }
   select.dataset.readerBound = 'true';
+  document
+    .querySelector('[data-settings-crash-history]')
+    ?.addEventListener('click', openCrashHistory);
   const group = select.closest<HTMLElement>('[data-settings-group]');
   const filters = document.createElement('div');
   filters.className = 'settings-log-filters';

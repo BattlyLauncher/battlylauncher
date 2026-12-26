@@ -27,7 +27,7 @@ const candidates = [];
 const internalLogs = [];
 const invalidPlaceholders = [];
 const slots = (value) =>
-  [...value.matchAll(/\{(?:\d+|[A-Za-z_]\w*)\}|%(?:\d+\$)?[sd]/g)]
+  [...value.matchAll(/\{(?:\d+|[A-Za-z_]\w*)\}|%(?:\d+\$)?[sd]|%[A-Za-z_]\w*%/g)]
     .map((match) => match[0])
     .sort()
     .join(',');

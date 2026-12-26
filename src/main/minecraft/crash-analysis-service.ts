@@ -1,21 +1,33 @@
 import { LaunchModDuplicatesError } from './launch-mod-preflight';
-import { randomUUID } from 'node:crypto';
+import { inspectLaunchFailure } from './launch-diagnostics';
+import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
+import {
+  directoryStamp,
+  fileStamp,
+  isInside,
+  moveExclusive,
+  moveRepairFiles,
+  requireAbsent,
+  safeRepairPath,
+  type FileMove,
+} from './repair-files';
+import { acquireModInstallLock, isModInstallLocked } from '../mods/mod-install-lock';
+import { commitModFiles, type ModFileCommit } from '../mods/mod-file-transaction';
+import { redactSupportText } from '../diagnostics/redaction';
+import {
+  CrashRepairHistory,
+  type RepairFile,
+  type RepairRecord,
+  type RepairUndo,
+} from './crash-repair-history';
 import { readBoundedRegularFile } from '../files/atomic-file';
 import { isProtectedDataPath } from '../storage/protected-data';
-import {
-  copyFile,
-  lstat,
-  mkdir,
-  open,
-  readdir,
-  realpath,
-  rename,
-  stat,
-  unlink,
-} from 'node:fs/promises';
+import { copyFile, lstat, mkdir, open, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { freemem, totalmem } from 'node:os';
 import { readCrashModInventory } from './crash-mod-inventory';
+import { CrashModDetails, dependencyModHints, type CrashModHint } from './crash-mod-details';
 import { inspectLocalMod } from '../mods/local-mod-compatibility';
 import { fabricNamespaceContext } from './fabric-crash-context';
 import {
@@ -35,6 +47,7 @@ import type {
   MinecraftCrashEvidence,
   MinecraftCrashIssue,
   MinecraftCrashRepair,
+  MinecraftCrashRepairHistoryEntry,
   MinecraftCrashRepairResult,
   MinecraftCrashReport,
   MinecraftCrashSource,
@@ -44,6 +57,11 @@ import type { InstanceStore } from './instance-store';
 import type { SettingsStore } from '../settings/settings-store';
 import { normalizeInstanceDraft } from '../../shared/minecraft/instance';
 import { isMinecraftGracefulShutdownMessage } from '../../shared/minecraft/launch-contract';
+import {
+  detectSodiumDriverFailure,
+  sodiumDriverDescription,
+  type SodiumDriverFailure,
+} from '../../shared/minecraft/sodium-driver';
 
 const maximumSourceBytes = 2 * 1024 * 1024;
 const maximumCombinedCharacters = 180_000;
@@ -79,30 +97,38 @@ type RepairOperation =
 
 interface StoredRepair extends MinecraftCrashRepair {
   readonly operation: RepairOperation;
+  readonly restored?: { directoryStamp: string; undo: RepairUndo };
 }
 
 interface StoredReport {
   readonly gameDirectory: string;
+  readonly rawLog: string;
   readonly instanceId: string | null;
   readonly repairs: Map<string, StoredRepair>;
+  readonly applied: Map<string, StoredRepair>;
   readonly expiresAt: number;
-  readonly files: ReadonlyMap<string, string>;
+  readonly files: Map<string, string>;
 }
 
-interface AppliedRepair {
-  readonly undo: () => Promise<void>;
+interface HistoryOptions {
+  readonly userData: string;
+  readonly isGameDirectory: (directory: string) => boolean;
+  readonly canModifyMods?: (directory: string) => boolean;
 }
 
 export interface CrashAnalysisInput {
+  readonly clientReady?: boolean;
   readonly exit: MinecraftLaunchExit | null;
   readonly gameDirectory: string;
   readonly instanceId: string | null;
   readonly launchLogPath: string;
   readonly launchStartedAt: number;
   readonly launchError?: unknown;
+  readonly sodiumDriverLog?: string;
 }
 
 export interface CrashModDependencyInstallRequest {
+  readonly commit: ModFileCommit;
   readonly onProgress?: (phase: 'searching' | 'installing', mod: string) => void;
   readonly dependencyId: string;
   readonly requiredVersion: string;
@@ -123,58 +149,64 @@ function safeId(prefix: string): string {
   return `${prefix}-${randomUUID().replaceAll('-', '').slice(0, 16)}`;
 }
 
-function isInside(root: string, candidate: string): boolean {
-  const value = relative(resolve(root), resolve(candidate));
-  return value === '' || (!value.startsWith('..') && !isAbsolute(value));
+async function prepareFileRestore(
+  record: RepairRecord,
+  files: readonly RepairFile[],
+  restoredFiles?: Map<string, string>,
+) {
+  const root = record.gameDirectory;
+  const modChange = record.kind === 'mod-update' || record.kind === 'mod-install';
+  const backupRoot = join(
+    root,
+    modChange ? '.replaced-mods' : '.battly-crash-backups',
+    record.reportId,
+  );
+  const moves: FileMove[] = [];
+  if (!files.length) {
+    throw new Error('No quedan archivos que restaurar.');
+  }
+  for (const { relativePath, installed, backup } of files) {
+    const target = resolve(root, relativePath);
+    const allowed =
+      record.kind === 'install-mesa'
+        ? relativePath === 'opengl32.dll'
+        : record.kind === 'quarantine-file'
+          ? isInside(join(root, 'config'), target) && /\.(toml|json|cfg|properties)$/i.test(target)
+          : dirname(target) === join(root, 'mods') && /\.jar$/i.test(target);
+    if (!allowed || relative(root, target) !== relativePath || (!installed && !backup)) {
+      throw new Error('No se pudo verificar el archivo de la reparación.');
+    }
+    await safeRepairPath(root, target);
+    if (installed) {
+      if ((await fileStamp(target)) !== installed) {
+        throw new Error('El archivo instalado cambió después de la reparación.');
+      }
+      const archive = join(backupRoot, 'installed-dependencies', record.repairId, basename(target));
+      await safeRepairPath(root, archive);
+      await requireAbsent(archive);
+      moves.push({ from: target, to: archive, stamp: installed });
+    } else {
+      await requireAbsent(target);
+    }
+    if (backup) {
+      const source = join(backupRoot, modChange ? basename(target) : relativePath);
+      await safeRepairPath(root, source);
+      if ((await fileStamp(source)) !== backup) {
+        throw new Error('La copia de seguridad cambió. No se ha restaurado el archivo.');
+      }
+      moves.push({ from: source, to: target, stamp: backup });
+    }
+  }
+  return () =>
+    moveRepairFiles(root, moves, (move, stamp) => {
+      if (isInside(backupRoot, move.from)) {
+        restoredFiles?.set(move.to, stamp);
+      }
+    });
 }
 
-async function safeRepairPath(root: string, target: string): Promise<void> {
-  if (!isInside(root, target) || resolve(root) === resolve(target)) {
-    throw new Error('Ruta de reparación no válida');
-  }
-  const canonicalRoot = await realpath(root);
-  let current = dirname(target);
-  while (isInside(root, current)) {
-    const info = await lstat(current).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') {
-        return null;
-      }
-      throw error;
-    });
-    if (info && !isInside(canonicalRoot, await realpath(current))) {
-      throw new Error('La ruta sale de la instancia');
-    }
-    if (info?.isSymbolicLink()) {
-      throw new Error('La reparación no admite enlaces simbólicos');
-    }
-    if (resolve(current) === resolve(root)) {
-      break;
-    }
-    current = dirname(current);
-  }
-}
-async function fileStamp(path: string): Promise<string> {
-  const info = await lstat(path);
-  if (!info.isFile() || info.isSymbolicLink()) {
-    throw new Error('El archivo no es regular');
-  }
-  return `${info.size}:${info.mtimeMs}:${info.ctimeMs}:${info.ino}`;
-}
-async function requireAbsent(path: string): Promise<void> {
-  const exists = await lstat(path).then(
-    () => true,
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') {
-        return false;
-      }
-      throw error;
-    },
-  );
-  if (exists) {
-    throw new Error(
-      'El archivo ya existe. No se sobrescribirá; conserva o mueve el archivo nuevo antes de deshacer.',
-    );
-  }
+function argumentStamp(args: string): string {
+  return createHash('sha256').update(args).digest('hex');
 }
 
 function cleanLine(value: string): string {
@@ -353,6 +385,65 @@ function issue(
   return { id, title, description, severity, confidence, evidence, repairs };
 }
 
+function openGlDriverIssue(sources: readonly LoadedSource[]): MinecraftCrashIssue {
+  return issue(
+    'opengl-driver',
+    'OpenGL no está disponible',
+    'El controlador gráfico no ofrece el contexto OpenGL requerido. Battly dispone de recuperación automática con Mesa3D para fallos compatibles en Windows, limitada a un reintento. Si sigue fallando, revisa el controlador del fabricante.',
+    'critical',
+    'high',
+    matchingEvidence(sources, /GLFW error 6554[23]|WGL:|OpenGL|Pixel format not accelerated/i),
+  );
+}
+
+function disableSodium(files: readonly string[], description: string): StoredRepair[] {
+  return files.length === 1
+    ? [
+        repair('disable-mod', 'Desactivar Sodium', description, {
+          kind: 'disable-mod',
+          path: files[0],
+        }),
+      ]
+    : [];
+}
+
+function disableRepairIds(repairs: readonly StoredRepair[]): Map<string, string> {
+  const ids = new Map<string, string>();
+  for (const fix of repairs) {
+    if (fix.operation.kind === 'disable-mod') {
+      ids.set(fix.operation.path, fix.id);
+    }
+  }
+  return ids;
+}
+
+async function diagnoseSodiumDriver(
+  driver: SodiumDriverFailure,
+  sources: readonly LoadedSource[],
+  gameDirectory: string,
+) {
+  const inventory = await readCrashModInventory(gameDirectory);
+  const repairs = disableSodium(
+    inventory.filesById.get('sodium') ?? [],
+    'Si el juego sigue esperando, Battly cerrará este intento antes de desactivar Sodium. Podrás deshacer el cambio.',
+  );
+  const diagnostic = issue(
+    'sodium-driver',
+    'Sodium necesita un controlador gráfico más reciente',
+    sodiumDriverDescription(driver),
+    'critical',
+    'high',
+    matchingEvidence(sources, /Graphics Driver is not compatible/i),
+    repairs,
+  );
+  const mods = await new CrashModDetails(gameDirectory).describe(
+    ['sodium'],
+    inventory,
+    disableRepairIds(repairs),
+  );
+  return { issues: [{ ...diagnostic, driver, mods }], repairs };
+}
+
 function classVersionToJava(value: number): number | null {
   const major = value - 44;
   return major >= 8 && major <= 30 ? major : null;
@@ -393,9 +484,18 @@ async function detectIssues(
   const content = sources.map((source) => source.content).join('\n');
   const issues: MinecraftCrashIssue[] = [];
   const allRepairs: StoredRepair[] = [];
-  const add = (value: MinecraftCrashIssue): void => {
+  const runtime = dependencyRuntime(content);
+  const modDetails = new CrashModDetails(
+    gameDirectory,
+    inventoryLoader ?? runtime.loader ?? undefined,
+  );
+  const modHints = new Map<MinecraftCrashIssue, Iterable<CrashModHint>>();
+  const add = (value: MinecraftCrashIssue, hints?: Iterable<CrashModHint>): void => {
     issues.push(value);
     allRepairs.push(...(value.repairs as StoredRepair[]));
+    if (hints) {
+      modHints.set(value, hints);
+    }
   };
 
   let inventory: Awaited<ReturnType<typeof readCrashModInventory>> = {
@@ -453,7 +553,7 @@ async function detectIssues(
         'high',
         matchingEvidence(sources, /Duplicate mandatory mod ids/i),
         await Promise.all(
-          files.map(async (path, index) => {
+          files.map(async (path) => {
             const action = repair(
               'disable-mod',
               'Desactivar ' + basename(path),
@@ -463,35 +563,21 @@ async function detectIssues(
               ),
               { kind: 'disable-mod', path },
             );
-            if (index >= 24) {
-              return action;
-            }
-            const metadata = await inspectLocalMod(
-              path,
-              {
-                filename: basename(path),
-                enabled: true,
-                size: 0,
-                modifiedAt: '',
-              },
-              inventoryLoader,
-            );
-            return metadata.readable
+            const metadata = await modDetails.inspect(path);
+            return metadata && duplicateIds.has(metadata.id)
               ? {
                   ...action,
                   mod: {
-                    name:
-                      metadata.name === basename(path)
-                        ? (metadata.id ?? metadata.name)
-                        : metadata.name,
-                    version: metadata.version,
-                    gameVersion: metadata.gameVersion,
+                    name: metadata.name ?? metadata.id,
+                    version: metadata.version ?? null,
+                    gameVersion: metadata.gameVersion ?? null,
                   },
                 }
               : action;
           }),
         ),
       ),
+      duplicateIds,
     );
   }
   const dependencyFacts = [...analyzeDependencyFacts(content)];
@@ -567,7 +653,6 @@ async function detectIssues(
     !presentDependencies.has(dependency) &&
     dependencyOwners(dependency).length > 0 &&
     dependencyOwners(dependency).every((owner) => inventory.filesById.get(owner)?.length === 1);
-  const runtime = dependencyRuntime(content);
   const runtimeGameVersion = runtime.gameVersion;
   const runtimeLoader = runtime.loader;
 
@@ -593,7 +678,9 @@ async function detectIssues(
       issue(
         'java-heap',
         'Minecraft se quedó sin memoria Java',
-        'El heap alcanzó su límite. Battly puede ajustar la RAM del perfil sin tocar otros argumentos.',
+        fixes.length
+          ? 'Minecraft usó toda la RAM que tenía asignada. Puedes aumentar el límite de este perfil.'
+          : 'Cierra otras aplicaciones para liberar memoria. Si tienes muchos mods, prueba a iniciar con menos.',
         'critical',
         'high',
         matchingEvidence(sources, exhaustedHeapPattern),
@@ -766,6 +853,7 @@ async function detectIssues(
         })),
         fixes,
       ),
+      dependencyModHints(loaderFacts),
     );
   }
 
@@ -825,7 +913,8 @@ async function detectIssues(
       ranges.add(match[3].trim());
       missingDependencies.set(match[2], ranges);
     }
-    for (const fact of dependencyFacts.filter((fact) => fact.family === 'fabric')) {
+    const fabricFacts = dependencyFacts.filter((fact) => fact.family === 'fabric');
+    for (const fact of fabricFacts) {
       if (fact.owner) {
         implicatedIds.add(fact.owner);
       }
@@ -892,17 +981,28 @@ async function detectIssues(
           ...dependencyFixes,
         ]
       : dependencyFixes;
-    const conflictText = fabricVersionConflicts.length
-      ? fabricVersionConflicts
-          .map(
-            (match) =>
-              `${match[1]} ${match[2]} necesita Minecraft ${match[3].replaceAll(',', '–')}`,
-          )
-          .join('. ')
+    // Fabric repeats solver results in the launch log, latest.log and the crash report.
+    // Keep distinct versions and constraints, even for the same mod.
+    const requirements = new Set(
+      fabricVersionConflicts.map(([, id, version, range]) =>
+        `${id.toLowerCase()} ${version} necesita Minecraft ${range.trim().replace(/\s*,\s*/g, '–')}`,
+      ),
+    );
+    const conflictText = requirements.size
+      ? [...requirements].join('. ')
       : 'Fabric no pudo resolver el conjunto de mods instalado';
     const dependencyText = missingDependencies.size
       ? ` También faltan dependencias: ${[...missingDependencies].map(([id, ranges]) => `${id} (${[...ranges].join(' ∧ ')})`).join(', ')}.`
       : '';
+    // Conflicting solver pairs describe both sides. Neither side alone authorizes a repair.
+    const solverMods = [
+      ...content.matchAll(
+        /\bHARD_NEGATIVE_DEP(?:_INCOMPATIBLE_PRESELECTED)?\s+([a-z0-9_.-]+)\s+([^\s{]+)\s+\{breaks ([a-z0-9_.-]+) @ \[[^\]\r\n]+\]\}/gi,
+      ),
+    ].flatMap((match) => [{ id: match[1], version: match[2] }, { id: match[3] }]);
+    if (solverMods.length) {
+      await getInventory();
+    }
     add(
       issue(
         'fabric-incompatible-mods',
@@ -916,6 +1016,7 @@ async function detectIssues(
         ),
         fixes,
       ),
+      [...implicatedIds, ...dependencyModHints(fabricFacts), ...solverMods],
     );
   }
 
@@ -956,6 +1057,7 @@ async function detectIssues(
         namespace.evidence,
         fixes,
       ),
+      [...ownerIds].map((id) => ({ id, version: namespace.owners.get(id) })),
     );
   }
 
@@ -988,17 +1090,12 @@ async function detectIssues(
           sources,
           /Sodium-EarlyDriverScanner|Installed version:|Required version:|checkLwjglRuntimeVersion/i,
         ),
-        files.length === 1
-          ? [
-              repair(
-                'disable-mod',
-                'Desactivar Sodium',
-                'Desactiva temporalmente Sodium y guarda una copia para deshacer el cambio. Las librerías de Minecraft se conservarán.',
-                { kind: 'disable-mod', path: files[0] },
-              ),
-            ]
-          : [],
+        disableSodium(
+          files,
+          'Desactiva temporalmente Sodium y guarda una copia para deshacer el cambio. Las librerías de Minecraft se conservarán.',
+        ),
       ),
+      ['sodium'],
     );
   }
 
@@ -1057,6 +1154,7 @@ async function detectIssues(
         ),
         fixes,
       ),
+      modIds,
     );
   }
 
@@ -1093,16 +1191,7 @@ async function detectIssues(
       content,
     )
   ) {
-    add(
-      issue(
-        'opengl-driver',
-        'OpenGL no está disponible',
-        'El controlador gráfico no ofrece el contexto OpenGL requerido. Battly dispone de recuperación automática con Mesa3D para fallos compatibles en Windows, limitada a un reintento. Si sigue fallando, revisa el controlador del fabricante.',
-        'critical',
-        'high',
-        matchingEvidence(sources, /GLFW error 65542|WGL:|OpenGL|Pixel format not accelerated/i),
-      ),
-    );
+    add(openGlDriverIssue(sources));
   }
 
   if (/There is not enough space on the disk|No space left on device|ENOSPC/i.test(content)) {
@@ -1198,7 +1287,12 @@ async function detectIssues(
       ),
     );
   }
-  if (dependencyPlans.some((plan) => plan.reason === 'empty-intersection')) {
+  const conflicting = new Set(
+    dependencyPlans
+      .filter((plan) => plan.reason === 'empty-intersection')
+      .map((plan) => plan.dependency),
+  );
+  if (conflicting.size) {
     add(
       issue(
         'dependency-unsatisfiable',
@@ -1208,6 +1302,7 @@ async function detectIssues(
         'high',
         matchingEvidence(sources, /requires|HARD_DEP|Expected range/i),
       ),
+      dependencyModHints(dependencyFacts.filter((fact) => conflicting.has(fact.dependency))),
     );
   }
   const expertGuidance = {
@@ -1272,14 +1367,40 @@ async function detectIssues(
       add(diagnostic);
     }
   }
-  return { issues: rankDiagnostics(issues, sources), repairs: allRepairs };
+  const ranked = rankDiagnostics(issues, sources);
+  for (const [index, diagnostic] of ranked.entries()) {
+    let hints = modHints.get(diagnostic);
+    if (diagnostic.id === 'duplicate-mods' && !hints) {
+      const ids = [
+        ...content.matchAll(
+          /Mod ID:\s*'([a-z0-9_.-]+)',\s*Mod files:|Mod ([a-z0-9_.-]+) is present in multiple files|Duplicate mod ID:\s*['"]?([a-z0-9_.-]+)/gi,
+        ),
+      ].map((match) => (match[1] ?? match[2] ?? match[3]).toLowerCase());
+      if (ids.length) {
+        const current = await getInventory();
+        hints = ids.filter((id) => (current.filesById.get(id)?.length ?? 0) > 1);
+      }
+    }
+    if (hints) {
+      const mods = await modDetails.describe(
+        hints,
+        inventory,
+        disableRepairIds(diagnostic.repairs as readonly StoredRepair[]),
+      );
+      if (mods.length) {
+        ranked[index] = { ...diagnostic, mods };
+      }
+    }
+  }
+  const visible = new Set(ranked.flatMap((entry) => entry.repairs));
+  return { issues: ranked, repairs: allRepairs.filter((fix) => visible.has(fix)) };
 }
 
 export class CrashAnalysisService {
   readonly #instances: InstanceStore;
   readonly #settings: SettingsStore;
   readonly #reports = new Map<string, StoredReport>();
-  readonly #applied = new Map<string, AppliedRepair>();
+  readonly #history: CrashRepairHistory;
   #repairBusy = false;
   readonly #installModDependency: CrashModDependencyInstaller | null;
 
@@ -1287,10 +1408,67 @@ export class CrashAnalysisService {
     settings: SettingsStore,
     instances: InstanceStore,
     installModDependency: CrashModDependencyInstaller | null = null,
+    private readonly historyOptions?: HistoryOptions,
   ) {
     this.#settings = settings;
     this.#instances = instances;
     this.#installModDependency = installModDependency;
+    this.#history = new CrashRepairHistory(historyOptions?.userData);
+  }
+
+  get repairBusy(): boolean {
+    return this.#repairBusy;
+  }
+
+  /** Called after all downloads have been verified, with the installer's directory lock held. */
+  modCommit(instanceId: string | null = null): ModFileCommit {
+    return async (plan) => {
+      if (this.#repairBusy) {
+        throw new Error('Ya hay una reparación en curso');
+      }
+      this.#repairBusy = true;
+      try {
+        const gameDirectory = resolve(plan.root);
+        const target = { gameDirectory, instanceId };
+        const stamp = await this.#checkDirectory(target);
+        const records = await this.#history.read();
+        const reportId = safeId('crash');
+        const backup = join(gameDirectory, '.replaced-mods', reportId);
+        if (this.historyOptions?.canModifyMods?.(gameDirectory) === false) {
+          throw new Error('Cierra Minecraft antes de modificar el contenido de esta instancia');
+        }
+        await commitModFiles(plan, backup, async (files) => {
+          if ((await this.#checkDirectory(target)) !== stamp) {
+            throw new Error('La carpeta del juego cambió después de la reparación.');
+          }
+          const update = files.some((file) => file.backup);
+          await this.#history.write([
+            {
+              ...target,
+              directoryStamp: stamp,
+              repairId: safeId('applied'),
+              reportId,
+              kind: update ? 'mod-update' : 'mod-install',
+              label: update ? 'Actualización de mods' : 'Instalación de mods',
+              appliedAt: new Date().toISOString(),
+              undoneAt: null,
+              undo: { type: 'files', files },
+            },
+            ...records,
+          ]);
+        });
+      } finally {
+        this.#repairBusy = false;
+      }
+    };
+  }
+
+  logForExport(reportId: unknown): string {
+    const report = typeof reportId === 'string' && this.#reports.get(reportId);
+    if (!report || !report.rawLog.trim()) {
+      throw new Error('El registro de este diagnóstico ya no está disponible.');
+    }
+    return redactSupportText(report.rawLog);
   }
 
   async analyze(input: CrashAnalysisInput): Promise<MinecraftCrashReport | null> {
@@ -1301,10 +1479,14 @@ export class CrashAnalysisService {
       !input.launchError;
     const preflight = input.launchError instanceof LaunchModDuplicatesError;
     const gameDirectory = resolve(input.gameDirectory);
+    // Sodium can wait in a native error dialog before it exits or flushes latest.log.
+    // Use this launch's live output only, never a previous session's files.
+    const liveDriver = input.sodiumDriverLog !== undefined;
+    const readLogs = !preflight && !liveDriver;
     const candidates = new Set<string>(
-      preflight ? [] : [input.launchLogPath, join(gameDirectory, 'logs', 'latest.log')],
+      readLogs ? [input.launchLogPath, join(gameDirectory, 'logs', 'latest.log')] : [],
     );
-    if (!preflight) {
+    if (readLogs) {
       for (const path of await newestFiles(
         join(gameDirectory, 'crash-reports'),
         /\.(?:txt|log)$/i,
@@ -1324,7 +1506,14 @@ export class CrashAnalysisService {
         source.path === input.launchLogPath ||
         Date.parse(source.modifiedAt) >= input.launchStartedAt - 2_000,
     );
-    if (input.launchError) {
+    if (liveDriver) {
+      recent.push({
+        name: basename(input.launchLogPath),
+        path: input.launchLogPath,
+        modifiedAt: new Date().toISOString(),
+        content: redact(input.sodiumDriverLog.slice(-maximumCombinedCharacters)),
+      });
+    } else if (input.launchError) {
       recent.push({
         name: preflight ? 'battly-mod-preflight.txt' : 'battly-launch-error.txt',
         path: 'Battly',
@@ -1341,15 +1530,33 @@ export class CrashAnalysisService {
             '\n[registro recortado]\n' +
             source.content.slice(-Math.floor((perSource * 2) / 3) + 30)
           : source.content;
-      recent[index] = { ...source, content: normalizeDiagnosticText(bounded) };
+      const content = normalizeDiagnosticText(bounded).replace(
+        /(Picked up (?:_JAVA_OPTIONS|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS):)([^\r\n]*)/gi,
+        (_line: string, label: string, args: string) =>
+          label +
+          ' ' +
+          (args
+            .match(/-Xm[sx]\d+[kmgt]?/gi)
+            ?.slice(0, 4)
+            .join(' ') ?? '[redacted]'),
+      );
+      recent[index] = { ...source, content };
     }
     const combinedRecentLogs = recent.map((source) => source.content).join('\n');
+    const driver = recent
+      .map((source) => detectSodiumDriverFailure(source.content))
+      .find((failure) => failure !== null);
+    if (liveDriver && !driver) {
+      return null;
+    }
+    const openGlFailure = numericCleanExit && input.exit?.openGlStartupFailure === true;
     const hasFatalFailure =
+      !!driver ||
       fatalFailurePattern.test(combinedRecentLogs) ||
       fatalHeapExhaustionPattern.test(combinedRecentLogs) ||
       heapReservationPattern.test(combinedRecentLogs) ||
       invalidHeapSizePattern.test(combinedRecentLogs);
-    if (numericCleanExit && !hasFatalFailure) {
+    if (numericCleanExit && !hasFatalFailure && !openGlFailure) {
       return null;
     }
     const coreReportedGracefulExit =
@@ -1362,17 +1569,32 @@ export class CrashAnalysisService {
     if (coreReportedGracefulExit) {
       return null;
     }
-    const settings = await this.#settings.snapshot();
-    const currentMemoryGb = input.instanceId
-      ? (normalizeInstanceDraft(await this.#instances.readInternal(input.instanceId)).launchProfile
-          ?.ramMaxGb ?? settings.runtime.ramMaxGb)
-      : settings.runtime.ramMaxGb;
-    const detected = await detectIssues(
-      recent,
-      gameDirectory,
-      currentMemoryGb,
-      preflight ? input.launchError.loader : undefined,
-    );
+    let detected: Awaited<ReturnType<typeof detectIssues>>;
+    if (driver) {
+      detected = await diagnoseSodiumDriver(driver, recent, gameDirectory);
+    } else if (openGlFailure && !hasFatalFailure) {
+      detected = { issues: [openGlDriverIssue(recent)], repairs: [] };
+    } else {
+      const settings = await this.#settings.snapshot();
+      const currentMemoryGb = input.instanceId
+        ? (normalizeInstanceDraft(await this.#instances.readInternal(input.instanceId))
+            .launchProfile?.ramMaxGb ?? settings.runtime.ramMaxGb)
+        : settings.runtime.ramMaxGb;
+      detected = await detectIssues(
+        recent,
+        gameDirectory,
+        currentMemoryGb,
+        preflight ? input.launchError.loader : undefined,
+      );
+      if (detected.issues[0]?.guidance && input.launchError) {
+        detected.issues[0] = await inspectLaunchFailure(
+          detected.issues[0],
+          input.launchError,
+          gameDirectory,
+          input.launchStartedAt,
+        );
+      }
+    }
     if (hasFatalFailure && !detected.issues.some((entry) => entry.severity === 'critical')) {
       detected.issues.unshift(
         issue(
@@ -1412,9 +1634,15 @@ export class CrashAnalysisService {
         }
       }
     }
+    const rawLog = recent
+      .map((source) => `===== ${source.name} =====\n${source.content}`)
+      .join('\n\n')
+      .slice(-maximumCombinedCharacters);
     this.#reports.set(id, {
       expiresAt: Date.now() + 30 * 60 * 1000,
+      rawLog,
       files,
+      applied: new Map(),
       gameDirectory,
       instanceId: input.instanceId,
       repairs: new Map(detected.repairs.map((entry) => [entry.id, entry])),
@@ -1422,15 +1650,14 @@ export class CrashAnalysisService {
     while (this.#reports.size > 12) {
       this.#reports.delete(this.#reports.keys().next().value as string);
     }
-    const rawLog = recent
-      .map((source) => `===== ${source.name} =====\n${source.content}`)
-      .join('\n\n')
-      .slice(-maximumCombinedCharacters);
     return {
       id,
       createdAt: new Date().toISOString(),
       exitCode: input.exit?.code ?? null,
       ...(preflight ? { stage: 'preflight' as const } : {}),
+      ...(input.clientReady && !preflight && !driver && !openGlFailure
+        ? { clientReady: true }
+        : {}),
       instanceId: input.instanceId,
       issues: detected.issues.map((entry) => ({
         ...entry,
@@ -1471,6 +1698,13 @@ export class CrashAnalysisService {
         'El diagnóstico ha caducado. Inicia de nuevo para analizar el estado actual.',
       );
     }
+    const release =
+      repair.operation.kind === 'install-mod-dependency'
+        ? undefined
+        : acquireModInstallLock(report.gameDirectory);
+    if (repair.operation.kind !== 'install-mod-dependency' && !release) {
+      throw new Error('Espera a que termine la otra instalación de mods');
+    }
     this.#repairBusy = true;
     try {
       const paths =
@@ -1485,62 +1719,267 @@ export class CrashAnalysisService {
           throw new Error('El archivo cambió después del diagnóstico. No se aplicó la reparación.');
         }
       }
-      const appliedId = safeId('applied');
-      let applied: AppliedRepair;
-      if (repair.operation.kind === 'adjust-memory') {
-        applied = await this.#adjustMemory(report, repair.operation.maximumGb);
-      } else if (repair.operation.kind === 'remove-jvm-argument') {
-        applied = await this.#removeJvmArgument(report, repair.operation.argument);
-      } else if (
-        repair.operation.kind === 'disable-mod' ||
-        repair.operation.kind === 'quarantine-file'
-      ) {
-        applied = await this.#quarantine(report, repair.operation.path, reportId);
-      } else if (repair.operation.kind === 'resolve-mod-conflict') {
-        applied = await this.#quarantineMany(report, repair.operation.paths, reportId);
-      } else if (repair.operation.kind === 'install-mod-dependency') {
-        applied = await this.#installDependency(report, repair.operation, reportId, onProgress);
+      const records = await this.#history.read();
+      const stamp = await this.#checkDirectory(report);
+      if (repair.restored && repair.restored.directoryStamp !== stamp) {
+        throw new Error('La carpeta del juego cambió después de la reparación.');
+      }
+      const expected = repair.restored?.undo;
+      const operation = repair.operation;
+      let undo: RepairUndo;
+      if (operation.kind === 'adjust-memory') {
+        undo = await this.#adjustMemory(report, operation.maximumGb, expected);
+      } else if (operation.kind === 'remove-jvm-argument') {
+        undo = await this.#removeJvmArgument(report, operation.argument, expected);
+      } else if (operation.kind === 'install-mod-dependency') {
+        undo = await this.#installDependency(report, reportId, operation, onProgress);
+      } else if (operation.kind === 'install-mesa') {
+        if (expected) {
+          const target = join(report.gameDirectory, 'opengl32.dll');
+          if (!report.files.has(target)) {
+            await requireAbsent(target);
+          } else if ((await fileStamp(target)) !== report.files.get(target)) {
+            throw new Error(
+              'El archivo cambió después del diagnóstico. No se aplicó la reparación.',
+            );
+          }
+        }
+        undo = await this.#installMesa(report, mesaLibraryPath, reportId);
       } else {
-        applied = await this.#installMesa(report, mesaLibraryPath, reportId);
+        undo = await this.#quarantine(report, paths, reportId);
+      }
+      const appliedId = safeId('applied');
+      const record: RepairRecord = {
+        reportId,
+        repairId: appliedId,
+        kind: operation.kind,
+        label:
+          operation.kind === 'remove-jvm-argument'
+            ? 'Quitar argumento JVM'
+            : cleanLine(redactSupportText(repair.label)),
+        instanceId: report.instanceId,
+        gameDirectory: report.gameDirectory,
+        directoryStamp: stamp,
+        appliedAt: new Date().toISOString(),
+        undoneAt: null,
+        undo,
+      };
+      try {
+        await this.#history.write([record, ...records]);
+      } catch (error) {
+        const restore = await this.#prepareUndo(record);
+        await restore();
+        throw new Error('No se pudo guardar la reparación. Se ha deshecho el cambio.', {
+          cause: error,
+        });
       }
       report.repairs.delete(repairId);
-      this.#applied.set(appliedId, applied);
-      while (this.#applied.size > 50) {
-        this.#applied.delete(this.#applied.keys().next().value as string);
-      }
+      report.applied.set(appliedId, repair);
       return {
         ok: true,
         message: 'Solución aplicada. Puedes deshacerla antes de volver a iniciar.',
         repairId: appliedId,
       };
     } finally {
+      release?.();
       this.#repairBusy = false;
     }
+  }
+
+  async #checkDirectory({
+    gameDirectory,
+    instanceId,
+  }: Pick<StoredReport, 'gameDirectory' | 'instanceId'>) {
+    if (this.historyOptions) {
+      const current = instanceId
+        ? resolve(await this.#instances.directoryPathInternal(instanceId)) === gameDirectory
+        : this.historyOptions.isGameDirectory(gameDirectory);
+      if (!current) {
+        throw new Error('La carpeta del juego cambió después de la reparación.');
+      }
+    }
+    return directoryStamp(gameDirectory);
+  }
+
+  async getRepairHistory(): Promise<readonly MinecraftCrashRepairHistoryEntry[]> {
+    const records = await this.#history.read();
+    return Promise.all(
+      records.map(async (record) => {
+        const { repairId, reportId, kind, label, instanceId, appliedAt, undoneAt } = record;
+        const canUndo =
+          !this.#repairBusy &&
+          !isModInstallLocked(record.gameDirectory) &&
+          !!record.undo &&
+          (await this.#prepareUndo(record).then(
+            () => true,
+            () => false,
+          ));
+        const modNames =
+          (kind === 'mod-update' || kind === 'mod-install') && record.undo?.type === 'files'
+            ? record.undo.files.map((file) => basename(file.relativePath))
+            : undefined;
+        return {
+          repairId,
+          reportId,
+          kind,
+          label,
+          instanceId,
+          appliedAt,
+          undoneAt,
+          canUndo,
+          modNames,
+        };
+      }),
+    );
   }
 
   async rollback(repairId: string): Promise<MinecraftCrashRepairResult> {
-    const applied = this.#applied.get(repairId);
-    if (!applied) {
-      return {
-        ok: false,
-        message: 'Esta reparación ya no se puede deshacer en esta sesión.',
-        repairId: null,
-      };
-    }
     if (this.#repairBusy) {
       throw new Error('Ya hay una reparación en curso');
     }
+    let release: (() => void) | undefined;
     this.#repairBusy = true;
     try {
-      await applied.undo();
-      this.#applied.delete(repairId);
+      const records = await this.#history.read();
+      const record = records.find((entry) => entry.repairId === repairId);
+      if (!record?.undo || record.undoneAt) {
+        return { ok: false, message: 'Esta reparación ya no se puede deshacer.', repairId: null };
+      }
+      release = acquireModInstallLock(record.gameDirectory);
+      if (!release) {
+        throw new Error('Espera a que termine la otra instalación de mods');
+      }
+      const restoredFiles = new Map<string, string>();
+      const restore = await this.#prepareUndo(record, restoredFiles);
+      await restore();
+      const undoneAt = new Date().toISOString();
+      const previous = new Map(
+        record.undo.type === 'files'
+          ? record.undo.files.map((file) => [file.relativePath, file.previous] as const)
+          : [],
+      );
+      await this.#history.write(
+        records.map((entry) => {
+          if (entry === record) {
+            return { ...entry, undo: null, undoneAt };
+          }
+          if (
+            !previous.size ||
+            entry.gameDirectory !== record.gameDirectory ||
+            entry.directoryStamp !== record.directoryStamp ||
+            entry.undo?.type !== 'files'
+          ) {
+            return entry;
+          }
+          // Keep the older change reversible only when the exact file it installed came back.
+          const files = entry.undo.files.map((file) => {
+            const stamp = restoredFiles.get(join(record.gameDirectory, file.relativePath));
+            return stamp && file.installed && previous.get(file.relativePath) === file.installed
+              ? { ...file, installed: stamp }
+              : file;
+          });
+          return { ...entry, undo: { ...entry.undo, files } };
+        }),
+      );
+      const report = this.#reports.get(record.reportId);
+      const repair = report?.applied.get(repairId);
+      if (report && repair && report.expiresAt >= Date.now()) {
+        for (const [path, stamp] of restoredFiles) {
+          report.files.set(path, stamp);
+        }
+        report.repairs.set(repair.id, {
+          ...repair,
+          restored: { directoryStamp: record.directoryStamp, undo: record.undo },
+        });
+        report.applied.delete(repairId);
+      }
+      return {
+        ok: true,
+        message:
+          record.kind === 'mod-update' || record.kind === 'mod-install'
+            ? 'Battly ha restaurado el estado anterior.'
+            : 'La reparación se ha deshecho.',
+        repairId: null,
+      };
     } finally {
+      release?.();
       this.#repairBusy = false;
     }
-    return { ok: true, message: 'La reparación se ha deshecho.', repairId: null };
   }
 
-  async #adjustMemory(report: StoredReport, maximumGb: number): Promise<AppliedRepair> {
+  // The list and the actual rollback use the same checks. Never reuse a plan from the list.
+  async #prepareUndo(
+    record: RepairRecord,
+    restoredFiles?: Map<string, string>,
+  ): Promise<() => Promise<void>> {
+    const { instanceId, undo } = record;
+    if (!undo || (await this.#checkDirectory(record)) !== record.directoryStamp) {
+      throw new Error('La carpeta del juego cambió después de la reparación.');
+    }
+    if (undo.type === 'files') {
+      return prepareFileRestore(record, undo.files, restoredFiles);
+    }
+    const ramChanged = 'La RAM cambió después de reparar. No se sobrescribirá.';
+    if (undo.type === 'global-memory' && !instanceId) {
+      const current = await this.#settings.snapshot();
+      const { runtime } = current;
+      if (
+        runtime.ramMinGb !== undo.after.ramMinGb ||
+        runtime.ramMaxGb !== undo.after.ramMaxGb ||
+        runtime.autoRamEnabled !== undo.after.autoRamEnabled
+      ) {
+        throw new Error(ramChanged);
+      }
+      return async () => {
+        await this.#settings.save({ ...current, runtime: { ...runtime, ...undo.before } });
+      };
+    }
+    if (!instanceId) {
+      throw new Error('No se pudo verificar la instancia.');
+    }
+    const current = normalizeInstanceDraft(await this.#instances.readInternal(instanceId));
+    const profile = current.launchProfile;
+    if (!profile) {
+      throw new Error('La configuración de la instancia ha cambiado.');
+    }
+    if (undo.type === 'jvm') {
+      const args = profile.jvmArgs.split(/\s+/);
+      let next = 0;
+      const previous = undo.layout.map((value) => value ?? args[next++]).join('');
+      if (
+        argumentStamp(profile.jvmArgs) !== undo.after ||
+        argumentStamp(previous) !== undo.before
+      ) {
+        throw new Error('Los argumentos cambiaron después de reparar. No se sobrescribirán.');
+      }
+      return async () => {
+        await this.#instances.update(instanceId, {
+          ...current,
+          launchProfile: { ...profile, jvmArgs: previous },
+        });
+      };
+    }
+    if (
+      undo.type !== 'instance-memory' ||
+      profile.ramMinGb !== undo.after.ramMinGb ||
+      profile.ramMaxGb !== undo.after.ramMaxGb
+    ) {
+      throw new Error(ramChanged);
+    }
+    return async () => {
+      await this.#instances.update(instanceId, {
+        ...current,
+        launchProfile: { ...profile, ...undo.before },
+      });
+    };
+  }
+
+  async #adjustMemory(
+    report: StoredReport,
+    maximumGb: number,
+    expected?: RepairUndo,
+  ): Promise<RepairUndo> {
+    const changed = 'La RAM cambió después de reparar. No se sobrescribirá.';
     if (report.instanceId) {
       const original = normalizeInstanceDraft(
         await this.#instances.readInternal(report.instanceId),
@@ -1552,82 +1991,44 @@ export class CrashAnalysisService {
         ramMinGb: null,
         ramMaxGb: null,
       };
+      const { ramMinGb, ramMaxGb } = profile;
+      if (
+        expected?.type === 'instance-memory' &&
+        (ramMinGb !== expected.before.ramMinGb || ramMaxGb !== expected.before.ramMaxGb)
+      ) {
+        throw new Error(changed);
+      }
+      const after = { ramMinGb: Math.min(ramMinGb ?? 1, maximumGb), ramMaxGb: maximumGb };
       await this.#instances.update(report.instanceId, {
         ...original,
-        launchProfile: {
-          ...profile,
-          ramMinGb: Math.min(profile.ramMinGb ?? 1, maximumGb),
-          ramMaxGb: maximumGb,
-        },
+        launchProfile: { ...profile, ...after },
       });
-      return {
-        undo: async () => {
-          const latest = normalizeInstanceDraft(
-            await this.#instances.readInternal(report.instanceId as string),
-          );
-          if (latest.launchProfile?.ramMaxGb !== maximumGb) {
-            throw new Error('La RAM cambió después de reparar. No se sobrescribirá.');
-          }
-          await this.#instances.update(report.instanceId as string, {
-            ...latest,
-            launchProfile: {
-              ...latest.launchProfile,
-              ramMinGb: profile.ramMinGb,
-              ramMaxGb: profile.ramMaxGb,
-            },
-          });
-        },
-      };
+      return { type: 'instance-memory', before: { ramMinGb, ramMaxGb }, after };
     }
     const original = await this.#settings.snapshot();
-    const privacy = {
-      telemetryEnabled: original.privacy.telemetryEnabled,
-      analyticsLogsEnabled: original.privacy.analyticsLogsEnabled,
-      presenceShareStatus: original.privacy.presenceShareStatus,
-      presenceShareServer: original.privacy.presenceShareServer,
-      discordShareStatus: original.privacy.discordShareStatus,
-      discordShareServer: original.privacy.discordShareServer,
+    const { ramMinGb, ramMaxGb, autoRamEnabled } = original.runtime;
+    if (
+      expected?.type === 'global-memory' &&
+      (ramMinGb !== expected.before.ramMinGb ||
+        ramMaxGb !== expected.before.ramMaxGb ||
+        autoRamEnabled !== expected.before.autoRamEnabled)
+    ) {
+      throw new Error(changed);
+    }
+    const after = {
+      autoRamEnabled: false,
+      ramMinGb: Math.min(ramMinGb, maximumGb),
+      ramMaxGb: maximumGb,
     };
-    await this.#settings.save({
-      visual: original.visual,
-      privacy,
-      autoSyncEnabled: original.autoSyncEnabled,
-      runtime: {
-        ...original.runtime,
-        autoRamEnabled: false,
-        ramMinGb: Math.min(original.runtime.ramMinGb, maximumGb),
-        ramMaxGb: maximumGb,
-      },
-    });
-    return {
-      undo: async () => {
-        const latest = await this.#settings.snapshot();
-        if (latest.runtime.ramMaxGb !== maximumGb) {
-          throw new Error('La RAM cambió después de reparar. No se sobrescribirá.');
-        }
-        await this.#settings.save({
-          visual: latest.visual,
-          privacy: {
-            telemetryEnabled: latest.privacy.telemetryEnabled,
-            analyticsLogsEnabled: latest.privacy.analyticsLogsEnabled,
-            presenceShareStatus: latest.privacy.presenceShareStatus,
-            presenceShareServer: latest.privacy.presenceShareServer,
-            discordShareStatus: latest.privacy.discordShareStatus,
-            discordShareServer: latest.privacy.discordShareServer,
-          },
-          autoSyncEnabled: latest.autoSyncEnabled,
-          runtime: {
-            ...latest.runtime,
-            ramMinGb: original.runtime.ramMinGb,
-            ramMaxGb: original.runtime.ramMaxGb,
-            autoRamEnabled: original.runtime.autoRamEnabled,
-          },
-        });
-      },
-    };
+    await this.#settings.save({ ...original, runtime: { ...original.runtime, ...after } });
+    return { type: 'global-memory', before: { ramMinGb, ramMaxGb, autoRamEnabled }, after };
   }
 
-  async #removeJvmArgument(report: StoredReport, argument: string): Promise<AppliedRepair> {
+  async #removeJvmArgument(
+    report: StoredReport,
+    argument: string,
+    expected?: RepairUndo,
+  ): Promise<RepairUndo> {
     if (!report.instanceId) {
       throw new Error('Abre Ajustes > Java para editar los argumentos globales');
     }
@@ -1636,108 +2037,62 @@ export class CrashAnalysisService {
     if (!profile) {
       throw new Error('La instancia no tiene argumentos JVM propios');
     }
-    const variants = new Set([argument, argument.startsWith('-') ? argument : `-${argument}`]);
-    const nextArgs = profile.jvmArgs
-      .split(/\s+/)
-      .filter((value) => value && !variants.has(value))
-      .join(' ');
-    if (nextArgs === profile.jvmArgs) {
+    const before = argumentStamp(profile.jvmArgs);
+    if (expected?.type === 'jvm' && expected.before !== before) {
+      throw new Error('Los argumentos cambiaron después de reparar. No se sobrescribirán.');
+    }
+    const variants = new Set([argument, argument.startsWith('-') ? argument : '-' + argument]);
+    const args = profile.jvmArgs.split(/(\s+)/);
+    if (!args.some((value) => variants.has(value))) {
       throw new Error('El argumento ya no está en la instancia');
     }
+    // Keep only removed tokens and spacing. Unrelated JVM values may contain credentials.
+    const layout = args.map((value, i) => (i % 2 || variants.has(value) ? value : null));
+    const retained = args.flatMap((value, i) =>
+      layout[i] === null ? [args[i - 1] ?? '', value] : [],
+    );
+    const nextArgs = retained.join('').trim();
     await this.#instances.update(report.instanceId, {
       ...original,
       launchProfile: { ...profile, jvmArgs: nextArgs },
     });
-    return {
-      undo: async () => {
-        const latest = normalizeInstanceDraft(
-          await this.#instances.readInternal(report.instanceId as string),
-        );
-        if (latest.launchProfile?.jvmArgs !== nextArgs) {
-          throw new Error('Los argumentos cambiaron después de reparar. No se sobrescribirán.');
-        }
-        await this.#instances.update(report.instanceId as string, {
-          ...latest,
-          launchProfile: { ...latest.launchProfile, jvmArgs: profile.jvmArgs },
-        });
-      },
-    };
+    return { type: 'jvm', before, after: argumentStamp(nextArgs), layout };
   }
 
   async #quarantine(
     report: StoredReport,
-    target: string,
-    reportId: string,
-  ): Promise<AppliedRepair> {
-    if (!isInside(report.gameDirectory, target)) {
-      throw new TypeError('Repair target escapes the game directory');
-    }
-    await safeRepairPath(report.gameDirectory, target);
-    const info = await lstat(target);
-    if (!info.isFile() || info.isSymbolicLink()) {
-      throw new TypeError('Repair target must be a regular file');
-    }
-    const relativePath = relative(report.gameDirectory, target);
-    const backup = join(report.gameDirectory, '.battly-crash-backups', reportId, relativePath);
-    await safeRepairPath(report.gameDirectory, backup);
-    await mkdir(dirname(backup), { recursive: true });
-    await requireAbsent(backup);
-    await rename(target, backup);
-    return {
-      undo: async () => {
-        await safeRepairPath(report.gameDirectory, target);
-        await mkdir(dirname(target), { recursive: true });
-        await safeRepairPath(report.gameDirectory, backup);
-        await requireAbsent(target);
-        await rename(backup, target);
-      },
-    };
-  }
-
-  async #quarantineMany(
-    report: StoredReport,
     targets: readonly string[],
     reportId: string,
-  ): Promise<AppliedRepair> {
+  ): Promise<RepairUndo> {
     if (!targets.length) {
-      throw new Error('No quedan mods incompatibles que desactivar');
+      throw new Error('No quedan archivos que apartar.');
     }
-    const uniqueTargets = [...new Set(targets.map((target) => resolve(target)))];
-    for (const target of uniqueTargets) {
-      if (!isInside(report.gameDirectory, target)) {
-        throw new TypeError('Repair target escapes the game directory');
-      }
-      const info = await lstat(target);
-      if (!info.isFile() || info.isSymbolicLink()) {
-        throw new TypeError('Repair target must be a regular file');
-      }
+    const files: RepairFile[] = [];
+    const moves: FileMove[] = [];
+    for (const target of new Set(targets)) {
+      const relativePath = relative(report.gameDirectory, target);
+      const backup = join(report.gameDirectory, '.battly-crash-backups', reportId, relativePath);
+      await safeRepairPath(report.gameDirectory, backup);
+      await requireAbsent(backup);
+      moves.push({ from: target, to: backup, stamp: report.files.get(target)! });
     }
-    const applied: AppliedRepair[] = [];
-    try {
-      for (const target of uniqueTargets) {
-        applied.push(await this.#quarantine(report, target, reportId));
-      }
-    } catch (error) {
-      for (const entry of applied.reverse()) {
-        await entry.undo().catch(() => undefined);
-      }
-      throw error;
-    }
-    return {
-      undo: async () => {
-        for (const entry of [...applied].reverse()) {
-          await entry.undo();
-        }
-      },
-    };
+    await moveRepairFiles(report.gameDirectory, moves, (move, stamp) => {
+      files.push({
+        relativePath: relative(report.gameDirectory, move.from),
+        backup: stamp,
+        previous: move.stamp,
+        installed: null,
+      });
+    });
+    return { type: 'files', files };
   }
 
   async #installDependency(
     report: StoredReport,
-    operation: Extract<RepairOperation, { readonly kind: 'install-mod-dependency' }>,
     reportId: string,
+    operation: Extract<RepairOperation, { readonly kind: 'install-mod-dependency' }>,
     onProgress?: CrashModDependencyInstallRequest['onProgress'],
-  ): Promise<AppliedRepair> {
+  ): Promise<RepairUndo> {
     if (!this.#installModDependency) {
       throw new Error('La instalación automática de dependencias no está disponible');
     }
@@ -1760,10 +2115,22 @@ export class CrashAnalysisService {
         'La lista de mods ha cambiado o no se pudo comprobar completa. Vuelve a analizar antes de instalar dependencias.',
       );
     }
+    const modsDirectory = join(report.gameDirectory, 'mods');
+    const existing = new Set((await readdir(modsDirectory)).map((name) => name.toLowerCase()));
+    const committed: RepairFile[] = [];
     const installed = [
       ...new Set(
         (
           await this.#installModDependency({
+            commit: async (plan) => {
+              if (resolve(plan.root) !== report.gameDirectory || committed.length) {
+                throw new Error('No se pudo verificar la instancia.');
+              }
+              const backup = join(report.gameDirectory, '.battly-crash-backups', reportId, 'mods');
+              await commitModFiles(plan, backup, (files) => {
+                committed.push(...files);
+              });
+            },
             onProgress,
             dependencyId: operation.dependencyId,
             requiredVersion: operation.requiredVersion,
@@ -1774,47 +2141,39 @@ export class CrashAnalysisService {
         ).map((path) => resolve(path)),
       ),
     ];
+    if (committed.length) {
+      return { type: 'files', files: committed };
+    }
     if (!installed.length) {
       throw new Error('Modrinth no devolvió ningún archivo instalable');
     }
-    const modsDirectory = join(report.gameDirectory, 'mods');
+    const files: RepairFile[] = [];
     for (const target of installed) {
-      if (!isInside(modsDirectory, target)) {
+      if (dirname(target) !== modsDirectory || !/\.jar$/i.test(target)) {
         throw new TypeError('Installed dependency escapes the mods directory');
       }
-      const info = await lstat(target);
-      if (!info.isFile() || info.isSymbolicLink()) {
-        throw new TypeError('Installed dependency must be a regular file');
+      // The installer can return pre-existing dependencies it merely verified.
+      if (existing.has(basename(target).toLowerCase())) {
+        continue;
       }
+      await safeRepairPath(report.gameDirectory, target);
+      files.push({
+        relativePath: relative(report.gameDirectory, target),
+        installed: await fileStamp(target),
+        backup: null,
+      });
     }
-    return {
-      undo: async () => {
-        for (const target of installed) {
-          try {
-            const backup = join(
-              report.gameDirectory,
-              '.battly-crash-backups',
-              reportId,
-              'installed-dependencies',
-              basename(target),
-            );
-            await mkdir(dirname(backup), { recursive: true });
-            await rename(target, backup);
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-              throw error;
-            }
-          }
-        }
-      },
-    };
+    if (!files.length) {
+      throw new Error('No se instalaron dependencias nuevas.');
+    }
+    return { type: 'files', files };
   }
 
   async #installMesa(
     report: StoredReport,
     selectedPath: string | undefined,
     reportId: string,
-  ): Promise<AppliedRepair> {
+  ): Promise<RepairUndo> {
     if (process.platform !== 'win32') {
       throw new Error('Mesa3D local sólo está disponible en Windows');
     }
@@ -1846,35 +2205,36 @@ export class CrashAnalysisService {
     }
     const target = join(report.gameDirectory, 'opengl32.dll');
     const backup = join(report.gameDirectory, '.battly-crash-backups', reportId, 'opengl32.dll');
-    let previous = false;
+    await safeRepairPath(report.gameDirectory, target);
+    await safeRepairPath(report.gameDirectory, backup);
+    await requireAbsent(backup);
+    let previous: string | null = null;
     try {
       const targetInfo = await lstat(target);
       if (!targetInfo.isFile() || targetInfo.isSymbolicLink()) {
         throw new TypeError('El opengl32.dll actual no es seguro');
       }
       await mkdir(dirname(backup), { recursive: true });
-      await rename(target, backup);
-      previous = true;
+      await moveExclusive(target, backup);
+      previous = await fileStamp(backup);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         throw error;
       }
     }
     try {
-      await copyFile(selectedPath, target);
+      await copyFile(selectedPath, target, constants.COPYFILE_EXCL);
     } catch (error) {
       if (previous) {
-        await rename(backup, target);
+        await moveExclusive(backup, target);
       }
       throw error;
     }
     return {
-      undo: async () => {
-        await unlink(target).catch(() => undefined);
-        if (previous) {
-          await rename(backup, target);
-        }
-      },
+      type: 'files',
+      files: [
+        { relativePath: 'opengl32.dll', installed: await fileStamp(target), backup: previous },
+      ],
     };
   }
 }

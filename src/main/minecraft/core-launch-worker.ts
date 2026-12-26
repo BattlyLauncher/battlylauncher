@@ -2,7 +2,10 @@ import { parentPort, workerData } from 'node:worker_threads';
 import { channel } from 'node:diagnostics_channel';
 import { ChildProcess } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { configureDownloadRecovery } from './launch-download-retry';
 import { MinecraftJavaCoreAdapter } from './minecraft-java-core-adapter';
+import { CoreLaunchFailure } from './core-launch-failure';
 import { configureConnectivity } from '../network/connectivity';
 import type { MinecraftCoreModule } from './minecraft-core-runtime';
 import type { MinecraftCorePackage } from '../../shared/minecraft/core-package';
@@ -30,8 +33,18 @@ channel('child_process').subscribe((message: unknown) => {
     child.once('close', () => port.postMessage({ kind: 'child-exit', pid: child.pid }));
   }
 });
+const core = loadModule(input.packagePath) as MinecraftCoreModule;
+// Use only the core's already loaded helper. Bundled versions can still recover
+// the download queue even when the file replacement helper isn't exported.
+const helper = join(dirname(loadModule.resolve(input.packagePath)), 'utils', 'FileSystem.js');
+configureDownloadRecovery(
+  core.Downloader,
+  loadModule.cache[helper]?.exports,
+  input.options,
+  (event) => port.postMessage({ kind: 'event', event }),
+);
 const adapter = new MinecraftJavaCoreAdapter(
-  { load: () => Promise.resolve(loadModule(input.packagePath) as MinecraftCoreModule) },
+  { load: () => Promise.resolve(core) },
   input.descriptor,
 );
 void adapter
@@ -43,5 +56,6 @@ void adapter
       port.postMessage({
         kind: 'failure',
         message: error instanceof Error ? error.message : String(error),
+        executable: error instanceof CoreLaunchFailure ? error.javaExecutable : undefined,
       }),
   );

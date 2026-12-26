@@ -140,6 +140,42 @@ export class AccountStore {
     return this.#save(account, true);
   }
 
+  // A background refresh must never add a removed account, replace a newer login
+  // or switch back to an account the player has just deselected.
+  updateMicrosoftSession(
+    previous: Readonly<Record<string, JsonValue>>,
+    next: Readonly<Record<string, JsonValue>>,
+  ): Promise<AccountCollection> {
+    return this.#enqueue((values) => {
+      if (
+        previous.type !== 'microsoft' ||
+        next.type !== 'microsoft' ||
+        !isValidAccountId(previous.uuid) ||
+        previous.uuid !== next.uuid ||
+        !Array.isArray(values.accounts) ||
+        !normalizeAccountCollection({ accounts: [next] }).accounts.length
+      ) {
+        throw new TypeError('No se pudo iniciar sesión');
+      }
+      const current = values.accounts.find(
+        (entry): entry is Record<string, JsonValue> =>
+          entry !== null &&
+          typeof entry === 'object' &&
+          !Array.isArray(entry) &&
+          entry.uuid === previous.uuid,
+      );
+      if (
+        !current ||
+        current.type !== 'microsoft' ||
+        current.refresh_token !== previous.refresh_token ||
+        current.access_token !== previous.access_token
+      ) {
+        throw new Error('La cuenta de lanzamiento ha cambiado');
+      }
+      Object.assign(current, next);
+    });
+  }
+
   #save(
     account: Readonly<Record<string, JsonValue>>,
     refreshExisting: boolean,

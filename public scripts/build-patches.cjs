@@ -22,7 +22,54 @@ function files(at, prefix = '') {
   }
   return result;
 }
+// A 3.1.2 patch replaces dist/ only. Fingerprint what the base installer
+// actually shipped, including its retired Linux resource. Never copy or run it.
+function installedResources(pkg) {
+  const resources = files(path.join(root, 'build-resources'));
+  const retired = new Map();
+  let packaging = pkg.build;
+  if (pkg.version === '3.1.2' && pkg.battlyUpdate?.type === 'patch') {
+    const revision = '790ef192714f6ae77ba527dd8628f3766e8b0c37';
+    const fromBase = (file) =>
+      require('node:child_process').execFileSync(
+        'git',
+        ['--no-replace-objects', 'show', revision + ':' + file],
+        {
+          cwd: root,
+          windowsHide: true,
+          maxBuffer: 32 * 1024 * 1024,
+        },
+      );
+    const original = JSON.parse(fromBase('package.json')).build;
+    const expected = structuredClone(original);
+    delete expected.beforePack;
+    const removed = expected.linux.extraResources.pop();
+    if (
+      removed.from !== 'build-resources/frpc/linux-x64' ||
+      JSON.stringify(expected) !== JSON.stringify(pkg.build)
+    ) {
+      throw Error('Base installer mismatch (packaging); publish a full version');
+    }
+    packaging = original;
+    for (const file of ['frpc/linux-x64/frpc', 'frpc/linux-x64/LICENSE']) {
+      if (resources.includes(file)) throw Error('Unexpected retired resource: ' + file);
+      retired.set('build-resources/' + file, fromBase('build-resources/' + file));
+      resources.push(file);
+    }
+    // Keep the original depth-first directory order, even on Windows.
+    resources.sort((a, b) => {
+      const left = a.split('/');
+      const right = b.split('/');
+      for (let i = 0; i < Math.min(left.length, right.length); i++) {
+        if (left[i] !== right[i]) return left[i].localeCompare(right[i]);
+      }
+      return left.length - right.length;
+    });
+  }
+  return { resources, retired, packaging };
+}
 function runtimeId(pkg, publicKey, feed) {
+  const { resources, retired, packaging } = installedResources(pkg);
   const runtime = crypto.createHash('sha256');
   runtime.update('battly-runtime-v2\0');
   for (const name of [
@@ -31,7 +78,7 @@ function runtimeId(pkg, publicKey, feed) {
     'bootstrap/patch-runtime.cjs',
     'bootstrap/runtime-config.cjs',
     'bootstrap/github-patch-feed.cjs',
-    ...files(path.join(root, 'build-resources'))
+    ...resources
       .filter((file) => !/(?:^|\/)README\.md$/.test(file))
       .filter((file) => !/^battly-tunnel\/[^/]+\/battly-tunnel-client(?:\.exe)?$/.test(file))
       .filter(
@@ -40,7 +87,7 @@ function runtimeId(pkg, publicKey, feed) {
       .filter((file) => file !== 'worlds-overlay/WindowTracker.exe')
       .map((file) => 'build-resources/' + file),
   ]) {
-    const content = fs.readFileSync(path.join(root, name));
+    const content = retired.get(name) ?? fs.readFileSync(path.join(root, name));
     const text =
       /\.(?:cjs|js|json|java|cs|pem|plist|nsh|patch|md|txt|ya?ml|xml|sh|ps1|bat|toml|properties|cfg|ini|gradle)$/i.test(
         name,
@@ -57,14 +104,16 @@ function runtimeId(pkg, publicKey, feed) {
       build: pkg.battlyBuild,
       main: pkg.main,
       dependencies: pkg.dependencies,
-      packaging: pkg.build,
+      packaging,
       publicKey,
       feed,
     }),
   );
   return runtime.digest('hex');
 }
-if (args[0] === 'keygen') {
+if (require.main !== module) {
+  module.exports = { runtimeId };
+} else if (args[0] === 'keygen') {
   const out = option('--out');
   if (!out) throw Error('Indica --out fuera del repositorio');
   const dir = path.resolve(out);

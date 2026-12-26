@@ -2,6 +2,12 @@ export type ModProjectType = 'datapack' | 'mod' | 'modpack' | 'resourcepack' | '
 export type ModSearchSort = 'downloads' | 'follows' | 'relevance' | 'updated';
 export type ModCatalogProvider = 'all' | 'modrinth' | 'curseforge';
 
+export const curseForgeRestricted =
+  'El autor restringe la descarga desde otros launchers. Abre la página de CurseForge para descargar el archivo.';
+export const curseForgeMissingDownload =
+  'El archivo no tiene un enlace de descarga directa en CurseForge. Descárgalo desde la página del proyecto.';
+export const modpackTimeout = 'Se agotó el tiempo de espera. Vuelve a intentarlo.';
+
 export function curseForgeProjectId(projectId: string): string | undefined {
   return /^curseforge-([1-9][0-9]{0,9})$/.exec(projectId)?.[1];
 }

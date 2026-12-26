@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 
 import AdmZip from 'adm-zip';
 
+import { readBoundedRegularFile } from '../files/atomic-file';
 import type {
   LocalModInspection,
   LocalModSummary,
@@ -70,7 +71,7 @@ function declaredJarVersion(zip: AdmZip, version: string | null): string | null 
   return manifest?.match(/^Implementation-Version:\s*(.+)$/m)?.[1]?.trim() ?? null;
 }
 
-function iconPath(value: unknown): string | null {
+function iconPath(value: unknown, preview = false): string | null {
   if (typeof value === 'string') {
     return value;
   }
@@ -79,19 +80,33 @@ function iconPath(value: unknown): string | null {
   }
   const entries = Object.entries(value as Record<string, unknown>)
     .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-    .sort((left, right) => Number(right[0]) - Number(left[0]));
+    .sort((left, right) =>
+      preview
+        ? Math.abs(Number(left[0]) - 128) - Math.abs(Number(right[0]) - 128)
+        : Number(right[0]) - Number(left[0]),
+    );
   return entries[0]?.[1] ?? null;
 }
 
-function iconDataUrl(zip: AdmZip, rawPath: string | null): string | null {
+function iconDataUrl(zip: AdmZip, rawPath: string | null, previewLimit?: number): string | null {
   const declared = rawPath?.replaceAll('\\', '/').replace(/^\.\//, '') ?? '';
+  const maxBytes = previewLimit ?? iconLimit;
+  if (
+    previewLimit &&
+    declared &&
+    (!/\.png$/i.test(declared) || declared.includes(':') || !zip.getEntry(declared))
+  ) {
+    return null;
+  }
   const path =
     (declared && zip.getEntry(declared)
       ? declared
       : zip
           .getEntries()
           .find((entry) =>
-            /(^|\/)(logo|icon|pack)\.(png|jpg|jpeg|webp|gif)$/i.test(entry.entryName),
+            previewLimit
+              ? /^(logo|icon|pack)\.png$/i.test(entry.entryName)
+              : /(^|\/)(logo|icon|pack)\.(png|jpg|jpeg|webp|gif)$/i.test(entry.entryName),
           )?.entryName) ?? declared;
   if (!path || path.startsWith('/') || path.split('/').includes('..')) {
     return null;
@@ -111,11 +126,11 @@ function iconDataUrl(zip: AdmZip, rawPath: string | null): string | null {
     return null;
   }
   const entry = zip.getEntry(path);
-  if (!entry || entry.header.size <= 0 || entry.header.size > iconLimit) {
+  if (!entry || entry.header.size <= 0 || entry.header.size > maxBytes) {
     return null;
   }
   const content = zip.readFile(entry);
-  return content && content.byteLength <= iconLimit
+  return content && content.byteLength <= maxBytes
     ? `data:${mime};base64,${content.toString('base64')}`
     : null;
 }
@@ -251,6 +266,46 @@ function inspectQuilt(source: string, summary: LocalModSummary): LocalModInspect
     readable: true,
     version: text(loader.version),
   };
+}
+
+// Some universal JARs (e.g. Zoomify) encode [[mods]] and [[dependencies.id]]
+// as arrays of inline tables. Keep quoted ranges and descriptions intact.
+function expandForgeTables(source: string): string {
+  if (/^[ \t]*\[\[mods\]\]/m.test(source)) {
+    return source;
+  }
+  const start = /^[ \t]*(mods|dependencies\.[\w-]{1,128})[ \t]*=[ \t]*\[\s*\{/gm;
+  const field =
+    /\s*([\w-]+)\s*=\s*("(?:\\.|[^"\\\r\n])*"|'[^'\r\n]*'|true|false|-?\d+)\s*(,|\}\s*(?:,\s*\{|(?:,\s*)?\]))/y;
+  let offset = 0;
+  let result = '';
+  for (const match of source.matchAll(start)) {
+    // A dependency must never become the owner of an unreadable JAR.
+    if (!offset && match[1] !== 'mods') {
+      continue;
+    }
+    const header = `[[${match[1]}]]`;
+    const lines = [header];
+    field.lastIndex = match.index + match[0].length;
+    let count = 1;
+    while (count <= 256) {
+      const entry = field.exec(source);
+      if (!entry) {
+        break;
+      }
+      lines.push(`${entry[1]}=${entry[2]}`);
+      if (entry[3].endsWith(']')) {
+        result += source.slice(offset, match.index) + lines.join('\n');
+        offset = field.lastIndex;
+        break;
+      }
+      if (entry[3].endsWith('{')) {
+        lines.push(header);
+        count += 1;
+      }
+    }
+  }
+  return offset ? result + source.slice(offset) : source;
 }
 
 function tomlValue(source: string, key: string): string | null {
@@ -482,7 +537,11 @@ function nestedForge(
       const neo = readEntry(inner, 'META-INF/neoforge.mods.toml');
       const forge = readEntry(inner, 'META-INF/mods.toml');
       if (neo || forge) {
-        const mod = inspectForge((neo ?? forge)!, summary, neo ? 'neoforge' : 'forge');
+        const mod = inspectForge(
+          expandForgeTables((neo ?? forge)!),
+          summary,
+          neo ? 'neoforge' : 'forge',
+        );
         if (mod.id) {
           provides.push({ id: mod.id, version: declaredJarVersion(inner, mod.version) });
         }
@@ -506,13 +565,17 @@ export async function inspectLocalMod(
   path: string,
   summary: LocalModSummary,
   preferredLoader?: string,
+  display?: { readonly maxIconBytes: number; readonly maxJarBytes: number },
 ): Promise<LocalModInspection> {
   try {
-    const info = await stat(path);
+    // Crash previews only need the top-level mod. Skip the nested dependency walk.
+    const info = display ? summary : await stat(path);
     if (info.size === 0 || info.size > 512 * 1024 * 1024) {
       return unreadable(summary);
     }
-    const zip = new AdmZip(path);
+    const zip = new AdmZip(
+      display ? await readBoundedRegularFile(path, display.maxJarBytes) : path,
+    );
     if (zip.getEntries().length > 16_384) {
       return unreadable(summary);
     }
@@ -529,8 +592,8 @@ export async function inspectLocalMod(
       const metadata = jsonObject(fabric);
       return {
         ...inspectFabric(fabric, summary),
-        ...nestedFabric(zip, metadata, text(metadata.version)),
-        iconDataUrl: iconDataUrl(zip, iconPath(metadata.icon)),
+        ...(display ? {} : nestedFabric(zip, metadata, text(metadata.version))),
+        iconDataUrl: iconDataUrl(zip, iconPath(metadata.icon, !!display), display?.maxIconBytes),
       };
     }
     const quilt = readEntry(zip, 'quilt.mod.json');
@@ -545,31 +608,24 @@ export async function inspectLocalMod(
         block && typeof block === 'object' && !Array.isArray(block)
           ? (block as Record<string, unknown>).icon
           : null;
-      return { ...inspectQuilt(quilt, summary), iconDataUrl: iconDataUrl(zip, iconPath(icon)) };
+      return {
+        ...inspectQuilt(quilt, summary),
+        iconDataUrl: iconDataUrl(zip, iconPath(icon, !!display), display?.maxIconBytes),
+      };
     }
-    const neoForge = readEntry(zip, 'META-INF/neoforge.mods.toml');
-    if (neoForge) {
-      return nestedForge(
-        zip,
-        {
-          ...inspectForge(neoForge, summary, 'neoforge'),
-          version: declaredJarVersion(zip, tomlValue(neoForge, 'version')),
-          iconDataUrl: iconDataUrl(zip, tomlValue(neoForge, 'logoFile')),
-        },
-        summary,
-      );
-    }
-    const forge = readEntry(zip, 'META-INF/mods.toml');
-    if (forge) {
-      return nestedForge(
-        zip,
-        {
-          ...inspectForge(forge, summary, 'forge'),
-          version: declaredJarVersion(zip, tomlValue(forge, 'version')),
-          iconDataUrl: iconDataUrl(zip, tomlValue(forge, 'logoFile')),
-        },
-        summary,
-      );
+    const neoForge =
+      display && preferredLoader === 'forge' && preferredMetadata
+        ? null
+        : readEntry(zip, 'META-INF/neoforge.mods.toml');
+    const metadata = neoForge || readEntry(zip, 'META-INF/mods.toml');
+    if (metadata) {
+      const forge = expandForgeTables(metadata);
+      const mod = {
+        ...inspectForge(forge, summary, neoForge ? 'neoforge' : 'forge'),
+        version: declaredJarVersion(zip, tomlValue(forge, 'version')),
+        iconDataUrl: iconDataUrl(zip, tomlValue(forge, 'logoFile'), display?.maxIconBytes),
+      };
+      return display ? mod : nestedForge(zip, mod, summary);
     }
     const legacyForge = readEntry(zip, 'mcmod.info');
     if (legacyForge) {
@@ -581,7 +637,7 @@ export async function inspectLocalMod(
           : null;
       return {
         ...inspectLegacyForge(legacyForge, summary),
-        iconDataUrl: iconDataUrl(zip, iconPath(logo)),
+        iconDataUrl: iconDataUrl(zip, iconPath(logo, !!display), display?.maxIconBytes),
       };
     }
     return unknown(summary);

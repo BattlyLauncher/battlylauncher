@@ -1,11 +1,11 @@
-import { redactLogText } from './redaction';
+import { redactSupportText } from './redaction';
 
 export async function uploadMinecraftLog(content: unknown, fetcher = fetch): Promise<string> {
   const maximumBytes = 10 * 1024 * 1024;
   if (typeof content !== 'string' || Buffer.byteLength(content) > maximumBytes || !content.trim()) {
     throw new TypeError('Invalid Minecraft log content');
   }
-  const sanitized = redactLogText(content.split('\n').slice(-25_000).join('\n'));
+  const sanitized = redactSupportText(content.split('\n').slice(-25_000).join('\n'));
   const bytes = Buffer.from(sanitized);
   const uploadContent =
     bytes.length > maximumBytes

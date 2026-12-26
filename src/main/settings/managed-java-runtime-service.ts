@@ -260,6 +260,7 @@ export class ManagedJavaRuntimeService {
   install(
     major: ManagedJavaMajor,
     provider: JavaRuntimeProvider = 'mojang',
+    signal?: AbortSignal,
   ): Promise<ManagedJavaSnapshot> {
     const existing = this.#operations.get(major);
     if (existing) {
@@ -269,7 +270,7 @@ export class ManagedJavaRuntimeService {
             new Error('Ya se está instalando esta versión de Java desde otro proveedor'),
           );
     }
-    const operation = this.#install(major, provider).finally(() => this.#operations.delete(major));
+    const operation = this.#install(major, provider, signal).finally(() => this.#operations.delete(major));
     this.#operations.set(major, { provider, promise: operation });
     return operation;
   }
@@ -292,7 +293,15 @@ export class ManagedJavaRuntimeService {
   async #install(
     major: ManagedJavaMajor,
     provider: JavaRuntimeProvider,
+    signal?: AbortSignal,
   ): Promise<ManagedJavaSnapshot> {
+    signal?.throwIfAborted();
+    const request: typeof fetch = signal
+      ? (url, init) => this.#fetch(url, {
+          ...init,
+          signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+        })
+      : this.#fetch;
     if (this.#architecture === 'ia32' && major >= 25) {
       throw new Error('Java 25 requiere un sistema de 64 bits');
     }
@@ -303,7 +312,7 @@ export class ManagedJavaRuntimeService {
         major,
         this.#platform,
         this.#architecture,
-        this.#fetch,
+        request,
       );
       const staging = join(this.#root, `.java-${major}-install-${randomUUID()}`);
       await mkdir(staging, { recursive: true });
@@ -311,7 +320,7 @@ export class ManagedJavaRuntimeService {
         const runtime = await installJavaArchive(
           archive,
           staging,
-          this.#fetch,
+          request,
           (current, total) => this.#emit(major, 'download', current, total, provider),
           () => this.#emit(major, 'extracting', 0, 0, provider),
         );
@@ -322,6 +331,7 @@ export class ManagedJavaRuntimeService {
           join(runtime, 'runtime.json'),
           JSON.stringify({ major, version: archive.version, source: provider }),
         );
+        signal?.throwIfAborted();
         remoteOperationContext.getStore()?.throwIfAborted();
         await this.#commit(major, runtime);
         await this.#store.recordManagedJavaRuntime(major, this.#javaPath(major));
@@ -332,7 +342,7 @@ export class ManagedJavaRuntimeService {
       }
     }
     this.#emit(major, 'resolving', 0, 0, 'Índice de runtimes Java');
-    const runtime = await this.#resolve(major);
+    const runtime = await this.#resolve(major, request);
     const totalBytes = runtime.files.reduce((sum, file) => sum + file.descriptor.size, 0);
     if (totalBytes > maximumRuntimeBytes) {
       throw new Error('Java runtime exceeds its size limit');
@@ -343,7 +353,8 @@ export class ManagedJavaRuntimeService {
       let completedBytes = 0;
       for (const file of runtime.files) {
         const destination = this.#inside(staging, file.path);
-        await this.#download(file.descriptor, destination, (completed) => {
+        signal?.throwIfAborted();
+        await this.#download(file.descriptor, destination, request, (completed) => {
           this.#emit(major, 'download', completedBytes + completed, totalBytes, file.path);
         });
         if (file.executable && this.#platform !== 'win32') {
@@ -376,6 +387,7 @@ export class ManagedJavaRuntimeService {
         join(runtimeRoot, 'runtime.json'),
         `${JSON.stringify({ major, version: runtime.version, source: 'mojang' }, null, 2)}\n`,
       );
+      signal?.throwIfAborted();
       remoteOperationContext.getStore()?.throwIfAborted();
       await this.#commit(major, runtimeRoot);
       const path = this.#javaPath(major);
@@ -387,10 +399,10 @@ export class ManagedJavaRuntimeService {
     }
   }
 
-  async #resolve(major: ManagedJavaMajor): Promise<ResolvedRuntime> {
+  async #resolve(major: ManagedJavaMajor, request: typeof fetch): Promise<ResolvedRuntime> {
     const index = record(
       await responseJson(
-        await this.#fetch(this.#runtimeIndexUrl, { redirect: 'error' }),
+        await request(this.#runtimeIndexUrl, { redirect: 'error' }),
         'Runtime index',
       ),
       'runtime index',
@@ -413,7 +425,7 @@ export class ManagedJavaRuntimeService {
       'runtime manifest',
     );
     const manifest = record(
-      await responseJson(await this.#fetch(manifestUrl, { redirect: 'error' }), 'Runtime manifest'),
+      await responseJson(await request(manifestUrl, { redirect: 'error' }), 'Runtime manifest'),
       'runtime manifest',
     );
     const entries = Object.entries(record(own(manifest, 'files'), 'runtime files'));
@@ -455,9 +467,10 @@ export class ManagedJavaRuntimeService {
   async #download(
     source: DownloadDescriptor,
     destination: string,
+    request: typeof fetch,
     progress: (completed: number) => void,
   ): Promise<void> {
-    const response = await this.#fetch(source.url, { redirect: 'error' });
+    const response = await request(source.url, { redirect: 'error' });
     if (!response.ok || !response.body) {
       throw new Error(`Download failed (${response.status})`);
     }

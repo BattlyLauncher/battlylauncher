@@ -4,6 +4,8 @@ import type { InstalledPatchNotes } from '../../shared/updates';
 import banner from '../assets/instance-banners/vanilla.png';
 import battlyLogo from '../assets/battly-logo.png';
 import { setUiText, translateUiText } from '../i18n/dialog-text';
+import { uiLocale } from '../i18n/locale';
+import localizedRelease from './patch-notes.json';
 import { privateStorage } from '../private-storage';
 import './patch-notes.css';
 
@@ -45,28 +47,34 @@ export function showPatchNotes(patch: InstalledPatchNotes | undefined): void {
   logo.alt = '';
   artwork.append(logo);
   if (patch.notes) {
-    const content = DOMPurify.sanitize(marked.parse(patch.notes, { async: false }), {
-      ALLOWED_TAGS: [
-        'h1',
-        'h2',
-        'h3',
-        'h4',
-        'p',
-        'ul',
-        'ol',
-        'li',
-        'strong',
-        'em',
-        'code',
-        'a',
-        'br',
-        'blockquote',
-      ],
-      ALLOWED_ATTR: ['href'],
-      ALLOW_DATA_ATTR: false,
-      ALLOW_ARIA_ATTR: false,
-      RETURN_DOM_FRAGMENT: true,
-    }) ?? document.createDocumentFragment();
+    // Keep the signed text intact for custom notes or a different release.
+    const notes =
+      patch.version === localizedRelease.version && patch.notes === localizedRelease.notes.es
+        ? localizedRelease.notes[uiLocale()]
+        : patch.notes;
+    const content =
+      DOMPurify.sanitize(marked.parse(notes, { async: false }), {
+        ALLOWED_TAGS: [
+          'h1',
+          'h2',
+          'h3',
+          'h4',
+          'p',
+          'ul',
+          'ol',
+          'li',
+          'strong',
+          'em',
+          'code',
+          'a',
+          'br',
+          'blockquote',
+        ],
+        ALLOWED_ATTR: ['href'],
+        ALLOW_DATA_ATTR: false,
+        ALLOW_ARIA_ATTR: false,
+        RETURN_DOM_FRAGMENT: true,
+      }) ?? document.createDocumentFragment();
     content.querySelectorAll('a').forEach((link) => {
       if (link.protocol !== 'https:' || !/^https:\/\//i.test(link.getAttribute('href') ?? '')) {
         link.removeAttribute('href');

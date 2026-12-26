@@ -1,4 +1,5 @@
 import type { PlayVersionLaunchRequest } from './play-version-contract';
+import type { SodiumDriverFailure } from './sodium-driver';
 export type CrashIssueSeverity = 'critical' | 'warning' | 'info';
 
 export type CrashRepairKind =
@@ -28,7 +29,27 @@ export interface MinecraftCrashRepair {
   };
 }
 
+export interface MinecraftCrashMod {
+  readonly id: string;
+  readonly name: string;
+  readonly version?: string;
+  readonly file?: string;
+  readonly icon?: string;
+  readonly missing?: boolean;
+  readonly repairId?: string;
+}
+
 export interface MinecraftCrashIssue {
+  readonly mods?: readonly MinecraftCrashMod[];
+  readonly driver?: SodiumDriverFailure;
+  readonly guidance?: {
+    readonly file?: string;
+    readonly inactivityMs?: number;
+    readonly windows?: {
+      readonly holders: readonly string[];
+      readonly policy?: 'Microsoft Defender' | 'AppLocker';
+    };
+  };
   readonly id: string;
   readonly title: string;
   readonly description: string;
@@ -46,6 +67,7 @@ export interface MinecraftCrashSource {
 
 export interface MinecraftCrashReport {
   readonly stage?: 'preflight';
+  readonly clientReady?: boolean;
   readonly id: string;
   readonly createdAt: string;
   readonly exitCode: number | null;
@@ -57,6 +79,18 @@ export interface MinecraftCrashReport {
   readonly rawLog: string;
   readonly fingerprint?: string;
   readonly engineVersion?: string;
+}
+
+export interface MinecraftCrashRepairHistoryEntry {
+  readonly repairId: string;
+  readonly reportId: string;
+  readonly kind: CrashRepairKind | 'mod-update' | 'mod-install';
+  readonly modNames?: readonly string[];
+  readonly label: string;
+  readonly instanceId: string | null;
+  readonly appliedAt: string;
+  readonly undoneAt: string | null;
+  readonly canUndo: boolean;
 }
 
 export interface MinecraftCrashRepairResult {
@@ -113,6 +147,7 @@ export function isMinecraftCrashReport(value: unknown): value is MinecraftCrashR
   const source = value as Record<string, unknown>;
   return (
     (source.stage === undefined || source.stage === 'preflight') &&
+    (source.clientReady === undefined || typeof source.clientReady === 'boolean') &&
     typeof source.id === 'string' &&
     /^[a-zA-Z0-9_-]{1,120}$/.test(source.id) &&
     typeof source.createdAt === 'string' &&

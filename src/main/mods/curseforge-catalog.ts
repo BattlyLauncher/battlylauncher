@@ -1,7 +1,9 @@
 import { lstat, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
+  curseForgeMissingDownload,
   curseForgeProjectId,
+  curseForgeRestricted,
   type ModInstallRequest,
   type ModProjectDetail,
   type ModProjectSummary,
@@ -11,7 +13,8 @@ import {
 } from '../../shared/mods/mod-contract';
 import { readBoundedResponse } from '../network/read-bounded-response';
 import { acquireModInstallLock } from './mod-install-lock';
-import { VerifiedDownloader } from './verified-download';
+import { fileDigest, VerifiedDownloader } from './verified-download';
+import { commitModFiles, modFileSnapshots, type ModFileCommit } from './mod-file-transaction';
 
 const loaderIds = { forge: 1, fabric: 4, quilt: 5, neoforge: 6 } as const;
 const classes: Record<ModProjectType, number> = {
@@ -463,10 +466,11 @@ export class CurseForgeCatalog {
 
   #downloadMetadata(project: Record<string, unknown>, file: Record<string, unknown>) {
     const url = httpsUrl(file.downloadUrl);
-    if (!url || project.allowModDistribution === false) {
-      throw new Error(
-        'El autor restringe la descarga desde otros launchers. Abre la página de CurseForge para descargar el archivo.',
-      );
+    if (project.allowModDistribution === false) {
+      throw new Error(curseForgeRestricted);
+    }
+    if (!url) {
+      throw new Error(curseForgeMissingDownload);
     }
     validateCdn(new URL(url));
     const sha1 = text(
@@ -486,6 +490,7 @@ export class CurseForgeCatalog {
     signal?: AbortSignal,
     onProgress?: (current: number, total: number) => void,
     beforeCommit?: () => void,
+    commit: ModFileCommit = commitModFiles,
   ): Promise<{ installed: readonly string[] }> {
     const id = curseForgeProjectId(request.projectId);
     if (
@@ -552,6 +557,14 @@ export class CurseForgeCatalog {
       };
       await visit(id, request.versionId);
       const selected = [...files.values()];
+      const mods =
+        request.projectType === 'mod' && selected.every((file) => dirname(file.path) === 'mods');
+      const replaced = mods
+        ? await modFileSnapshots(
+            root,
+            selected.map((file) => file.filename),
+          )
+        : null;
       const total = selected.reduce((sum, file) => sum + file.size, 0);
       if (total > 2 * 1024 ** 3) {
         throw new Error(unverifiedFile);
@@ -585,12 +598,32 @@ export class CurseForgeCatalog {
         }
         active.throwIfAborted();
         beforeCommit?.();
-        await this.#commit(
-          staging,
-          root,
-          archive,
-          selected.map(({ path }) => path),
-        );
+        if (replaced) {
+          const incoming: string[] = [];
+          for (const { filename, path, sha1 } of selected) {
+            if (replaced.has(filename) && (await fileDigest(join(root, path), 'sha1')) === sha1) {
+              replaced.delete(filename);
+            } else {
+              incoming.push(filename);
+            }
+          }
+          if (incoming.length) {
+            await commit({
+              root,
+              staging: join(staging, 'mods'),
+              incoming,
+              replaced,
+              signal: active,
+            });
+          }
+        } else {
+          await this.#commit(
+            staging,
+            root,
+            archive,
+            selected.map(({ path }) => path),
+          );
+        }
       } finally {
         await rm(staging, { recursive: true, force: true });
       }

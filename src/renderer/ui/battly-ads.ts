@@ -1,5 +1,6 @@
 import { isAdSlot, type AdSlot } from '../../shared/battly-ads';
 import { setUiText } from '../i18n/dialog-text';
+import { instanceAdPlacement } from './instance-ad';
 import './battly-ads.css';
 
 const rotationInterval = 5 * 60_000;
@@ -20,7 +21,7 @@ export function placeModsAd(slot: HTMLElement): void {
 
   if (cards[gap]) {cards[gap].before(slot);}
   else {cards[gap - 1].after(slot);}
-  slot.dispatchEvent(new Event('battly:mods-ad-moved'));
+  slot.dispatchEvent(new Event('battly:ad-moved'));
 }
 
 export function mountBattlyAds(): void {
@@ -34,6 +35,8 @@ export function mountBattlyAds(): void {
 
 function mountPlacement(slot: HTMLElement, placement: AdSlot, dismissed: Set<string>): void {
   const surface = slot.closest<HTMLElement>('[data-ad-surface]');
+  const placeInstance = placement === 'instances' && surface ? instanceAdPlacement(surface, slot) : null;
+  let panelWasActive = false;
   const dialog = slot.closest<HTMLElement>('dialog, .modal[aria-modal="true"]');
   let generation = 0;
   let pending = false;
@@ -111,6 +114,8 @@ function mountPlacement(slot: HTMLElement, placement: AdSlot, dismissed: Set<str
       return;
     }
     const activePanel = inPanel();
+    if (activePanel) {placeInstance?.(!panelWasActive);}
+    panelWasActive = activePanel;
     if (activePanel && view) {
       slot.hidden = !creativeReady || (creativeKey !== null && dismissed.has(creativeKey));
     }
@@ -139,8 +144,9 @@ function mountPlacement(slot: HTMLElement, placement: AdSlot, dismissed: Set<str
     if (ad?.id) {previousId = ad.id;}
     // Keep an already counted impression (and its click URL) if it is the only ad available.
     if (key !== null && key === creativeKey && sent && !slot.hidden) {return;}
-    if (placement === 'mods' && creativeKey !== null && key !== null && key !== creativeKey && !dismissed.has(key)) {
-      placeModsAd(slot);
+    if (creativeKey !== null && key !== null && key !== creativeKey && !dismissed.has(key)) {
+      if (placement === 'mods') {placeModsAd(slot);}
+      placeInstance?.(true);
     }
     const current = ++generation;
     slot.querySelector('video')?.pause();
@@ -312,13 +318,18 @@ function mountPlacement(slot: HTMLElement, placement: AdSlot, dismissed: Set<str
     checkVisibility();
   }, visibilityOptions);
   observer.observe(slot);
-  if (placement === 'mods') {
-    slot.addEventListener('battly:mods-ad-moved', () => {
+  if (placement === 'mods' || placeInstance) {
+    slot.addEventListener('battly:ad-moved', () => {
       visible = false;
       checkVisibility();
       observer.unobserve(slot);
       observer.observe(slot);
     });
+  }
+  if (placeInstance && surface) {
+    new ResizeObserver(() => {
+      if (eligible() && inPanel()) {placeInstance();}
+    }).observe(surface);
   }
   new MutationObserver(() => void refresh()).observe(document.body, {
     attributes: true,

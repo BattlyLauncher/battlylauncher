@@ -1,5 +1,6 @@
 import type { ModBasketIssue, ModBasketRequest } from '../../shared/mods/mod-basket';
 import type { ModrinthClient, ModrinthVersion } from './modrinth-client';
+import { modrinthDependencies } from './modrinth-dependencies';
 
 export class BasketResolutionFailure extends Error {
   constructor(readonly issue: ModBasketIssue) {
@@ -23,7 +24,12 @@ export async function resolveModBasket(
   signal?: AbortSignal,
   validate?: (versions: readonly ModrinthVersion[]) => ModBasketIssue | undefined,
 ): Promise<{ versions: ModrinthVersion[]; roots: Map<string, string[]> }> {
-  const lists = new Map<string, Promise<readonly ModrinthVersion[]>>();
+  const { list, forLoader } = modrinthDependencies(
+    client,
+    request.gameVersion,
+    request.loader,
+    signal,
+  );
   const pins = new Map<string, Promise<ModrinthVersion>>();
   const environments = new Map<string, Promise<boolean>>();
   let steps = 0;
@@ -41,12 +47,6 @@ export async function resolveModBasket(
       projectIds: [...new Set(roots)].filter((id) => request.projectIds.includes(id)),
     };
     return undefined;
-  };
-  const list = (id: string) => {
-    if (!lists.has(id)) {
-      lists.set(id, client.projectVersions(id, request.gameVersion, request.loader, signal));
-    }
-    return lists.get(id)!;
   };
   const pin = (id: string) => {
     if (!pins.has(id)) {
@@ -105,9 +105,9 @@ export async function resolveModBasket(
         constraint.root,
       ]);
     }
-    for (const candidate of candidates) {
-      if (candidate.projectId !== id) {
-        reject('metadata', id, candidate.id, [constraint.root]);
+    for (const original of candidates) {
+      if (original.projectId !== id) {
+        reject('metadata', id, original.id, [constraint.root]);
         continue;
       }
       if (request.destinationServerId) {
@@ -122,6 +122,7 @@ export async function resolveModBasket(
           continue;
         }
       }
+      const candidate = await forLoader(original);
       const next = new Map(selected);
       next.set(id, { version: candidate, root: constraint.root });
       const invalid = validate?.([...next.values()].map((value) => value.version));

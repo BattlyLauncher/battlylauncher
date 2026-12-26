@@ -32,6 +32,8 @@ const catalogCrashPath = /^(?:instances\/[A-Za-z0-9_-]+\/)?(?:crash-reports\/[^/
 const archivePattern = /^(?:instances\/[^/]+\/)?(?:mods\/[^/]+\.jar(?:\.disabled)?|(?:resourcepacks|shaderpacks)\/[^/]+\.zip)$/i;
 const archiveId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const settingsFile = /^(?:instances\/[^/]+\/)?(?:options\.txt|config\/(?:[^/]+\/)*[^/]+\.(?:cfg|conf|properties|toml|ini))$/i;
+const uploadFolder = /^(?:instances\/[A-Za-z0-9_-]+\/)?config$/;
+const newConfig = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}\.(?:cfg|conf|properties|toml|ini)$/;
 const settingLine = /^(\s*[a-zA-Z0-9_.-]+\s*[:=]\s*)(true|false|-?\d+(?:\.\d+)?)(\s*)$/;
 const revisionOf = (text: string) => createHash('sha256').update(text).digest('hex');
 const pendingWrites = new Set<string>();
@@ -39,6 +41,26 @@ async function exclusively<T>(file: string, operation: () => Promise<T>): Promis
   if (pendingWrites.has(file)) {throw new Error('remote_file_changed');}
   pendingWrites.add(file);
   try { return await operation(); } finally { pendingWrites.delete(file); }
+}
+
+// Only scalar settings can be created, never scripts, paths or arbitrary text.
+function validConfig(name: string, text: string): boolean {
+  const seen = new Set<string>();
+  let section = '';
+  for (const line of text.split(/\r?\n/)) {
+    if (!line) {continue;}
+    const header = line.match(/^\[([a-zA-Z][a-zA-Z0-9_.-]{0,79})\]$/);
+    if (header && /\.(?:ini|toml)$/.test(name)) {
+      section = header[1];
+      continue;
+    }
+    const match = line.match(/^[ \t]*([a-zA-Z][a-zA-Z0-9_.-]{0,79})[ \t]*=[ \t]*(?:true|false|-?\d{1,10}(?:\.\d{1,6})?)[ \t]*$/);
+    if (!match) {return false;}
+    const key = section + '/' + match[1];
+    if (seen.has(key) || /(?:credential|token|password|secret|api[_-]?key|session|authorization|cookie)/i.test(key)) {return false;}
+    seen.add(key);
+  }
+  return seen.size > 0;
 }
 
 function isSettingEdit(original: string, updated: string): boolean {
@@ -142,7 +164,11 @@ export class RemoteFiles {
     const items = listed.filter((entry) => entry !== undefined);
     const next = offset + limit < entries.length ? offset + limit : null;
     const folder = relative(this.root, directory).replaceAll('\\', '/');
-    return page === undefined ? items : { items, total: entries.length, next, canMake: contentRoots.has(folder.split('/')[0]), search: true, archive: true };
+    const canUpload = uploadFolder.test(folder);
+    return page === undefined ? items : {
+      canUpload, configUploadBytes: canUpload ? previewBytes : 0, items, total: entries.length, next,
+      canMake: contentRoots.has(folder.split('/')[0]), search: true, archive: true,
+    };
   }
 
   async crashReports(instanceIds: readonly string[]) {
@@ -178,7 +204,7 @@ export class RemoteFiles {
   }
 
   async preview(value: unknown, tail = false): Promise<{
-    content: string; kind: 'text' | 'log' | 'image'; truncated: boolean; editable: boolean; revision?: string;
+    content: string; kind: 'text' | 'log' | 'image'; truncated: boolean; editable: boolean; configActions?: boolean; revision?: string;
   }> {
     const file = await this.contentPath(value);
     const log = logExtension.test(file) || /[/\\](?:logs|crash-reports)[/\\]/i.test(file) && /\.txt$/i.test(file);
@@ -219,7 +245,8 @@ export class RemoteFiles {
       ({ content: bytes, truncated } = await readPrivateFileWindow(file, previewBytes, tail, false));
     }
     if (bytes.includes(0)) {throw new Error('Binary file');}
-    let text = new TextDecoder().decode(bytes);
+    // Preserve the original BOM for saves and backups. Never re-encode damaged UTF-8.
+    let text = new TextDecoder('utf-8', { ignoreBOM: !log }).decode(bytes);
     // At a window boundary a fragment may contain a private value without its identifying field.
     if (truncated) {
       const boundary = tail ? text.indexOf('\n') : text.lastIndexOf('\n');
@@ -231,9 +258,9 @@ export class RemoteFiles {
     const visible = crash ? text.split(/\r?\n/).filter(line =>
       /^(?:---- Minecraft Crash Report|Time:|Description:|(?:Caused by: |Suppressed: )?(?:[A-Za-z_$][\w$]*\.)+[\w$]*(?:Exception|Error)\b|\s+at [\w.$/]+\(|#\s*(?:A fatal error|Problematic frame:|[CJjVv]\s+\[|(?:SIG[A-Z]+|EXCEPTION_[A-Z_]+)\b)|\s*Minecraft Version(?: ID)?:)/.test(line)).join('\n') : text;
     const content = this.redact(log && !crash ? formatLog4jText(visible) : visible);
-    const editable = !log && !truncated && bytes.length <= maximumTextBytes && content === text &&
+    const editable = !log && !truncated && bytes.length <= previewBytes && content === text && Buffer.from(text).equals(bytes) &&
       settingsFile.test(relative(this.root, file).replaceAll('\\', '/')) && text.split(/\r?\n/).some(line => settingLine.test(line));
-    return { kind: log ? 'log' : 'text', content, truncated, editable, ...(editable ? { revision: revisionOf(text) } : {}) };
+    return { kind: log ? 'log' : 'text', content, truncated, editable, configActions: editable, ...(editable ? { revision: revisionOf(text) } : {}) };
   }
 
   async read(value: unknown): Promise<string> {
@@ -249,19 +276,57 @@ export class RemoteFiles {
     return this.redact(bytes.toString('utf8'));
   }
 
-  async write(value: unknown, text: unknown, revision: unknown = undefined): Promise<void> {
-    if (typeof text !== 'string' || Buffer.byteLength(text) > maximumTextBytes) {
+  async createConfig(value: unknown, text: unknown, signal: AbortSignal,
+    approve: (path: string, preview: string) => Promise<boolean>) {
+    const file = await this.contentPath(value, { write: true, allowMissing: true });
+    const path = relative(this.root, file).replaceAll('\\', '/');
+    const parts = path.split('/');
+    const name = parts.pop()!;
+    if (!uploadFolder.test(parts.join('/')) || !newConfig.test(name) ||
+        typeof text !== 'string' || Buffer.byteLength(text) > previewBytes ||
+        !validConfig(name, text) || this.redact(text) !== text) {
+      throw new Error('remote_config_invalid');
+    }
+    await exclusively(file, async () => {
+      signal.throwIfAborted();
+      if (!await approve(path, text)) {throw new Error('remote_config_denied');}
+      await this.contentPath(path, { write: true, allowMissing: true });
+      signal.throwIfAborted();
+      try { await writeFile(file, text, { flag: 'wx', mode: 0o600 }); }
+      catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') {throw new Error('remote_file_changed', {cause:error});}
+        throw error;
+      }
+    });
+  }
+
+  async write(value: unknown, text: unknown, revision: unknown = undefined, signal?: AbortSignal): Promise<void> {
+    if (typeof text !== 'string' || Buffer.byteLength(text) > previewBytes) {
       throw new Error('File size limit');
     }
     const file = await this.contentPath(value);
     if (!settingsFile.test(relative(this.root, file).replaceAll('\\', '/'))) {throw new Error('remote_settings_read_only');}
     await exclusively(file, async () => {
       const current = await this.preview(value);
-      if (!current.editable || !isSettingEdit(current.content, text)) {throw new Error('remote_settings_read_only');}
       if (revision !== undefined && revision !== current.revision) {throw new Error('remote_file_changed');}
+      if (!current.editable || !isSettingEdit(current.content, text)) {throw new Error('remote_settings_read_only');}
+      if (current.content === text) {return;}
+      signal?.throwIfAborted();
+      const trash = await this.trashDirectory();
+      const id = randomUUID();
+      const original = relative(this.root, file).replaceAll('\\', '/');
       const temporary = join(dirname(file), '.remote-' + randomUUID());
       await writeFile(temporary, text, { flag: 'wx', mode: 0o600 });
-      try { await rename(temporary, file); }
+      try {
+        await writeFile(join(trash, id), current.content, { flag: 'wx', mode: 0o600 });
+        await writeFile(join(trash, id + '.json'), JSON.stringify({ original, date: new Date().toISOString() }), { flag: 'wx', mode: 0o600 });
+        if ((await this.preview(value)).revision !== current.revision) {throw new Error('remote_file_changed');}
+        signal?.throwIfAborted();
+        await rename(temporary, file);
+      } catch (error) {
+        await Promise.all([id, id + '.json'].map(name => unlink(join(trash, name)).catch(() => undefined)));
+        throw error;
+      }
       finally { await unlink(temporary).catch(() => undefined); }
     });
   }
@@ -307,9 +372,10 @@ export class RemoteFiles {
   }
 
   async archive(value: unknown): Promise<void> {
-    const file = await this.contentPath(value, { write: true });
+    const file = await this.contentPath(value, value === 'options.txt' ? {} : { write: true });
     const original = relative(this.root, file).replaceAll('\\', '/');
-    if (!archivePattern.test(original) || !(await lstat(file)).isFile()) {throw new Error('remote_archive_unsupported');}
+    if (!(await lstat(file)).isFile() || (!archivePattern.test(original) &&
+        (!settingsFile.test(original) || !(await this.preview(value)).editable))) {throw new Error('remote_archive_unsupported');}
     const trash = await this.trashDirectory();
     const id = randomUUID();
     const receipt = join(trash, id + '.json');
@@ -328,7 +394,7 @@ export class RemoteFiles {
     const original: unknown = metadata?.original;
     if (!metadata || typeof original !== 'string') {throw new Error('remote_archive_invalid');}
     const path = original.replaceAll('\\', '/');
-    if (!archivePattern.test(path) || path.split('/').some(part => !accessibleName(part)) ||
+    if ((!archivePattern.test(path) && !settingsFile.test(path)) || path.split('/').some(part => !accessibleName(part)) ||
         typeof metadata.date !== 'string' || !Number.isFinite(Date.parse(metadata.date))) {throw new Error('remote_archive_invalid');}
     const info = await lstat(join(trash, id));
     if (!info.isFile() || info.isSymbolicLink()) {throw new Error('remote_archive_invalid');}
@@ -347,7 +413,7 @@ export class RemoteFiles {
   async restore(id: unknown) {
     const trash = await this.trashDirectory();
     const item = await this.archivedItem(trash, id);
-    const destination = await this.contentPath(item.path, { write: true, allowMissing: true });
+    const destination = await this.contentPath(item.path, { write: item.path !== 'options.txt', allowMissing: true });
     const archived = join(trash, item.id);
     await exclusively(destination, async () => {
       try {

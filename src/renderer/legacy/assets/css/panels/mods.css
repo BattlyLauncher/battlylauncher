@@ -745,30 +745,104 @@ code {
 }
 
 .p-download-mod-text {
-  font-size: 20px;
-  font-weight: 600;
-  color: #fff;
-  margin-bottom: 10px;
+  display: block;
+  margin: 10px 0 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #dbe7f6;
 }
 
 .h1-download-mod-title {
-  font-size: 30px;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 600;
   color: #fff;
-  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+  padding-bottom: 14px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid #2d3b4e;
 }
 
 .download-mod-modal-card-body {
   background-color: #0f1623;
   border-radius: 15px;
   position: relative;
-  overflow: hidden;
+  overflow-y: auto;
+  min-height: 0;
+  color-scheme: dark;
+}
 
-  & hr {
-    background-color: #ccc !important;
-    margin-top: -15px;
-    margin-bottom: 40px;
-  }
+.mod-download-modal .modal-card {
+  border-radius: 15px;
+  max-height: calc(100vh - 32px);
+}
+
+.mod-download-modal .select,
+.mod-download-modal .select select,
+.mod-download-modal [data-mod-download-world] {
+  width: 100%;
+  height: 40px;
+  font-size: 14px;
+}
+
+.mod-download-modal .select select,
+.mod-download-modal [data-mod-download-world] {
+  background-color: #172335;
+  color: #edf4ff;
+  border: 1px solid #3c516a;
+  border-radius: 9px;
+  text-overflow: ellipsis;
+}
+
+.mod-download-modal select:focus-visible {
+  outline: 2px solid #66d1ff;
+  outline-offset: 1px;
+}
+
+.mod-download-modal .select select:disabled {
+  color: #b6c4d6;
+  background-color: #121b29;
+  border-color: #31435b;
+}
+
+.mod-download-modal [data-mod-download-status] {
+  scroll-margin-block-end: 110px;
+}
+
+.mod-download-modal [data-mod-loader-section] {
+  min-width: 0;
+  margin: 10px 0 16px;
+}
+
+.mod-download-modal .b-mods-name {
+  font-size: 14px;
+}
+
+.mod-download-feedback:has([data-mod-download-status]:not(:empty)) {
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: #291f29;
+  border: 1px solid #804151;
+  border-radius: 9px;
+  color: #ffc1ca;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.mod-download-feedback [data-mod-download-project] {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8cdaff;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.mod-download-modal [hidden] {
+  display: none;
 }
 
 .mod-download-modal:has(.mod-installing-surface:not([hidden])) .modal-card {

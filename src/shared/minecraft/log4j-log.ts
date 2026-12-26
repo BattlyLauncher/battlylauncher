@@ -30,6 +30,13 @@ function eventText(xml: string): string {
   const parts = [...xml.matchAll(/<log4j:(Message|Throwable)\b[^>]*>([\s\S]*?)<\/log4j:\1>/gu)].map(
     (match) => xmlText(match[2]),
   );
+  // URL redaction can consume the closing CDATA and Message tags on the same line.
+  if (!parts.length) {
+    const incomplete = xml.match(/<log4j:Message\b[^>]*>\s*<!\[CDATA\[([\s\S]*)<\/log4j:Event>$/u);
+    if (incomplete) {
+      parts.push(incomplete[1].trimEnd().replace(/\]\]>$/u, ''));
+    }
+  }
   const timestamp = Number(attributes.timestamp);
   const date = new Date(timestamp);
   const time =
@@ -94,6 +101,9 @@ export class Log4jLogDecoder {
     this.#pending = '';
     if (!pending.trim()) {
       return [];
+    }
+    if (pending.startsWith('<log4j:Event')) {
+      return [eventText(pending + '</log4j:Event>')];
     }
     const clean = /<\/?log4j:|<!\[CDATA\[/u.test(pending)
       ? xmlText(pending).replaceAll('<![CDATA[', '').replaceAll(']]>', '')

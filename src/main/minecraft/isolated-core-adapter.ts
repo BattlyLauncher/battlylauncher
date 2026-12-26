@@ -2,6 +2,7 @@ import { Worker } from 'node:worker_threads';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { networkAvailable } from '../network/connectivity';
+import { CoreLaunchFailure } from './core-launch-failure';
 import type { MinecraftCoreRuntime } from './minecraft-core-runtime';
 import type { MinecraftCorePackage } from '../../shared/minecraft/core-package';
 import type {
@@ -16,7 +17,7 @@ type CoreWorkerMessage =
   | { kind: 'child' | 'child-exit'; pid: number }
   | { kind: 'event'; event: Parameters<MinecraftLaunchEventSink>[0] }
   | { kind: 'complete'; exit: MinecraftLaunchExit }
-  | { kind: 'failure'; message: string };
+  | { kind: 'failure'; message: string; executable?: string };
 
 function terminateChild(pid: number): void {
   if (process.platform === 'win32') {
@@ -114,7 +115,7 @@ export class IsolatedCoreAdapter implements MinecraftLauncherAdapter {
             finish(message.exit);
           }
           if (message.kind === 'failure') {
-            finish(undefined, new Error(message.message));
+            finish(undefined, new CoreLaunchFailure(message.message, message.executable));
           }
         });
         worker.once('error', (error) => finish(undefined, error));

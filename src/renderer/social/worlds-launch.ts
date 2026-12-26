@@ -37,7 +37,9 @@ export async function prepareWorldsPlayRequest(
     versionId = client.folderName;
     if (!findWorldsPlayVersion(versionId, installed)) {
       progress(`Descargando ${client.name}…`);
-      await api.installPlayClient(client.id);
+      if ((await api.installPlayClient(client.id)) === null) {
+        throw new DOMException('Instalación cancelada', 'AbortError');
+      }
       checkRoom();
       installed = (await api.getPlayVersions()).installed;
     }

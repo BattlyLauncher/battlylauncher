@@ -924,6 +924,14 @@ body [data-play-safe] span {
   background: #0c1420;
   min-width: 0;
 }
+@media (min-width: 721px) {
+  .profile-editor-preview {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    min-height: 100%;
+  }
+}
 .profile-editor-preview > span {
   font-size: 10px;
   letter-spacing: 1.5px;
@@ -932,6 +940,7 @@ body [data-play-safe] span {
 .profile-editor-preview > p {
   margin-top: 16px;
   font-size: 12px;
+  font-weight: 400;
   color: #aebed3;
 }
 .profile-editor-preview #preview-card {
@@ -999,6 +1008,7 @@ body [data-play-safe] span {
 }
 .profile-editor-shell footer {
   display: flex;
+  align-items: center;
   gap: 10px;
   justify-content: flex-end;
   flex-wrap: wrap;
@@ -1008,12 +1018,35 @@ body [data-play-safe] span {
   border-color: var(--theme-color);
 }
 .profile-editor-shell [data-profile-customization-status] {
-  font-size: 12px;
-  color: #bbcee6;
+  flex: 1 0 100%;
+  margin: 0;
+  font: 400 13px/1.45 Poppins, sans-serif;
+  color: #c3d4e9;
   overflow-wrap: anywhere;
+}
+.profile-editor-shell [data-profile-customization-status][hidden] {
+  display: none;
+}
+.profile-editor-shell [data-feedback='error'] [data-profile-customization-status] {
+  color: #ffafb7;
+}
+.profile-editor-shell [data-feedback='success'] [data-profile-customization-status] {
+  color: #89e8bb;
+}
+.profile-editor-shell [data-feedback='saved'] #save-customization-btn {
+  background: #18543f;
+  border-color: #3a9673;
+}
+.profile-editor-shell footer button {
+  font-weight: 500;
+  white-space: normal;
+}
+.profile-editor-shell fieldset[inert] {
+  opacity: 0.72;
 }
 .profile-editor-shell [data-profile-premium-note] {
   font-size: 11px;
+  font-weight: 400;
   margin: 0;
   color: #99abc3;
 }
@@ -1075,6 +1108,18 @@ body [data-play-safe] span {
 }
 .settings-subsection .b-settings-radio {
   margin: 0 !important;
+}
+.battly-log-reader-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.battly-log-reader-intro p {
+  color: #b6c4d6;
+  margin: 0;
 }
 .battly-log-reader-toolbar {
   display: grid !important;
@@ -1480,6 +1525,40 @@ body [data-play-safe] span {
   min-width: 0;
   overflow-x: hidden;
 }
+.social-profile-modal .social-profile-feedback:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 16px;
+  padding: 32px 24px;
+  min-height: 180px;
+  color: #e4ecf7;
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.social-profile-modal .social-profile-feedback:not([hidden]) ~ *,
+.social-profile-modal .social-profile-feedback [hidden],
+.social-profile-modal .main-user-profile-left [hidden],
+.social-profile-modal .social-profile-actions:empty {
+  display: none !important;
+}
+.social-profile-modal .social-profile-feedback i {
+  font-size: 22px;
+  color: #82ceff;
+}
+.social-profile-modal .social-profile-feedback .button {
+  color: #101623;
+  background: #82ceff;
+  border: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.social-profile-modal [data-social-profile-avatar] {
+  image-rendering: pixelated;
+  border-radius: 8px;
+}
 .social-profile-modal .main-user-profile {
   display: grid;
   grid-template-columns: minmax(0, 250px) minmax(0, 1fr);
@@ -1714,7 +1793,7 @@ body [data-play-safe] span {
   padding: 4px;
 }
 [data-panel-view='language'] .onboarding-language-grid .button {
-  flex: 1 1 150px;
+  flex: 1 1 136px;
   min-width: 0;
   max-width: 168px;
   height: 52px;
@@ -1741,6 +1820,17 @@ body [data-play-safe] span {
   height: 20px;
   object-fit: contain;
   flex-shrink: 0;
+}
+@media (max-width: 760px), (max-height: 440px) {
+  [data-panel-view='language'] .onboarding-language-grid {
+    gap: 8px;
+  }
+  [data-panel-view='language'] .onboarding-language-grid .button {
+    flex-basis: 118px;
+    height: 40px;
+    padding: 6px;
+    font-size: 14px;
+  }
 }
 html[dir='rtl'] :is(.settings-subnav, .minecraft-window-actions) {
   direction: rtl;

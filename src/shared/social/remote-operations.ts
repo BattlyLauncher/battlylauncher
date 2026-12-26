@@ -14,6 +14,7 @@ export const remoteOperations = {
   'install-java': desktopChannels.installManagedJava,
   'select-java': desktopChannels.selectManagedJava,
   'automatic-java': desktopChannels.clearManagedJava,
+  'mod-versions': desktopChannels.getModProjectDetails,
   'search-mods': desktopChannels.searchMods,
   'install-mod': desktopChannels.installMod,
   mods: desktopChannels.getLocalMods,
@@ -29,6 +30,7 @@ export const remoteReadOperations = new Set([
   'catalog',
   'loader-builds',
   'java',
+  'mod-versions',
   'search-mods',
   'mods',
 ]);

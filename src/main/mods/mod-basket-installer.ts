@@ -1,10 +1,7 @@
-import { strict as assert } from 'node:assert';
 import { fabricLoaderMetadata } from './mod-loader-metadata';
 import { resolveModBasket, BasketResolutionFailure } from './mod-basket-resolver';
 import { acquireModInstallLock } from './mod-install-lock';
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readdir, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type {
   ModBasketRequest,
@@ -14,7 +11,8 @@ import type {
 } from '../../shared/mods/mod-basket';
 import type { LocalModInspection } from '../../shared/mods/mod-contract';
 import type { ModrinthClient, ModrinthVersion } from './modrinth-client';
-import { VerifiedDownloader } from './verified-download';
+import { fileDigest, VerifiedDownloader } from './verified-download';
+import { commitModFiles, modFileSnapshots, type ModFileCommit } from './mod-file-transaction';
 import { inspectLocalMod, createCompatibilityReport } from './local-mod-compatibility';
 
 class BasketFailure extends Error {
@@ -24,15 +22,6 @@ class BasketFailure extends Error {
 }
 function failure(kind: ModBasketIssue['kind'], project: string, detail = ''): never {
   throw new BasketFailure({ kind, project, detail });
-}
-async function digest(file: string): Promise<string> {
-  const hash = createHash('sha512');
-  for await (const chunk of createReadStream(file)) {
-    const data: unknown = chunk;
-    assert(Buffer.isBuffer(data));
-    hash.update(data);
-  }
-  return hash.digest('hex');
 }
 async function inspect(file: string, loader?: string): Promise<LocalModInspection> {
   const info = await lstat(file);
@@ -83,6 +72,7 @@ export class ModBasketInstaller {
     signal?: AbortSignal,
     progress?: (value: ModBasketProgress) => void,
     beforeCommit?: () => Promise<void>,
+    commit: ModFileCommit = commitModFiles,
   ): Promise<ModBasketResult> {
     signal = signal
       ? AbortSignal.any([signal, AbortSignal.timeout(600000)])
@@ -237,7 +227,7 @@ export class ModBasketInstaller {
           }
           const file = join(directory, entry.name),
             metadata = await inspect(file, request.loader);
-          snapshots.set(entry.name, await digest(file));
+          snapshots.set(entry.name, await fileDigest(file, 'sha512'));
           const incoming = downloaded.find(
             (mod) => mod.filename.toLowerCase() === entry.name.toLowerCase(),
           );
@@ -291,6 +281,7 @@ export class ModBasketInstaller {
           );
         }
         signal?.throwIfAborted();
+        const replaced = await modFileSnapshots(this.root, [...replacements]);
         await beforeCommit?.();
         const current = (await readdir(directory)).filter((name) =>
           name.toLowerCase().endsWith('.jar'),
@@ -299,39 +290,32 @@ export class ModBasketInstaller {
           failure('destination', '', 'changed');
         }
         for (const name of current) {
-          if (snapshots.get(name) !== (await digest(join(directory, name)))) {
+          if (snapshots.get(name) !== (await fileDigest(join(directory, name), 'sha512'))) {
             failure('destination', name, 'changed');
           }
         }
-        const backupRoot = join(this.root, '.replaced-mods');
-        await safeDirectory(backupRoot);
-        const backup = await mkdtemp(join(backupRoot, 'basket-'));
-        const committed: string[] = [],
-          replaced: string[] = [];
-        try {
-          for (const name of replacements) {
-            await rename(join(directory, name), join(backup, name));
-            replaced.push(name);
+        const incoming = files.filter(({ filename, sha512 }) => {
+          if (snapshots.get(filename) !== sha512) {
+            return true;
           }
-          for (const [index, file] of files.entries()) {
-            signal?.throwIfAborted();
-            progress?.({
-              phase: 'installing',
-              current: index,
-              total: files.length,
-              filename: file.filename,
-            });
-            await rename(join(staging, file.filename), join(directory, file.filename));
-            committed.push(file.filename);
-          }
-        } catch (error) {
-          for (const name of committed.reverse()) {
-            await rm(join(directory, name), { force: true });
-          }
-          for (const name of replaced.reverse()) {
-            await rename(join(backup, name), join(directory, name));
-          }
-          throw error;
+          replaced.delete(filename);
+          return false;
+        });
+        if (incoming.length || replaced.size) {
+          await commit({
+            root: this.root,
+            staging,
+            incoming: incoming.map((file) => file.filename),
+            replaced,
+            signal,
+            installing: (index) =>
+              progress?.({
+                phase: 'installing',
+                current: index,
+                total: files.length,
+                filename: incoming[index].filename,
+              }),
+          });
         }
         progress?.({ phase: 'installing', current: files.length, total: files.length });
         return { installed: files.map((file) => file.filename), issues: [] };

@@ -8,6 +8,7 @@ export default tseslint.config(
       'coverage/**',
       'qa-artifacts/**',
       'artifacts/**',
+      '.github/modernize/.runtime/**',
       'server-staging/**',
       'scripts/**',
       'public scripts/**/*.js',

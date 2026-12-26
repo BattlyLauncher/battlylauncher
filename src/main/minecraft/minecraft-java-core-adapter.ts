@@ -9,6 +9,7 @@ import {
   javaApplicationArgumentIndex,
 } from './launch-memory';
 import { launchErrorDetail } from './launch-error-detail';
+import { CoreLaunchFailure } from './core-launch-failure';
 import { inspectJavaRuntime } from './java-executable';
 import { prepareLwjglNatives } from './lwjgl-native-compatibility';
 import { release as osRelease } from 'node:os';
@@ -29,6 +30,7 @@ import type {
   MinecraftLauncherAdapter,
 } from './launcher-adapter';
 import { MinecraftLogParser } from './launch-events';
+import { resolvedWorldsVersion } from './worlds-lan-launch';
 import {
   observeLauncherProcesses,
   type ObservedLauncherProcess,
@@ -573,12 +575,17 @@ export class MinecraftJavaCoreAdapter implements MinecraftLauncherAdapter {
       }
       await gameProcess.spawned;
       if (gameProcess.child.pid) {
-        emit({ type: 'process', pid: gameProcess.child.pid });
+        const worldsVersion = resolvedWorldsVersion(options, gameProcess.child.spawnargs ?? []);
+        emit({ type: 'process', pid: gameProcess.child.pid, ...(worldsVersion ? { worldsVersion } : {}) });
       }
     } catch (error) {
       reportFailure(error);
       const detail = publicCoreError(error, options);
-      throw new Error(`minecraft-java-core launch failed: ${detail}`, { cause: error });
+      throw new CoreLaunchFailure(
+        `minecraft-java-core launch failed: ${detail}`,
+        gameProcess?.child.spawnfile,
+        { cause: error },
+      );
     }
     if (!finished) {
       emit({ type: 'state', state: 'running' });

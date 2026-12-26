@@ -1,3 +1,4 @@
+import { supportSessionMs } from '../../shared/social/support-session';
 import { redactSupportText } from '../diagnostics/redaction';
 import {
   parseMinecraftServerAddress,
@@ -428,16 +429,16 @@ export class SocialRealtimeService {
         return;
       }
       if (!this.#supportSessions.has(replyTo)) {
-        const timer = setTimeout(() => this.#endSession(replyTo), 10 * 60_000);
+        const timer = setTimeout(() => this.#endSession(replyTo), supportSessionMs);
         timer.unref();
         this.#supportSessions.set(replyTo, {
-          expiresAt: Date.now() + 10 * 60_000, controller: new AbortController(), timer,
+          expiresAt: Date.now() + supportSessionMs, controller: new AbortController(), timer,
         });
       }
     }
     if (command === 'ping') {
       const expiresAt = this.#supportSessions.get(replyTo)?.expiresAt ?? Date.now();
-      respond({ message: 'Pong', liveSources: ['launcher', 'game'], supportSettingsVersion: 1, liveWindowVersion: 2, expiresAt, remainingMs: Math.max(0, expiresAt - Date.now()) }, null);
+      respond({ message: 'Pong', liveSources: ['launcher', 'game'], supportSettingsVersion: 1, liveWindowVersion: 3, expiresAt, remainingMs: Math.max(0, expiresAt - Date.now()) }, null);
       return;
     }
     if (command === 'subscribe') {

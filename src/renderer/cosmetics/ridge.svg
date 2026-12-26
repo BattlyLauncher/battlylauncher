@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 148" preserveAspectRatio="none" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#13213e"/><stop offset=".46" stop-color="#324b8a"/><stop offset=".73" stop-color="#709de6"/><stop offset="1" stop-color="#28518b"/>
+    </linearGradient>
+    <linearGradient id="light" x2="0" y2="1">
+      <stop stop-color="#3e89e3" stop-opacity="0"/><stop offset=".74" stop-color="#69ebff" stop-opacity=".92"/><stop offset="1" stop-color="#9d96fa" stop-opacity=".05"/>
+    </linearGradient>
+    <linearGradient id="night" x2="0" y2="1">
+      <stop offset=".56" stop-color="#10192a" stop-opacity="0"/><stop offset="1" stop-color="#0b1223" stop-opacity=".93"/>
+    </linearGradient>
+    <path id="pine" fill="currentColor" d="M0 0h2v3h1v3h1v2h-1v1h2v3h-2v1h3v3h-4v3h-2v-3h-4v-3h3v-1h-2V9h2V8h-1V6h1V3h1z"/>
+    <path id="star" d="M0 0h1v1h1v1H1v1H0V2h-1V1h1z"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H160V148H0Z"/>
+  <g opacity=".56" fill="url(#light)">
+    <path d="M0 5H65L0 93Z"/>
+    <path d="M14 4H86L0 82V71Z" opacity=".38"/>
+    <path d="M160 4H52l108 92Z"/>
+    <path d="M160 3H62l98 79Z" opacity=".5"/>
+  </g>
+  <g fill="#e2f5ff">
+    <use href="#star" x="26" y="33"/><use href="#star" x="132" y="56"/><use href="#star" x="116" y="14"/>
+    <path opacity=".6" d="M8 41h1v1H8zm58-33h1v1h-1zm45 16h1v1h-1zM31 19h1v1h-1zM92 12h1v1h-1zm45 10h1v1h-1zM43 40h1v1h-1zM6 22h1v1H6zm119 21h1v1h-1zM51 18h1v1h-1zm96 46h1v1h-1zm4-29h1v1h-1zM19 54h1v1h-1z"/>
+  </g>
+  <path opacity=".26" fill="#b3d4ff" d="M0 62h11v-3h10v4h8v3H0zm160 8h-6v-4h-13v2h-12v3h-12v2h43z"/>
+  <path fill="#4a73bc" d="M0 73h9v5h5v5h6v4h11v-6h5v-6h10v4h6v8h9v5h9v7h26v-5h7v-5h6v-6h13v6h6v-7h4v-5h7v-4h7v6h10v-4h4v73H0z"/>
+  <path fill="#305896" d="M0 78h8v5h6v4h6v5h6v6h15v-9h9v7h7v6h11v5h22v-3h19v-7h7v-5h7v5h11v-5h7v-6h7v-5h12v67H0z"/>
+  <g color="#23477f">
+    <use href="#pine" x="21" y="87"/><use href="#pine" x="27" y="94"/><use href="#pine" x="42" y="98"/>
+    <use href="#pine" x="118" y="91"/><use href="#pine" x="133" y="92"/><use href="#pine" x="146" y="84"/>
+  </g>
+  <path fill="#183664" d="M0 86h12v11h12v5h13v6h15v4h17v6h39v-7h8v-6h18v-6h12v-8h14v57H0z"/>
+  <g color="#122848">
+    <use href="#pine" transform="translate(6 72) scale(2.4)"/><use href="#pine" transform="translate(17 91) scale(1.7)"/>
+    <use href="#pine" transform="translate(152 78) scale(2.6)"/><use href="#pine" transform="translate(140 98) scale(1.6)"/>
+  </g>
+  <path fill="#122849" d="M0 108h14v6h12v7h16v6h74v-6h17v-6h10v-4h17v37H0z"/>
+  <path fill="url(#night)" d="M0 0H160V148H0Z"/>
+</svg>

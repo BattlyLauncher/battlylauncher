@@ -7,8 +7,18 @@ export interface WorldsInvite {
   readonly version: string;
 }
 
+export interface WorldsFilePreview {
+  readonly name: string;
+  readonly kind: 'mod' | 'pack';
+  readonly provider: 'modrinth' | 'curseforge';
+  readonly size: number;
+}
+
 export interface WorldsSnapshot {
   readonly serviceReady?: boolean;
+  readonly deviceFailed?: boolean;
+  readonly sharedContentId?: string;
+  readonly hostContent?: 'scanning' | 'resolving' | 'shared' | 'failed';
   readonly maxGuests?: number;
   readonly state: 'idle' | 'starting' | 'scanning' | 'connecting' | 'hosting' | 'joined' | 'error';
   readonly username: string;
@@ -154,6 +164,7 @@ export type WorldsVoiceEvent =
   | { type: 'command'; command: WorldsVoiceCommand }
   | { type: 'status'; status: WorldsVoiceStatus };
 export type WorldsEvent =
+  | { type: 'content-progress'; id: string; completed: number; total: number }
   | { type: 'notice'; message: string }
   | { type: 'closed'; code: string; message: string }
   | { type: 'snapshot'; snapshot: WorldsSnapshot }

@@ -12,6 +12,14 @@ import type {
 import type { LocalModTarget } from '../shared/mods/mod-contract';
 import type { JavaRuntimeProvider } from '../shared/settings/java-runtime-contract';
 import type { CapeLibrarySnapshot, CapeActionResult } from '../shared/skins/skin-contract';
+import type {
+  CoinHistory,
+  CosmeticCatalog,
+  CosmeticLibrary,
+  CosmeticsApi,
+  EmoteCatalog,
+  EmoteState,
+} from '../shared/skins/cosmetics';
 import type { UpdateAction, UpdateSettings, UpdateSnapshot } from '../shared/updates';
 import type { ServerSoftwareAvailability } from '../shared/servers/server-contract';
 import {
@@ -28,6 +36,7 @@ import {
   normalizeWorldsAction,
   type WorldsAction,
   type WorldsSnapshot,
+  type WorldsFilePreview,
 } from '../shared/social/battly-worlds-contract';
 import type { DriveState } from '../shared/mybattly/mybattly-contract';
 import type { BypackExportResult, BypackPreview } from '../shared/minecraft/bypack';
@@ -164,6 +173,7 @@ import {
   isMinecraftCrashReport,
   isCrashRepairProgress,
   type MinecraftCrashRepairProgress,
+  type MinecraftCrashRepairHistoryEntry,
   type MinecraftCrashRepairResult,
   type MinecraftCrashReport,
 } from '../shared/minecraft/crash-report-contract';
@@ -243,6 +253,10 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
   openWorldsSource: () => invokeDesktop(desktopChannels.openWorldsSource) as Promise<void>,
   getWorldsSnapshot: () =>
     invokeDesktop(desktopChannels.getWorldsSnapshot) as Promise<WorldsSnapshot>,
+  getWorldsFiles: (contentId: string) =>
+    invokeDesktop(desktopChannels.getWorldsFiles, contentId) as Promise<readonly WorldsFilePreview[]>,
+  prepareWorldsInstance: (contentId: string, instanceId: string | null) =>
+    invokeDesktop(desktopChannels.prepareWorldsInstance, contentId, instanceId) as Promise<InstanceSummary>,
   worldsAction: (action: WorldsAction) =>
     invokeDesktop(
       desktopChannels.worldsAction,
@@ -412,7 +426,7 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
       loader,
     ) as Promise<LoaderGameVersionSnapshot>,
   installPlayClient: (id: string) =>
-    invokeDesktop(desktopChannels.installPlayClient, id) as Promise<void>,
+    invokeDesktop(desktopChannels.installPlayClient, id) as ReturnType<BattlyDesktopApi['installPlayClient']>,
   getBattlyClientBuilds: () =>
     invokeDesktop(desktopChannels.getBattlyClientBuilds) as ReturnType<
       BattlyDesktopApi['getBattlyClientBuilds']
@@ -424,10 +438,7 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
   getLabyModVersions: () =>
     invokeDesktop(desktopChannels.getLabyModVersions) as Promise<readonly LabyModVersion[]>,
   installLabyMod: (version: string) =>
-    invokeDesktop(desktopChannels.installLabyMod, version) as Promise<{
-      readonly customVersion: string;
-      readonly minecraftVersion: string;
-    }>,
+    invokeDesktop(desktopChannels.installLabyMod, version) as ReturnType<BattlyDesktopApi['installLabyMod']>,
   startPlayVersion: (request: PlayVersionLaunchRequest) =>
     invokeDesktop(desktopChannels.startPlayVersion, request) as Promise<MinecraftLaunchOutcome>,
   createPlayShortcut: (request: PlayVersionLaunchRequest, label: string) =>
@@ -538,6 +549,12 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
       reportId,
       repairId,
     ) as Promise<MinecraftCrashRepairResult>,
+  getCrashRepairHistory: () =>
+    invokeDesktop(desktopChannels.getCrashRepairHistory) as Promise<
+      readonly MinecraftCrashRepairHistoryEntry[]
+    >,
+  saveCrashLog: (reportId: string) =>
+    invokeDesktop(desktopChannels.saveCrashLog, reportId) as Promise<boolean>,
   rollbackCrashRepair: (repairId: string) =>
     invokeDesktop(
       desktopChannels.rollbackCrashRepair,
@@ -703,6 +720,27 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
     invokeDesktop(desktopChannels.deleteCape, id, accountUuid) as Promise<CapeActionResult>,
   removeCape: (accountUuid?: string) =>
     invokeDesktop(desktopChannels.removeCape, undefined, accountUuid) as Promise<CapeActionResult>,
+  cosmetics: Object.freeze<CosmeticsApi>({
+    catalog: () => invokeDesktop(desktopChannels.cosmeticsCatalog) as Promise<CosmeticCatalog>,
+    library: () => invokeDesktop(desktopChannels.cosmeticsLibrary) as Promise<CosmeticLibrary>,
+    history: (cursor) =>
+      invokeDesktop(desktopChannels.cosmeticsHistory, cursor) as Promise<CoinHistory>,
+    purchase: (id, price) =>
+      invokeDesktop(desktopChannels.cosmeticsPurchase, id, price) as Promise<CosmeticLibrary>,
+    equip: (equipped) =>
+      invokeDesktop(desktopChannels.cosmeticsEquip, equipped) as Promise<CosmeticLibrary>,
+    checkout: (packId, priceCents) =>
+      invokeDesktop(desktopChannels.cosmeticsCheckout, packId, priceCents) as Promise<void>,
+    emotes: () => invokeDesktop(desktopChannels.emotes) as Promise<EmoteCatalog>,
+    purchaseEmote: (id, price) =>
+      invokeDesktop(desktopChannels.purchaseEmote, id, price) as Promise<EmoteCatalog>,
+    emoteGroups: () => invokeDesktop(desktopChannels.emoteGroups) as Promise<EmoteState>,
+    playEmote: (id, audience) =>
+      invokeDesktop(desktopChannels.playEmote, id, audience) as Promise<EmoteState>,
+    joinEmote: (sessionId) =>
+      invokeDesktop(desktopChannels.joinEmote, sessionId) as Promise<EmoteState>,
+    leaveEmote: () => invokeDesktop(desktopChannels.leaveEmote) as Promise<EmoteState>,
+  }),
   getSkins: (accountUuid?: string) =>
     invokeDesktop(desktopChannels.getSkins, accountUuid) as Promise<SkinLibrarySnapshot>,
   getCommunitySkins: (query: string, model: string, sort: string, page: number, tags?: readonly string[]) =>
@@ -1165,7 +1203,7 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
   writeClipboardText: (value: string) =>
     invokeDesktop(desktopChannels.writeClipboardText, value) as Promise<boolean>,
   updateSocialProfile: (customization: ProfileCustomization, accountUuid?: string) =>
-    invokeDesktop(desktopChannels.updateSocialProfile, customization, accountUuid) as Promise<void>,
+    invokeDesktop(desktopChannels.updateSocialProfile, customization, accountUuid) as Promise<ProfileCustomization | null>,
   selectSocialProfileBackground: (accountUuid?: string) =>
     invokeDesktop(
       desktopChannels.selectSocialProfileBackground,

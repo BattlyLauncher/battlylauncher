@@ -1,5 +1,6 @@
 import { access, lstat, mkdir, readdir, rename, stat } from 'node:fs/promises';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { withModInstallLock } from './mod-install-lock';
 
 import {
   normalizeLocalModFilename,
@@ -85,15 +86,17 @@ export class LocalModStore {
   }
 
   private async toggleOne(rawFilename: unknown): Promise<void> {
-    const filename = normalizeLocalModFilename(rawFilename);
-    const destination = toggledFilename(filename);
-    const destinationPath = join(this.#modsDirectory, destination);
-    if (await exists(destinationPath)) {
-      throw new Error(`Local mod destination already exists: ${destination}`);
-    }
-    const sourcePath = join(this.#modsDirectory, filename);
-    await assertRegularMod(sourcePath);
-    await rename(sourcePath, destinationPath);
+    return withModInstallLock(dirname(this.#modsDirectory), async () => {
+      const filename = normalizeLocalModFilename(rawFilename);
+      const destination = toggledFilename(filename);
+      const destinationPath = join(this.#modsDirectory, destination);
+      if (await exists(destinationPath)) {
+        throw new Error(`Local mod destination already exists: ${destination}`);
+      }
+      const sourcePath = join(this.#modsDirectory, filename);
+      await assertRegularMod(sourcePath);
+      await rename(sourcePath, destinationPath);
+    });
   }
 
   async revealPath(rawFilename: unknown): Promise<string> {
@@ -109,15 +112,17 @@ export class LocalModStore {
   }
 
   private async archiveOne(rawFilename: unknown): Promise<void> {
-    const filename = normalizeLocalModFilename(rawFilename);
-    const sourcePath = join(this.#modsDirectory, filename);
-    await assertRegularMod(sourcePath);
-    await mkdir(this.#archiveDirectory, { recursive: true });
-    let destination = join(this.#archiveDirectory, filename);
-    if (await exists(destination)) {
-      destination = join(this.#archiveDirectory, `${Date.now()}-${filename}`);
-    }
-    await rename(sourcePath, destination);
+    return withModInstallLock(dirname(this.#modsDirectory), async () => {
+      const filename = normalizeLocalModFilename(rawFilename);
+      const sourcePath = join(this.#modsDirectory, filename);
+      await assertRegularMod(sourcePath);
+      await mkdir(this.#archiveDirectory, { recursive: true });
+      let destination = join(this.#archiveDirectory, filename);
+      if (await exists(destination)) {
+        destination = join(this.#archiveDirectory, `${Date.now()}-${filename}`);
+      }
+      await rename(sourcePath, destination);
+    });
   }
 
   async batch(action: unknown, rawFilenames: unknown): Promise<readonly string[]> {

@@ -1,3 +1,4 @@
+import { supportSessionMs } from '../../shared/social/support-session';
 import { askBattly } from '../ui/ask-modal';
 import { setUiText } from '../i18n/dialog-text';
 import './support-consent.css';
@@ -34,7 +35,7 @@ export function mountSupportConsent(): void {
     void askBattly({
       title: 'Asistencia de Battly',
       text: '¿Permitir una sesión de asistencia remota?',
-      note: 'Durante 10 minutos, soporte podrá ver y controlar Minecraft y las secciones compartidas del launcher y gestionar archivos, registros, ajustes, servidores y salas de Battly. Podrá ver tus perfiles guardados. Cambiar o quitar una cuenta requiere que lo confirmes en este equipo. Puedes terminar la sesión cuando quieras.',
+      note: 'Durante un máximo de 30 minutos, el equipo de Battly podrá ver y controlar Minecraft y las secciones compartidas del launcher, consultar tus perfiles y registros y gestionar ajustes, servidores y salas.\n\nEn la carpeta .battly podrá leer y descargar los archivos permitidos, editar configuraciones y mover mods y packs a otra carpeta o a la papelera.\n\nBattly te pedirá confirmación para crear archivos de configuración, cambiar de cuenta o quitarla. Puedes terminar la sesión cuando quieras.',
       cancelText: 'Cancelar',
       confirmText: 'Permitir asistencia',
       focusCancel: true,
@@ -46,7 +47,7 @@ export function mountSupportConsent(): void {
         if (approved && !controller.signal.aborted) {
           clearTimeout(expires);
           end.hidden = false;
-          expires = setTimeout(hideSession, 10 * 60_000);
+          expires = setTimeout(hideSession, supportSessionMs);
         }
       })
       .catch(() => undefined)

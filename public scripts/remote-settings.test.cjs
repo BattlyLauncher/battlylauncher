@@ -10,7 +10,7 @@ const { supportInstance, supportInstanceDraft, supportSettings, supportSettingsP
 
 async function fixture(t) {
     const root = await fs.mkdtemp(join(tmpdir(), 'battly-settings-test-'));
-    t.after(() => fs.rm(root, { force: true, recursive: true }));
+    t.after(() => fs.rm(root, { force: true, recursive: true, maxRetries: 3 }));
     return root;
 }
 
@@ -33,11 +33,11 @@ test('support settings and managed Java expose only the fields shown in the pane
     assert.deepEqual(Object.keys(visible).sort(), ['java', 'memory', 'premium', 'runtime']);
     assert.deepEqual(Object.keys(visible.memory).sort(), ['maximumGb', 'minimumGb', 'totalGb']);
     assert.deepEqual(Object.keys(visible.runtime).sort(),
-        ['autoRamEnabled', 'downloadConcurrency', 'hideLauncherOnGameStart', 'launchBoostEnabled', 'minimizeWhilePreparing',
-            'ramMaxGb', 'ramMinGb', 'startupSoundEnabled', 'windowFullscreen', 'windowHeight', 'windowWidth']);
+        ['autoRamEnabled','backupInstances','backupIntervalMinutes','backupSharedWorlds','clickSoundVolume','clickSounds', 'downloadConcurrency', 'hideLauncherOnGameStart', 'launchBoostEnabled', 'minimizeWhilePreparing',
+            'ogIntroEnabled','ramMaxGb', 'ramMinGb','showMusicOnGameStart','simpleMode', 'startupSoundEnabled', 'windowFullscreen', 'windowHeight', 'windowWidth']);
     assert.deepEqual(visible.java.runtimes[0], { major: 21, installed: true, selected: true, version: '21.0.7+6' });
     assert.equal(visible.java.runtimes[1].version, null);
-    assert.equal(visible.runtime.startupSoundEnabled, false);
+    assert.equal(visible.runtime.startupSoundEnabled, true);
     assert.equal(visible.runtime.launchBoostEnabled, false);
     assert.equal(supportSettings(snapshot, java, true).runtime.launchBoostEnabled, true);
     assert.doesNotMatch(JSON.stringify(visible), /private-fixture|googleTokens|privacy|pinHash|jvmArgs|javaPath/);
@@ -113,4 +113,17 @@ test('instance inventory and edits preserve local Java, RAM and JVM configuratio
     assert.deepEqual(inventory.find(i => i.id === existing.id).launchProfile, launchProfile);
     assert.equal(created.launchProfile, undefined);
     assert.doesNotMatch(JSON.stringify(inventory.map(supportInstance)), /private-fixture|jvmArgs|launchProfile|javaPath/);
+});
+
+test('additional remote preferences survive a fresh launcher settings read', async t => {
+  const profile = join(await fixture(t), 'profile.json');
+  await fs.writeFile(profile, '{}');
+  const runtime = { showMusicOnGameStart:true, simpleMode:true, clickSounds:true, clickSoundVolume:27,
+    ogIntroEnabled:true, backupSharedWorlds:true, backupInstances:true, backupIntervalMinutes:45 };
+  await new SettingsStore(profile).saveSupportRuntime(supportSettingsPatch({runtime}),false,new AbortController().signal);
+  const loaded = (await new SettingsStore(profile).snapshot()).runtime;
+  for (const [k,v] of Object.entries(runtime)) assert.equal(loaded[k],v,k);
+  for (const invalid of [{clickSoundVolume:101},{backupIntervalMinutes:-1},{simpleMode:1}]) {
+    assert.throws(()=>supportSettingsPatch({runtime:invalid}),/remote_settings_invalid/);
+  }
 });

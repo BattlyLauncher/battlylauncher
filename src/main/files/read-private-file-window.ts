@@ -7,7 +7,8 @@ export async function readPrivateFileWindow(
   maximumBytes: number,
   tail = false,
   decrypt = true,
-): Promise<{ content: Buffer; truncated: boolean }> {
+  page?: { before?: number },
+): Promise<{ content: Buffer; truncated: boolean; before?: number }> {
   if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1 || maximumBytes > 2 * 1024 * 1024) {
     throw new RangeError('Invalid log window size');
   }
@@ -27,8 +28,10 @@ export async function readPrivateFileWindow(
     if (encrypted && !decrypt) {throw new Error('Protected file');}
     // Encrypted records include base64 and an authentication tag per log event.
     const budget = encrypted ? maximumBytes * 3 + 4096 : maximumBytes;
-    const size = Math.min(info.size, budget);
-    const offset = tail ? Math.max(0, info.size - size) : 0;
+    const end = page?.before ?? info.size;
+    if (!Number.isSafeInteger(end) || end < 0 || end > info.size) {throw new RangeError('remote_log_invalid');}
+    const size = Math.min(end, page ? maximumBytes : budget);
+    const offset = tail ? Math.max(0, end - size) : 0;
     const bytes = Buffer.alloc(size);
     let read = 0;
     while (read < size) {
@@ -39,9 +42,12 @@ export async function readPrivateFileWindow(
       read += chunk.bytesRead;
     }
     let window = bytes.subarray(0, read);
-    if (encrypted) {
+    let before = 0;
+    if (encrypted || page) {
       const first = offset > 0 ? window.indexOf(10) + 1 : 0;
       const last = window.lastIndexOf(10);
+      before = offset + first;
+      if (page && offset && (!first || before >= end)) {throw new RangeError('remote_log_invalid');}
       // A record being appended is retried on the next refresh, never partly decrypted.
       window = last >= first ? window.subarray(first, last + 1) : Buffer.alloc(0);
     }
@@ -51,7 +57,8 @@ export async function readPrivateFileWindow(
       content: tail
         ? decoded.subarray(Math.max(0, decoded.length - maximumBytes))
         : decoded.subarray(0, maximumBytes),
-      truncated,
+      truncated: page ? before > 0 : truncated,
+      ...(page && before > 0 ? { before } : {}),
     };
   } finally {
     await handle.close();

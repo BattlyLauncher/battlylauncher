@@ -12,7 +12,7 @@ const { createRuntime, hash } = require('../bootstrap/patch-runtime.cjs');
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
   const config = {
     baseBuild: 1,
-    version: '1.0.0',
+    version: require('../package.json').version,
     runtimeId: 'b'.repeat(64),
     platform: process.platform,
     arch: process.arch,
@@ -25,7 +25,7 @@ const { createRuntime, hash } = require('../bootstrap/patch-runtime.cjs');
   };
   put(
     'package.json',
-    JSON.stringify({ name: 'battly-patch-smoke', version: '1.0.0', main: 'test-entry.cjs' }),
+    JSON.stringify({ name: 'battly-patch-smoke', version: config.version, main: 'test-entry.cjs' }),
   );
   put(
     'test-entry.cjs',
@@ -102,7 +102,7 @@ const { createRuntime, hash } = require('../bootstrap/patch-runtime.cjs');
         schema: 1,
         type: 'patch',
         baseVersion: config.version,
-        patchVersion: `1.0.0-patch${build}`,
+        patchVersion: `${config.version}-patch${build}`,
         channel: 'stable',
         runtimeId: config.runtimeId,
         platform: config.platform,
@@ -162,6 +162,17 @@ const { createRuntime, hash } = require('../bootstrap/patch-runtime.cjs');
     'Failed first boot rolled back to the previous working build. Downloaded blobs: ' +
       requests.length,
   );
+  tree['dist/main/index.js'] = main('patch-3');
+  await stage(3);
+  for (let boot = 0; boot < 2; boot++) {
+    r = launch();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /"label":"patch-3"/);
+    assert.match(r.stdout, /"build":3/);
+    assert.match(r.stdout, /preload-ready/);
+    assert.match(r.stdout, /bundled-dependency/);
+  }
+  console.log('Patch 3 loaded after recovery and survived the next Electron restart.');
   console.log('Fixture: ' + temp);
 })().catch((e) => {
   console.error(e);

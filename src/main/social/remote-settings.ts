@@ -3,8 +3,9 @@ import type { ManagedJavaSnapshot } from '../../shared/settings/java-runtime-con
 import type { RuntimeSettings, SettingsSnapshot } from '../../shared/settings/settings-contract';
 
 const runtimeKeys = ['ramMinGb', 'ramMaxGb', 'autoRamEnabled', 'windowFullscreen', 'startupSoundEnabled', 'launchBoostEnabled',
-  'windowWidth', 'windowHeight', 'hideLauncherOnGameStart', 'minimizeWhilePreparing', 'downloadConcurrency'] as const;
+  'windowWidth', 'windowHeight', 'hideLauncherOnGameStart', 'minimizeWhilePreparing', 'downloadConcurrency', 'showMusicOnGameStart', 'simpleMode', 'clickSounds', 'clickSoundVolume', 'ogIntroEnabled', 'backupSharedWorlds', 'backupInstances', 'backupIntervalMinutes'] as const;
 const integerLimits = new Map<string, [number, number]>([
+  ['clickSoundVolume', [0, 100]], ['backupIntervalMinutes', [0, 1440]],
   ['windowWidth', [320, 7680]], ['windowHeight', [240, 4320]], ['downloadConcurrency', [1, 500]],
 ]);
 export type SupportRuntime = Pick<RuntimeSettings, (typeof runtimeKeys)[number]>;
@@ -46,11 +47,8 @@ export function supportJava(snapshot: ManagedJavaSnapshot) {
 }
 
 export function supportRuntime(runtime: RuntimeSettings, premium: boolean): SupportRuntime {
-  const { ramMinGb, ramMaxGb, autoRamEnabled, windowFullscreen, windowWidth, windowHeight,
-    hideLauncherOnGameStart, minimizeWhilePreparing, downloadConcurrency } = runtime;
-  return { ramMinGb, ramMaxGb, autoRamEnabled, windowFullscreen, windowWidth, windowHeight,
-    hideLauncherOnGameStart, minimizeWhilePreparing, downloadConcurrency,
-    startupSoundEnabled: premium && runtime.startupSoundEnabled, launchBoostEnabled: premium && runtime.launchBoostEnabled };
+  const visible = Object.fromEntries(runtimeKeys.map(key => [key, runtime[key]])) as SupportRuntime;
+  return { ...visible, launchBoostEnabled: premium && runtime.launchBoostEnabled };
 }
 
 export function supportSettings(snapshot: SettingsSnapshot, java: ManagedJavaSnapshot, premium: boolean) {

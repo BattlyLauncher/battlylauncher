@@ -21,6 +21,16 @@ import {
 const maximumResponseBytes = 1024 * 1024;
 const maximumProfileBackgroundBytes = 5 * 1024 * 1024;
 
+class SocialRequestError extends Error {
+  constructor(
+    readonly status: number,
+    method: string,
+    path: string,
+  ) {
+    super(`Social request failed (${status}): ${method} ${path}`);
+  }
+}
+
 function objectValue(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new TypeError(`Invalid social ${label}`);
@@ -186,25 +196,36 @@ function remoteCustomization(source: Record<string, unknown>): ProfileCustomizat
   };
 }
 
-function profileBackgroundType(
-  bytes: Buffer,
-  filename: string,
-): { mime: string; extension: string } {
-  const extension = extname(filename).toLowerCase();
-  if (bytes.length < 10 || bytes.length > maximumProfileBackgroundBytes) {
+function profileBackgroundType(bytes: Buffer): { mime: string; extension: string } {
+  if (bytes.length > maximumProfileBackgroundBytes) {
     throw new TypeError('La imagen de perfil debe ocupar como máximo 5 MB');
   }
-  if (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a' && extension === '.png') {
+  // The picker can return files saved with the wrong extension. Use a fixed
+  // multipart name matching the actual format, never the source file's name.
+  if (bytes.length >= 24 && bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') {
     return { mime: 'image/png', extension: '.png' };
   }
-  if (bytes.subarray(0, 3).toString('hex') === 'ffd8ff' && ['.jpg', '.jpeg'].includes(extension)) {
-    return { mime: 'image/jpeg', extension };
+  if (bytes.length >= 10 && bytes.subarray(0, 3).toString('hex') === 'ffd8ff') {
+    return { mime: 'image/jpeg', extension: '.jpg' };
   }
-  const gif = bytes.subarray(0, 6).toString('ascii');
-  if ((gif === 'GIF87a' || gif === 'GIF89a') && extension === '.gif') {
+  if (bytes.length >= 13 && /^GIF8[79]a$/.test(bytes.toString('latin1', 0, 6))) {
     return { mime: 'image/gif', extension: '.gif' };
   }
-  throw new TypeError('Selecciona una imagen PNG, JPG o GIF válida');
+  if (bytes.length >= 20 && bytes.toString('latin1', 0, 4) === 'RIFF' &&
+      /^WEBPVP8[ LX]$/.test(bytes.toString('latin1', 8, 16))) {
+    return { mime: 'image/webp', extension: '.webp' };
+  }
+  throw new TypeError('Selecciona una imagen PNG, JPG, GIF o WebP válida');
+}
+
+function profileUploadError(status: number): Error {
+  if (status === 413) {return new Error('La imagen de perfil debe ocupar como máximo 5 MB');}
+  if (status === 415) {return new Error('Selecciona una imagen PNG, JPG, GIF o WebP válida');}
+  if (status === 403) {return new Error('Las imágenes de perfil requieren Battly+');}
+  if (status === 401) {
+    return new Error('El servidor ha rechazado el acceso. Comprueba tu sesión y los permisos de la cuenta.');
+  }
+  return new Error('No se pudo subir la imagen. Inténtalo de nuevo más tarde.');
 }
 
 export class SocialService {
@@ -466,49 +487,69 @@ export class SocialService {
   }
 
   async profile(userId: string, token = '', signal?: AbortSignal): Promise<SocialProfile> {
-    const result = await this.#request(
-      token,
-      `api/v2/users/profile/${encodeURIComponent(userId)}`,
-      'GET',
-      undefined,
-      signal,
-    );
+    const path = `api/v2/users/profile/${encodeURIComponent(userId)}`;
+    const load = (timeout: number) => {
+      const deadline = AbortSignal.timeout(timeout);
+      return this.#request(
+        token,
+        path,
+        'GET',
+        undefined,
+        signal ? AbortSignal.any([signal, deadline]) : deadline,
+      );
+    };
+    const result = await load(5_000).catch((error: unknown) => {
+      const transient =
+        error instanceof SocialRequestError
+          ? [408, 502, 503, 504].includes(error.status)
+          : error instanceof Error &&
+            (error.name === 'TimeoutError' || error.message === 'fetch failed');
+      if (signal?.aborted || !transient) {
+        throw error;
+      }
+      return load(3_000);
+    });
     if (own(result, 'status') !== 200) {
       throw new Error('Social profile was not found');
     }
     const profile = objectValue(own(result, 'profile'), 'profile');
     const username = normalizeSocialUsername(text(own(profile, 'username'), 'username', 64));
-    let publicProfile: Record<string, unknown> | null = null;
-    try {
-      const publicResponse = await this.#fetch(
-        `https://battlylauncher.com/api/users/about/get/${encodeURIComponent(username)}`,
-        {
-          headers: { accept: 'application/json' },
-          redirect: 'error',
-          signal: signal
-            ? AbortSignal.any([signal, AbortSignal.timeout(6_000)])
-            : AbortSignal.timeout(6_000),
-        },
-      );
-      if (publicResponse.ok) {
-        const publicRoot = objectValue(await json(publicResponse), 'public profile');
-        publicProfile = objectValue(own(publicRoot, 'data'), 'public profile data');
+    // Current v2 profiles already include the bio. Only legacy servers need the web lookup.
+    const bio = own(profile, 'bio');
+    let publicProfile: Record<string, unknown> = {};
+    if (bio === undefined) {
+      try {
+        const deadline = AbortSignal.timeout(1_000);
+        const response = await this.#fetch(
+          `https://battlylauncher.com/api/users/about/get/${encodeURIComponent(username)}`,
+          {
+            headers: { accept: 'application/json' },
+            redirect: 'error',
+            signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+          },
+        );
+        if (response.ok) {
+          const root = objectValue(await json(response), 'public profile');
+          publicProfile = objectValue(own(root, 'data'), 'public profile data');
+        }
+      } catch {
+        signal?.throwIfAborted();
       }
-    } catch {
-      publicProfile = null;
     }
     const list = (key: string): readonly string[] => {
-      const value = own(profile, key) ?? [];
-      if (!Array.isArray(value) || value.length > 50) {
-        throw new TypeError(`Invalid profile ${key}`);
-      }
-      return value.map((item) => text(item, key, 64));
+      const value = own(profile, key);
+      return Array.isArray(value)
+        ? value
+            .slice(0, 50)
+            .map((item) => optionalText(item, 64))
+            .filter(Boolean)
+        : [];
     };
     return {
-      userId: text(own(profile, 'userId'), 'user id', 128),
-      uuid: optionalText(own(profile, 'uuid') ?? own(publicProfile ?? {}, 'uuid'), 128) || null,
+      userId: optionalText(own(profile, 'userId'), 128, username),
+      uuid: optionalText(own(profile, 'uuid') ?? own(publicProfile, 'uuid'), 128) || null,
       username,
-      bio: text(own(publicProfile ?? {}, 'bio') ?? own(profile, 'bio') ?? '', 'bio', 500),
+      bio: optionalText(bio ?? own(publicProfile, 'bio'), 500),
       badges: list('badges'),
       roles: list('roles'),
       premium: own(profile, 'isPremium') === true,
@@ -521,10 +562,10 @@ export class SocialService {
       customization: remoteCustomization(profile),
       createdAt: (() => {
         const value =
-          own(publicProfile ?? {}, 'creationDate') ??
           own(profile, 'createdAt') ??
           own(profile, 'creationDate') ??
-          own(profile, 'created_at');
+          own(profile, 'created_at') ??
+          own(publicProfile, 'creationDate');
         return typeof value === 'string' && Number.isFinite(Date.parse(value)) ? value : null;
       })(),
     };
@@ -534,7 +575,7 @@ export class SocialService {
     token: string,
     customization: ProfileCustomization,
     signal?: AbortSignal,
-  ): Promise<void> {
+  ): Promise<ProfileCustomization | null> {
     const result = await this.#request(token, 'api/v2/users/profile', 'PUT', customization, signal);
     const status = own(result, 'status');
     if (status !== 200) {
@@ -545,15 +586,20 @@ export class SocialService {
           : 'No se pudo guardar el perfil',
       );
     }
+    const saved = own(result, 'profile');
+    if (!saved || typeof saved !== 'object' ||
+        !Object.keys(customization).every((key) => Object.hasOwn(saved, key))) {
+      return null;
+    }
+    return remoteCustomization(objectValue(saved, 'profile'));
   }
 
   async uploadProfileBackground(
     token: string,
     bytes: Buffer,
-    filename: string,
     signal?: AbortSignal,
   ): Promise<ProfileBackgroundSelection> {
-    const type = profileBackgroundType(bytes, filename);
+    const type = profileBackgroundType(bytes);
     const form = new FormData();
     form.append(
       'background',
@@ -568,16 +614,17 @@ export class SocialService {
         body: form,
         redirect: 'error',
         signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(20_000)])
-          : AbortSignal.timeout(20_000),
+          ? AbortSignal.any([signal, AbortSignal.timeout(60_000)])
+          : AbortSignal.timeout(60_000),
       },
     );
     if (!response.ok) {
-      throw new Error(`Profile background upload failed (${response.status})`);
+      throw profileUploadError(response.status);
     }
     const result = objectValue(await json(response), 'profile background upload');
-    if (own(result, 'status') !== 200) {
-      throw new Error('Profile background upload failed');
+    const status = Number(own(result, 'status'));
+    if (status !== 200) {
+      throw profileUploadError(status);
     }
     const value = remoteBackgroundValue(own(result, 'imageUrl'));
     const url = remoteBackgroundUrl(own(result, 'imageUrl'), this.#baseUrl);
@@ -652,9 +699,8 @@ export class SocialService {
         : AbortSignal.timeout(10_000),
     });
     if (!response.ok) {
-      throw new Error(`Social request failed (${response.status}): ${method} ${path}`);
+      throw new SocialRequestError(response.status, method, path);
     }
     return objectValue(await json(response), 'response');
   }
 }
-import { extname } from 'node:path';

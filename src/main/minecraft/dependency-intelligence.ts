@@ -30,6 +30,8 @@ export interface DependencyFact {
   readonly reference: string;
   readonly sourceFile?: string;
   readonly displayOwner?: string;
+  readonly ownerVersion?: string;
+  readonly displayDependency?: string;
 }
 export interface DependencyPlan {
   readonly kind: 'install' | 'isolate' | 'review';
@@ -267,8 +269,8 @@ export function analyzeDependencyFacts(raw: string): readonly DependencyFact[] {
     if (fabric) {
       const requirement = fabric[5],
         tail = fabric[7] ?? '';
-      const dep = /(?:['"].*?['"]\s*\(([a-z0-9_.-]+)\)|\b([a-z0-9_.-]+))\s*$/i.exec(requirement);
-      const dependency = cleanId(dep?.[1] ?? dep?.[2] ?? ''),
+      const dep = /(?:['"](.*?)['"]\s*\(([a-z0-9_.-]+)\)|\b([a-z0-9_.-]+))\s*$/i.exec(requirement);
+      const dependency = cleanId(dep?.[2] ?? dep?.[3] ?? ''),
         owner = cleanId(fabric[2]);
       const predicate = dep
         ? requirement
@@ -280,6 +282,9 @@ export function analyzeDependencyFacts(raw: string): readonly DependencyFact[] {
         push({
           rule: 'fabric-readable',
           family: 'fabric',
+          displayOwner: fabric[1],
+          ownerVersion: fabric[3],
+          displayDependency: dep?.[1],
           kind: /incompatible/i.test(fabric[4])
             ? 'conflict'
             : /environment|entorno/i.test(tail)
@@ -301,16 +306,17 @@ export function analyzeDependencyFacts(raw: string): readonly DependencyFact[] {
       continue;
     }
     for (const match of line.matchAll(
-      /HARD_DEP(?:_INCOMPATIBLE_PRESELECTED|_NO_CANDIDATE)?\s+([a-z0-9_.-]+)\s+\S+\s+\{depends ([a-z0-9_.-]+) @ \[([^\]]+)\]\}/gi,
+      /HARD_DEP(?:_INCOMPATIBLE_PRESELECTED|_NO_CANDIDATE)?\s+([a-z0-9_.-]+)\s+(\S+)\s+\{depends ([a-z0-9_.-]+) @ \[([^\]]+)\]\}/gi,
     )) {
-      const dependency = match[2].toLowerCase();
+      const dependency = match[3].toLowerCase();
       push({
         rule: 'fabric-solver',
         family: 'fabric',
         kind: builtins.has(dependency) ? 'runtime' : 'unsatisfied',
         owner: match[1].toLowerCase(),
+        ownerVersion: match[2],
         dependency,
-        required: match[3],
+        required: match[4],
         installed: null,
         evidence: line,
         confidence: 'high',

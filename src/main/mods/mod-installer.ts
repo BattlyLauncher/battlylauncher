@@ -1,10 +1,12 @@
 import { acquireModInstallLock } from './mod-install-lock';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import type { ModInstallRequest, ModProjectType } from '../../shared/mods/mod-contract';
 import type { ModrinthClient, ModrinthVersion, ModrinthVersionFile } from './modrinth-client';
-import { VerifiedDownloader } from './verified-download';
+import { modrinthDependencies } from './modrinth-dependencies';
+import { fileDigest, VerifiedDownloader } from './verified-download';
+import { commitModFiles, modFileSnapshots, type ModFileCommit } from './mod-file-transaction';
 
 const maxDependencies = 64;
 const targetDirectory: Record<ModProjectType, string> = {
@@ -41,13 +43,14 @@ export class ModInstaller {
     signal?: AbortSignal,
     onProgress?: (current: number, total: number) => void,
     onFile?: (filename: string) => void,
+    commit: ModFileCommit = commitModFiles,
   ): Promise<ModInstallOutcome> {
     const release = acquireModInstallLock(this.#rootDirectory);
     if (!release) {
       throw new Error('Espera a que termine la otra instalación de mods');
     }
     try {
-      return await this.#install(request, signal, onProgress, onFile);
+      return await this.#install(request, commit, signal, onProgress, onFile);
     } finally {
       release();
     }
@@ -55,6 +58,7 @@ export class ModInstaller {
 
   async #install(
     request: ModInstallRequest,
+    commit: ModFileCommit,
     signal?: AbortSignal,
     onProgress?: (current: number, total: number) => void,
     onFile?: (filename: string) => void,
@@ -62,24 +66,58 @@ export class ModInstaller {
     const versions = await this.#resolveVersions(request, signal);
     const installed: string[] = [];
     let completed = 0;
-    const files = versions.map((version, index) =>
-      index === versions.length - 1
-        ? (version.files.find((file) => file.primary) ?? version.files[0])
-        : (version.files.find((file) => file.filename.toLowerCase().endsWith('.jar')) ??
-          version.files.find((file) => file.primary) ??
-          version.files[0]),
-    );
-    const total = files.reduce((sum, file) => sum + (file?.size ?? 0), 0);
-    for (const [index, version] of versions.entries()) {
-      const root = index === versions.length - 1;
-      const file = root
-        ? (version.files.find((candidate) => candidate.primary) ?? version.files[0])
-        : (version.files.find((candidate) => candidate.filename.toLowerCase().endsWith('.jar')) ??
-          version.files.find((candidate) => candidate.primary) ??
-          version.files[0]);
+    const files = versions.map((version, index) => {
+      const file =
+        index === versions.length - 1
+          ? (version.files.find((file) => file.primary) ?? version.files[0])
+          : (version.files.find((file) => file.filename.toLowerCase().endsWith('.jar')) ??
+            version.files.find((file) => file.primary) ??
+            version.files[0]);
       if (!file) {
         throw new Error(`Modrinth version has no downloadable file: ${version.id}`);
       }
+      return file;
+    });
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    if (request.projectType === 'mod' && !request.destinationServerId) {
+      const root = this.#rootDirectory;
+      await mkdir(root, { recursive: true });
+      const replaced = await modFileSnapshots(
+        root,
+        files.map((file) => file.filename),
+      );
+      const staging = await mkdtemp(join(root, '.battly-modrinth-'));
+      const incoming: string[] = [];
+      try {
+        for (const file of files) {
+          signal?.throwIfAborted();
+          const name = file.filename;
+          onFile?.(name);
+          if (
+            replaced.has(name) &&
+            (await fileDigest(join(root, 'mods', name), 'sha512')) === file.sha512
+          ) {
+            replaced.delete(name);
+          } else {
+            await this.#download(file, staging, signal, (current) =>
+              onProgress?.(completed + current, total),
+            );
+            incoming.push(name);
+          }
+          completed += file.size;
+          onProgress?.(completed, total);
+          installed.push(name);
+        }
+        if (incoming.length) {
+          await commit({ root, staging, incoming, replaced, signal });
+        }
+      } finally {
+        await rm(staging, { recursive: true, force: true, maxRetries: 3 });
+      }
+      return { installed: installed.sort((left, right) => left.localeCompare(right)) };
+    }
+    for (const [index, file] of files.entries()) {
+      const root = index === versions.length - 1;
       onFile?.(file.filename);
       const directoryName =
         root && request.projectType === 'datapack' && request.destinationWorld
@@ -101,15 +139,15 @@ export class ModInstaller {
     request: ModInstallRequest,
     signal?: AbortSignal,
   ): Promise<readonly ModrinthVersion[]> {
-    const roots = request.versionId
-      ? [await this.#client.version(request.versionId, signal)]
-      : await this.#client.projectVersions(
-          request.projectId,
-          request.gameVersion,
-          request.loader,
-          signal,
-        );
-    const root = roots[0];
+    const { list, forLoader } = modrinthDependencies(
+      this.#client,
+      request.gameVersion,
+      request.loader,
+      signal,
+    );
+    const root = request.versionId
+      ? await this.#client.version(request.versionId, signal)
+      : (await list(request.projectId))[0];
     if (!root) {
       throw new Error('No compatible Modrinth version was found');
     }
@@ -153,7 +191,8 @@ export class ModInstaller {
         throw new Error('Modrinth dependency limit exceeded');
       }
       visited.add(candidate.id);
-      for (const dependency of candidate.dependencies) {
+      const version = request.projectType === 'mod' ? await forLoader(candidate) : candidate;
+      for (const dependency of version.dependencies) {
         if (dependency.dependencyType !== 'required') {
           continue;
         }
@@ -161,14 +200,7 @@ export class ModInstaller {
         if (dependency.versionId) {
           dependencyVersion = await this.#client.version(dependency.versionId, signal);
         } else if (dependency.projectId) {
-          dependencyVersion = (
-            await this.#client.projectVersions(
-              dependency.projectId,
-              request.gameVersion,
-              request.loader,
-              signal,
-            )
-          )[0];
+          dependencyVersion = (await list(dependency.projectId))[0];
         }
         if (!dependencyVersion) {
           throw new Error(

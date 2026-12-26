@@ -1285,7 +1285,10 @@
                 /></label>
                 <label
                   >Idioma
-                  <select data-setting="language">
+                  <select
+                    data-setting="language"
+                    translate="no"
+                  >
                     <option value="es">Español</option>
                     <option value="en">English</option>
                     <option value="de">Deutsch</option>
@@ -1295,6 +1298,12 @@
                     <option value="ru">Русский</option>
                     <option value="ja">日本語</option>
                     <option value="ar">العربية</option>
+                    <option value="zh">简体中文</option>
+                    <option value="pl">Polski</option>
+                    <option value="tr">Türkçe</option>
+                    <option value="ko">한국어</option>
+                    <option value="nl">Nederlands</option>
+                    <option value="uk">Українська</option>
                   </select></label
                 >
               </div>
@@ -2620,14 +2629,14 @@
           >
             Descargar
           </h1>
-          <hr />
           <div data-mod-download-destination-section>
-            <p class="p-download-mod-text">Destino de instalación</p>
+            <label class="p-download-mod-text" for="mod-download-destination">Destino de instalación</label>
             <div
               class="select is-info is-outlined"
               style="width: 100%; margin-bottom: 0.5rem"
             >
               <select
+                id="mod-download-destination"
                 data-mod-download-destination
                 style="width: 100%"
               >
@@ -2648,37 +2657,36 @@
               <select data-mod-download-world></select>
             </label>
           </div>
-          <p class="p-download-mod-text">1) Elige el Loader</p>
-          <div
-            class="b-mods-radio-inputs"
-            data-mod-download-loaders
-          ></div>
-          <br />
-          <p class="p-download-mod-text">2) Elige la versión de Minecraft</p>
+          <fieldset data-mod-loader-section>
+            <legend class="p-download-mod-text">Loader</legend>
+            <div class="b-mods-radio-inputs" data-mod-download-loaders></div>
+          </fieldset>
+          <label class="p-download-mod-text" for="mod-download-game">Versión de Minecraft</label>
           <div
             class="select is-info is-outlined"
             style="width: 100%; margin-bottom: 0.5rem"
           >
             <select
+              id="mod-download-game"
               data-mod-download-game
               style="width: 100%"
             ></select>
           </div>
-          <p class="p-download-mod-text">3) Elige la versión del mod</p>
+          <label class="p-download-mod-text" for="mod-download-version">Selecciona un archivo</label>
           <div
             class="select is-info is-outlined"
             style="width: 100%"
           >
             <select
+              id="mod-download-version"
               data-mod-download-version
               style="width: 100%"
             ></select>
           </div>
-          <p
-            role="status"
-            data-mod-download-status
-          ></p>
-          <br />
+          <div class="mod-download-feedback">
+            <p role="status" data-mod-download-status></p>
+            <button type="button" data-mod-download-project hidden></button>
+          </div>
           <div class="dowmload-mod-modal-buttons">
             <button
               type="button"
@@ -3145,8 +3153,14 @@
           ></button>
         </header>
         <section class="modal-card-body">
+          <div class="social-profile-feedback" role="status" hidden>
+            <i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>
+            <p data-social-profile-feedback></p>
+            <button type="button" class="button" data-social-profile-retry hidden>Reintentar</button>
+          </div>
           <div class="main-user-profile">
             <div class="main-user-profile-left">
+              <img data-social-profile-avatar alt="" width="96" height="96" hidden />
               <canvas
                 id="skin_container"
                 data-social-profile-skin
@@ -3157,7 +3171,7 @@
               ></canvas>
             </div>
             <div class="main-user-profile-right">
-              <h1 data-social-profile-name>Cargando perfil…</h1>
+              <h1 data-social-profile-name></h1>
               <p
                 class="social-profile-presence"
                 data-social-profile-presence
@@ -4145,11 +4159,14 @@
               </div>
             </div>
           </div>
-          <aside class="battly-sponsored" data-ad-slot="instances" hidden></aside>
           <div
             class="instances-container grid-view"
             data-instances-list
-          ></div>
+            data-ad-surface
+            data-ad-ready="false"
+          >
+            <aside class="battly-sponsored" data-ad-slot="instances" hidden></aside>
+          </div>
         </section>
         <footer
           class="modal-card-foot"
@@ -4581,22 +4598,22 @@
             <p
               class="launch-status"
               role="status"
-              data-launch-status
+              data-launch-files
             >
-              Iniciando Minecraft...
+              Comprobando archivos...
             </p>
             <span class="launch-inline-percent" data-launch-inline-percent></span>
             <i
               class="fas fa-sync fa-spin"
-              data-launch-game-icon
+              data-launch-files-icon
               aria-hidden="true"
             ></i>
           </div>
           <div class="launching-mc-modal-status-container">
-            <p data-launch-files>Comprobando archivos...</p>
+            <p data-launch-status>Iniciando Minecraft</p>
             <i
-              class="fas fa-sync fa-spin"
-              data-launch-files-icon
+              class="fas fa-clock"
+              data-launch-game-icon
               aria-hidden="true"
             ></i>
           </div>
@@ -4743,6 +4760,7 @@ Esperando al core…</pre>
               value="0"
               data-modpack-install-progress
             ></progress>
+            <div data-modpack-recovery></div>
             <details class="modpack-install-details">
               <summary>Detalles técnicos</summary>
               <div class="modpack-install-log-frame">
@@ -4761,103 +4779,21 @@ Esperando al core…</pre>
       class="crash-report-modal"
       data-crash-report-dialog
       aria-labelledby="crash-report-title"
+      aria-describedby="crash-report-summary"
     >
-      <div class="modal-card modal-animated crash-report-card">
-        <header class="modal-card-head">
-          <p
-            class="modal-card-title"
-            id="crash-report-title"
-          >
-            <i
-              class="fa-solid fa-triangle-exclamation"
-              aria-hidden="true"
-            ></i>
-            <span data-crash-report-title>Error al abrir Minecraft</span>
-          </p>
-          <button
-            class="delete"
-            type="button"
-            data-crash-report-close
-            aria-label="Cerrar"
-          ></button>
-        </header>
-        <section class="modal-card-body crash-report-body">
-          <p
-            class="crash-report-summary"
-            data-crash-report-summary
-          ></p>
-          <div class="crash-report-layout">
-            <section
-              class="crash-report-solutions"
-              hidden
-            >
-              <div data-crash-report-issues></div>
-            </section>
-            <section class="card crash-report-log-card">
-              <header class="card-header">
-                <p class="card-header-title">Error encontrado</p>
-                <button
-                  type="button"
-                  class="card-header-icon"
-                  data-crash-log-toggle
-                  aria-expanded="false"
-                >
-                  <span class="icon"
-                    ><i
-                      class="fas fa-angle-down"
-                      aria-hidden="true"
-                    ></i
-                  ></span>
-                  <span class="sr-only">Mostrar registros</span>
-                </button>
-              </header>
-              <div
-                class="card-content"
-                data-crash-log-content
-                hidden
-              >
-                <pre
-                  class="crash-report-log"
-                  data-crash-report-log
-                  tabindex="0"
-                ></pre>
-              </div>
-            </section>
-          </div>
-        </section>
-        <footer class="modal-card-foot">
-          <p
-            class="crash-report-status"
-            data-crash-report-status
-            role="status"
-          ></p>
-          <button
-            class="button is-info"
-            type="button"
-            data-crash-save-logs
-          >
-            <i
-              class="fa-solid fa-floppy-disk"
-              aria-hidden="true"
-            ></i
-            >&nbsp; Guardar logs
-          </button>
-          <button class="button is-info" type="button" data-crash-share-logs hidden>
-            Subir a mclo.gs
-          </button>
-          <button
-            class="button is-info"
-            type="button"
-            data-crash-discord
-          >
-            <i
-              class="fab fa-discord"
-              aria-hidden="true"
-            ></i
-            >&nbsp; Discord
-          </button>
-        </footer>
-      </div>
+      <header class="cr-hero">
+        <div class="cr-meta" data-crash-meta></div>
+        <button type="button" class="cr-x" data-crash-report-close aria-label="Cerrar"></button>
+        <h1 id="crash-report-title" tabindex="-1" autofocus data-crash-report-title></h1>
+        <p id="crash-report-summary" data-crash-report-summary></p>
+        <img class="cr-scene" data-crash-scene alt="" />
+      </header>
+      <section data-crash-report-issues></section>
+      <p role="status" data-crash-report-status></p>
+      <footer>
+        <div class="cr-tail" data-crash-tools></div>
+        <section id="crash-technical" class="cr-tech" data-crash-log-content hidden></section>
+      </footer>
     </dialog>
     <dialog
       class="theme-dialog"

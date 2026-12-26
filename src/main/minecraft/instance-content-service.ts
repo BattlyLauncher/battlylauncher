@@ -11,6 +11,7 @@ import {
 import { pathExists } from '../files/atomic-file';
 import { readIconDataUrl, type InstanceStore } from './instance-store';
 import { inspectLocalMod } from '../mods/local-mod-compatibility';
+import { withModInstallLock } from '../mods/mod-install-lock';
 import { backupInstanceWorld } from './instance-world-backup';
 import { readPackMetadata } from './instance-pack-metadata';
 import type { ContentArtwork } from './content-artwork';
@@ -47,7 +48,7 @@ export class InstanceContentService {
     return directory;
   }
 
-  async list(id: string, kindValue: unknown): Promise<readonly InstanceContentEntry[]> {
+  async list(id: string, kindValue: unknown, compact = false): Promise<readonly InstanceContentEntry[]> {
     const kind = normalizeInstanceContentKind(kindValue);
     const directory = await this.directory(id, kind);
     const result: InstanceContentEntry[] = [];
@@ -61,6 +62,10 @@ export class InstanceContentService {
       }
       const path = join(directory, entry.name);
       let metadata: Partial<InstanceContentEntry> = {};
+      if (compact) {
+        result.push({ name: entry.name, directory: info.isDirectory(), size: info.size, enabled: !/\.(disabled|old)$/i.test(entry.name) });
+        continue;
+      }
       if (kind === 'mods') {
         const stamp = `${info.size}:${info.mtimeMs}`;
         const cached = this.#metadata.get(path);
@@ -109,7 +114,7 @@ export class InstanceContentService {
         enabled: !/\.(disabled|old)$/i.test(entry.name),
       });
     }
-    if (kind !== 'saves') {
+    if (!compact && kind !== 'saves') {
       await this.artwork?.enrich(directory, result).catch(() => undefined);
     }
     return result.sort((a, b) => a.name.localeCompare(b.name));
@@ -120,9 +125,7 @@ export class InstanceContentService {
     kindValue: unknown,
     sources: readonly string[],
   ): Promise<readonly InstanceContentEntry[]> {
-    return this.#mutate(async () => {
-      this.assertEditable(await this.store.directoryPathInternal(id));
-      const kind = normalizeInstanceContentKind(kindValue);
+    return this.#mutate(id, kindValue, async (kind) => {
       if (kind === 'saves') {
         throw new Error('Añade los mundos desde su carpeta');
       }
@@ -145,10 +148,9 @@ export class InstanceContentService {
     kindValue: unknown,
     nameValue: unknown,
     action: unknown,
+    compact = false,
   ): Promise<readonly InstanceContentEntry[]> {
-    return this.#mutate(async () => {
-      this.assertEditable(await this.store.directoryPathInternal(id));
-      const kind = normalizeInstanceContentKind(kindValue);
+    return this.#mutate(id, kindValue, async (kind) => {
       const name = normalizeInstanceContentName(nameValue);
       const directory = await this.directory(id, kind);
       const source = join(directory, name);
@@ -175,7 +177,7 @@ export class InstanceContentService {
       } else {
         throw new Error('Acción de contenido inválida');
       }
-      return this.list(id, kind);
+      return this.list(id, kind, compact);
     });
   }
 
@@ -194,8 +196,17 @@ export class InstanceContentService {
     return directory || /\.zip$/i.test(name);
   }
 
-  #mutate<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.#queue.then(operation);
+  #mutate<T>(
+    id: string,
+    kindValue: unknown,
+    operation: (kind: InstanceContentKind) => Promise<T>,
+  ): Promise<T> {
+    const result = this.#queue.then(async () => {
+      const root = await this.store.directoryPathInternal(id);
+      this.assertEditable(root);
+      const kind = normalizeInstanceContentKind(kindValue);
+      return kind === 'mods' ? withModInstallLock(root, () => operation(kind)) : operation(kind);
+    });
     this.#queue = result.catch(() => undefined);
     return result;
   }

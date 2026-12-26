@@ -24,6 +24,27 @@
   gap: 12px;
   align-items: start;
 }
+.instances-container[data-ad-ready='false'] > [data-ad-slot='instances'] {
+  display: none !important;
+}
+.instances-container > [data-ad-slot='instances'] {
+  align-self: center;
+  width: 100%;
+  margin: 0;
+}
+.instances-container.list-view > [data-ad-slot='instances'] {
+  max-width: 720px;
+}
+.instances-container > [data-ad-slot='instances'] > a {
+  border-radius: 16px;
+}
+.instances-container > [data-ad-slot='instances'] > a > img {
+  max-height: 190px;
+  object-fit: contain;
+}
+.instances-container > [data-ad-slot='instances'] .battly-sponsored-feedback {
+  flex-wrap: wrap;
+}
 .instances-container.grid-view > .card {
   width: 100% !important;
   overflow: hidden;

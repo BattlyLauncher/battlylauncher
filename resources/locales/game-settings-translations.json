@@ -1,5 +1,21 @@
 {
-  "languages": ["es", "en", "pt", "fr", "de", "it", "ru", "ja", "ar", "zh"],
+  "languages": [
+    "es",
+    "en",
+    "pt",
+    "fr",
+    "de",
+    "it",
+    "ru",
+    "ja",
+    "ar",
+    "zh",
+    "pl",
+    "tr",
+    "ko",
+    "nl",
+    "uk"
+  ],
   "rows": [
     [
       "Sala predeterminada",
@@ -11,7 +27,12 @@
       "Комната по умолчанию",
       "デフォルトの部屋",
       "الغرفة الافتراضية",
-      "默认房间"
+      "默认房间",
+      "Domyślny pokój",
+      "Default odası",
+      "가상 방",
+      "Standaardruimte",
+      "Помилковий номер"
     ],
     [
       "Permitir lista pública",
@@ -23,7 +44,12 @@
       "Разрешить публичное размещение",
       "公開リストを許可する",
       "السماح بالإدراج العام",
-      "允许公开上市"
+      "允许公开上市",
+      "Pozwolić na publikację",
+      "- Halk listesine izin verin",
+      "공개 목록을 허용",
+      "Openbare notering toestaan",
+      "Дозволяється публічне перелік"
     ],
     [
       "Detectar mundos LAN automáticamente",
@@ -35,7 +61,12 @@
       "Автоматическое обнаружение миров LAN",
       "LAN ワールドを自動的に検出",
       "اكتشف عوالم LAN تلقائيًا",
-      "自动检测LAN世界"
+      "自动检测LAN世界",
+      "Automatyczne wykrywanie światów LAN",
+      "LAN dünyalarını otomatik olarak tespit edin",
+      "LAN 세계를 자동으로 발견",
+      "LAN-werelden automatisch detecteren",
+      "Виявляє світ LAN автоматично"
     ],
     [
       "Cerrar la sala al salir de Minecraft",
@@ -47,7 +78,12 @@
       "Закрывать комнату при выходе из Minecraft",
       "Minecraft を出るときは部屋を閉めてください",
       "إغلاق الغرفة عند مغادرة Minecraft",
-      "离开时关闭房间 Minecraft"
+      "离开时关闭房间 Minecraft",
+      "Zamknąć pokój, gdy wychodzisz Minecraft",
+      "Oda yakınındayken Minecraft",
+      "방을 떠날 때 가까운 Minecraft",
+      "Sluit ruimte bij vertrek Minecraft",
+      "Повернення додому Minecraft"
     ],
     [
       "Invitaciones",
@@ -59,7 +95,12 @@
       "Приглашения",
       "招待状",
       "الدعوات",
-      "邀请函"
+      "邀请函",
+      "Zaproszenia",
+      "davetiye",
+      "의논하기",
+      "Uitnodigingen",
+      "запрошення"
     ],
     [
       "Avisos de conexión",
@@ -71,7 +112,12 @@
       "Оповещения о подключении",
       "接続アラート",
       "تنبيهات الاتصال",
-      "连接警报"
+      "连接警报",
+      "Wpisy dotyczące połączeń",
+      "Bağlantı uyarıları",
+      "연결 경고",
+      "Verbindingswaarschuwingen",
+      "Повідомлення про зв'язок"
     ],
     [
       "Unirse automáticamente al chat de voz",
@@ -83,7 +129,12 @@
       "Присоединяйтесь к голосу автоматически",
       "音声を自動的に参加させる",
       "انضم إلى الصوت تلقائيًا",
-      "自动加入语音"
+      "自动加入语音",
+      "Dołącz automatycznie do głosu",
+      "Ses otomatik olarak",
+      "자동으로 음성에 가입",
+      "Stem automatisch verbinden",
+      "Приєднуйтесь до голосу автоматично"
     ],
     [
       "Micrófono silenciado",
@@ -95,7 +146,12 @@
       "Микрофон отключен",
       "マイクがミュートされました",
       "تم كتم صوت الميكروفون",
-      "麦克风静音"
+      "麦克风静音",
+      "Mikrofon muted",
+      "Mikrofon muhtemelen",
+      "마이크로폰 모티드",
+      "Microfoon gedempt",
+      "Мікрофон мути"
     ],
     [
       "Ensordecer el chat de voz",
@@ -107,7 +163,12 @@
       "Оглушить голосовой чат",
       "聴覚障害者のボイスチャット",
       "دردشة صوتية تصم",
-      "聋哑语音聊天"
+      "聋哑语音聊天",
+      "Wycisz czat głosowy",
+      "Sesli sohbeti sustur",
+      "음성 채팅 끄기",
+      "Spraakchat dempen",
+      "Вимкнути звук голосового чату"
     ],
     [
       "Sonidos de conexión del chat de voz",
@@ -119,7 +180,12 @@
       "Звуки подключения к голосовому чату",
       "ボイスチャットの接続音",
       "أصوات اتصال الدردشة الصوتية",
-      "语音聊天连接音效"
+      "语音聊天连接音效",
+      "Dźwięki połączeń głosowych",
+      "Ses bağlantısı ses",
+      "음성 연결 소리",
+      "Geluiden voor spraakverbinding",
+      "Зв'язок звуку"
     ],
     [
       "Mostrar overlay de voz",
@@ -131,7 +197,12 @@
       "Показать наложение динамиков",
       "スピーカーオーバーレイを表示する",
       "إظهار تراكب مكبر الصوت",
-      "显示扬声器叠加层"
+      "显示扬声器叠加层",
+      "Pokaż narzut głośnika",
+      "Konuşmacı Overlay",
+      "스피커 오버레이",
+      "Speakerafbeelding tonen",
+      "Перегляд розмовника Overlay"
     ],
     [
       "Transparencia del overlay",
@@ -143,7 +214,12 @@
       "Прозрачность наложения",
       "オーバーレイの透明度",
       "تراكب الشفافية",
-      "叠加透明度"
+      "叠加透明度",
+      "Nadwyżka przejrzystości",
+      "Şeffaflık Yüklenmesi",
+      "투명성을 극복하기",
+      "Transparantie overlay",
+      "Перевищення прозорості"
     ],
     [
       "Restablecer posición del overlay",
@@ -155,7 +231,12 @@
       "Сбросить положение наложения",
       "オーバーレイ位置をリセット",
       "إعادة ضبط موضع التراكب",
-      "重置叠加位置"
+      "重置叠加位置",
+      "Zmień pozycję narzutu",
+      "Yüzey pozisyonu yeniden düzenle",
+      "다시 위로 위치를 설정",
+      "Overlay positie herstellen",
+      "Реабілітація позиції перекладу"
     ],
     [
       "Estado de conexión",
@@ -167,7 +248,12 @@
       "Статус подключения",
       "接続状態",
       "حالة الاتصال",
-      "连接状态"
+      "连接状态",
+      "Status połączenia",
+      "Bağlantı Durumu",
+      "연결 상태",
+      "Verbindingsstatus",
+      "Статус зв'язку"
     ],
     [
       "Probar conexión",
@@ -179,7 +265,12 @@
       "Тестовое соединение",
       "テスト接続",
       "اتصال الاختبار",
-      "测试连接"
+      "测试连接",
+      "Przyłącze testowe",
+      "Test Bağlantısı",
+      "테스트 연결",
+      "Testverbinding",
+      "Тест зв'язку"
     ],
     [
       "Diagnóstico de Battly Worlds",
@@ -191,7 +282,12 @@
       "Battly Диагностика чемпионата мира",
       "Battly 世界診断",
       "Battly تشخيص العالم",
-      "Battly 世界诊断"
+      "Battly 世界诊断",
+      "Diagnostyka Battly Worlds",
+      "Battly Worlds Diş Hekimliği",
+      "Battly Worlds 진단",
+      "Battly Worlds diagnostiek",
+      "Battly Worlds діагностика"
     ],
     [
       "Pantalla",
@@ -203,7 +299,12 @@
       "Экран",
       "画面",
       "الشاشة",
-      "显示"
+      "显示",
+      "Wyświetl",
+      "gösterim",
+      "의 특징",
+      "Weergave",
+      "Дисплей"
     ],
     [
       "Pantalla de Minecraft",
@@ -215,7 +316,12 @@
       "Экран Minecraft",
       "Minecraftの画面",
       "شاشة Minecraft",
-      "Minecraft 显示"
+      "Minecraft 显示",
+      "Minecraft wyświetlacz",
+      "Minecraft Görüntüleme",
+      "Minecraft 표시",
+      "Minecraft display",
+      "Minecraft видання"
     ],
     [
       "Todas las versiones e instancias",
@@ -227,7 +333,12 @@
       "Все версии и сборки",
       "すべてのバージョンとインスタンス",
       "كل الإصدارات والنسخ",
-      "所有版本和实例"
+      "所有版本和实例",
+      "Wszystkie wersje i instancje",
+      "Tüm versiyonlar ve örnekler",
+      "모든 버전 및 사례",
+      "Alle versies en instanties",
+      "Всі версії та приклади"
     ],
     [
       "Configurar versión",
@@ -239,7 +350,12 @@
       "Настроить версию",
       "バージョンを設定",
       "إعداد الإصدار",
-      "配置版本"
+      "配置版本",
+      "Konfiguracja wersji",
+      "Versiyon ayarları",
+      "버전 설정",
+      "Versie instellen",
+      "Конфігуруйте версію"
     ],
     [
       "Otra versión",
@@ -251,7 +367,12 @@
       "Другая версия",
       "別のバージョン",
       "إصدار آخر",
-      "其他版本"
+      "其他版本",
+      "Inna wersja",
+      "başka versiyonu",
+      "또 다른 버전",
+      "Een andere versie",
+      "Інша версія"
     ],
     [
       "Iniciar Minecraft en pantalla completa",
@@ -263,7 +384,12 @@
       "Запускать Minecraft на весь экран",
       "Minecraftを全画面で起動",
       "تشغيل Minecraft بملء الشاشة",
-      "以全屏模式启动 Minecraft"
+      "以全屏模式启动 Minecraft",
+      "Uruchom Minecraft w pełnym ekranie",
+      "Minecraft Full Screen'de Başlat",
+      "Minecraft 전체 화면에서 시작",
+      "Minecraft starten op volledig scherm",
+      "Початок Minecraft на повній екрані"
     ],
     [
       "Usar una configuración propia para esta selección",
@@ -275,7 +401,12 @@
       "Использовать отдельные настройки для этого выбора",
       "この選択に専用の設定を使用",
       "استخدام إعدادات مخصصة لهذا الاختيار",
-      "为此选择使用自定义设置"
+      "为此选择使用自定义设置",
+      "Użyj własnych ustawień dla tego wyboru",
+      "Bu seçim için özelleştirilmiş ayarları kullanın",
+      "이 선택을 위해 사용자 지정 설정 사용",
+      "Aangepaste instellingen gebruiken voor deze selectie",
+      "Використовуйте налаштування для цього вибору"
     ],
     [
       "Duración predeterminada (horas)",
@@ -287,7 +418,12 @@
       "Длительность по умолчанию (часы)",
       "既定の時間（時間）",
       "المدة الافتراضية (ساعات)",
-      "默认时长（小时）"
+      "默认时长（小时）",
+      "Domyślny czas trwania (godziny)",
+      "Default duruş (saatlar)",
+      "기본 기간 (시간)",
+      "Standaard duur (uren)",
+      "Понятна тривалість (годинний час)"
     ],
     [
       "Conexión y diagnóstico",
@@ -299,7 +435,12 @@
       "Подключение и диагностика",
       "接続と診断",
       "الاتصال والتشخيص",
-      "连接与诊断"
+      "连接与诊断",
+      "Podłączenie i diagnostyka",
+      "Bağlantı ve Diagnostik",
+      "연결 및 진단",
+      "Verbinding en diagnose",
+      "Зв'язок і діагностика"
     ],
     [
       "Copiar diagnóstico",
@@ -311,7 +452,12 @@
       "Копировать диагностику",
       "診断をコピー",
       "نسخ التشخيص",
-      "复制诊断"
+      "复制诊断",
+      "Diagnostyka kopii",
+      "Diagnostik kopyaları",
+      "복사 진단",
+      "Kopiëren van diagnostiek",
+      "Копія діагностики"
     ]
   ]
 }

@@ -1,5 +1,6 @@
 import { formatPlayVersion } from '../../shared/minecraft/play-version-presentation';
 import { worldsPreferences } from './worlds-preferences';
+import { hostStatus } from './worlds-host-status';
 import { prepareWorldsPlayRequest } from './worlds-launch';
 import { mountWorldsConnectionDialog } from './worlds-connection-dialog';
 import { matchesWorldsVersion, parseWorldsVersion } from '../../shared/social/worlds-version';
@@ -159,7 +160,7 @@ export function bindBattlyWorlds(
                     />${worldsIcon('invite')}
                   </div>
                   <strong>Comparte desde el overlay</strong
-                  ><span>Abre Battly Worlds en Minecraft, crea la sala e invita a tus amigos.</span>
+                  ><span>Los invitados podrán descargar tus mods y paquetes de recursos desde Modrinth y CurseForge.</span>
                 </li>
               </ol>
               <button
@@ -389,12 +390,13 @@ export function bindBattlyWorlds(
     el('[data-connection-open]').hidden = snapshot.state !== 'joined';
     const active = !['idle', 'error'].includes(snapshot.state);
     el('[data-account]').textContent = snapshot.username;
-    el('[data-session]').hidden =
-      !active || ['starting', 'connecting', 'joined'].includes(snapshot.state);
+    el('[data-session]').hidden = !active ||
+      (!snapshot.hostContent && ['starting', 'connecting'].includes(snapshot.state));
     selectTab(
       dialog.querySelector<HTMLElement>('[data-tab][aria-selected="true"]')?.dataset.tab ||
         'public',
     );
+    const sharing = hostStatus(snapshot.hostContent);
     const labels: Record<string, [string, string]> = {
       starting: ['Preparando BattlyWorlds', 'Estamos preparando la conexión.'],
       scanning: [
@@ -402,16 +404,18 @@ export function bindBattlyWorlds(
         'Entra en tu mundo de Minecraft y selecciona Esc → Abrir en LAN → Iniciar mundo LAN. El código aparecerá automáticamente.',
       ],
       connecting: [
-        'Conectando la sala',
-        'Mantén Battly abierto mientras establecemos la conexión.',
+        sharing?.title ?? 'Conectando la sala',
+        sharing?.help ?? 'Mantén Battly abierto mientras establecemos la conexión.',
       ],
       hosting: [
         'Tu mundo está listo',
-        'Comparte el código o invita a un amigo. Mantén el mundo abierto en LAN y Battly en ejecución.',
+        sharing?.help ?? 'Comparte el código o invita a un amigo. Mantén el mundo abierto en LAN y Battly en ejecución.',
       ],
       joined: [
         'Conexión con la sala preparada',
-        'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.',
+        snapshot.sharedContentId
+          ? 'Abre la conexión para comprobar los archivos que comparte el anfitrión.'
+          : 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.',
       ],
     };
     const status = labels[snapshot.state];
@@ -530,7 +534,9 @@ export function bindBattlyWorlds(
   }
 
   async function refresh(): Promise<void> {
-    if (document.body.dataset.simpleMode === 'true' && !dialog.open) {return;}
+    if (document.body.dataset.simpleMode === 'true' && !dialog.open) {
+      return;
+    }
     if (busy || refreshing || (!dialog.open && Date.now() - lastRefresh < 15000)) {
       return;
     }
@@ -626,29 +632,43 @@ export function bindBattlyWorlds(
       el(`[data-tab="${tab}"]`).focus();
     };
   }
-  const launchVersion = async (raw: string, instanceId?: string): Promise<void> => {
+  const launchVersion = async (raw: string, instanceId?: string | null): Promise<void> => {
     if (busy) {
       return;
     }
     if (['preparing', 'running'].includes(document.body.dataset.launchState || '')) {
       connection.close();
       notice(
-        'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.',
+        snapshot?.sharedContentId
+          ? 'Esta sala comparte archivos. Cierra Minecraft y abre la conexión para comprobarlos antes de entrar.'
+          : 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.',
       );
       return;
     }
     const room = snapshot?.code,
+      username = snapshot?.username,
+      contentId = snapshot?.sharedContentId,
       address = snapshot?.address || '';
     const attempt = ++launchAttempt;
     const current = () =>
       attempt === launchAttempt &&
       snapshot?.code === room &&
+      snapshot?.username === username &&
+      snapshot?.version === raw &&
+      snapshot?.sharedContentId === contentId &&
       snapshot?.address === address &&
       snapshot?.state === 'joined';
     busy = true;
+    if (contentId && instanceId !== undefined) {
+      // Closing while getInstances() is pending must cancel this attempt too.
+      connection.preparingContent();
+    }
     render();
     try {
       const target = parseWorldsVersion(raw);
+      if (contentId && (!target || instanceId === '')) {
+        throw new Error('Elige una instancia compatible con los archivos de la sala.');
+      }
       if (target && instanceId !== '') {
         const compatible = (await window.battly.getInstances()).filter((instance) =>
           matchesWorldsVersion(instance, target),
@@ -656,14 +676,37 @@ export function bindBattlyWorlds(
         if (!current()) {
           throw new Error('La sala cambió. Vuelve a entrar antes de iniciar Minecraft.');
         }
-        if (instanceId === undefined && (compatible.length || target.loader !== 'vanilla')) {
-          connection.chooseInstance(compatible);
+        if (
+          instanceId === undefined &&
+          (contentId || compatible.length || target.loader !== 'vanilla')
+        ) {
+          const files = contentId ? await window.battly.getWorldsFiles(contentId) : undefined;
+          if (current()) {
+            connection.chooseInstance(compatible, files);
+          }
           return;
         }
         if (instanceId !== undefined) {
-          const instance = compatible.find((entry) => entry.id === instanceId);
+          let instance = compatible.find((entry) => entry.id === instanceId);
           const port = Number(/^127\.0\.0\.1:(\d{1,5})$/.exec(address)?.[1]);
-          if (!instance || !Number.isInteger(port) || port < 1 || port > 65535) {
+          if (!Number.isInteger(port) || port < 1 || port > 65535) {
+            throw new Error('La dirección de la sala no es válida.');
+          }
+          if (contentId) {
+            try {
+              instance = await window.battly.prepareWorldsInstance(contentId, instanceId);
+            } catch (error) {
+              if (!current()) {
+                return;
+              }
+              const files = await window.battly.getWorldsFiles(contentId);
+              if (current()) {
+                connection.chooseInstance(compatible, files, readable(error));
+              }
+              return;
+            }
+          }
+          if (!current() || !instance || !matchesWorldsVersion(instance, target)) {
             throw new Error('La instancia seleccionada ya no está disponible para esta sala.');
           }
           connection.close();
@@ -731,6 +774,9 @@ export function bindBattlyWorlds(
     }
   };
   window.battly.onWorldsEvent((event) => {
+    if (event.type === 'content-progress' && busy && event.id === snapshot?.sharedContentId) {
+      connection.preparingContent(event.completed, event.total);
+    }
     if (event.type === 'snapshot') {
       if (worldsPreferences().connectionAlerts && event.snapshot.message !== snapshot?.message) {
         notice(event.snapshot.message);

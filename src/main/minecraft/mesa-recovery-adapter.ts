@@ -5,7 +5,10 @@ import { join } from 'node:path';
 import { readBoundedRegularFile, writeFileAtomically } from '../files/atomic-file';
 import type { MesaRuntimeService } from './mesa-runtime-service';
 import { isMesaCompatibleFailure } from './mesa-runtime-service';
-import type { MinecraftLaunchEvent } from '../../shared/minecraft/launch-contract';
+import {
+  isMinecraftClientReadyMessage,
+  type MinecraftLaunchEvent,
+} from '../../shared/minecraft/launch-contract';
 import type {
   MinecraftLauncherAdapter,
   MinecraftLaunchOptions,
@@ -35,6 +38,7 @@ export class MesaRecoveryAdapter implements MinecraftLauncherAdapter {
     const abort = new AbortController();
     let child: MinecraftLaunchHandle | undefined;
     let cancelled = false;
+    let canCancel = true;
     const key = createHash('sha256')
       .update(
         `${options.gameDirectory}|${options.version.customId || options.version.id}|${options.javaPath}`,
@@ -51,6 +55,7 @@ export class MesaRecoveryAdapter implements MinecraftLauncherAdapter {
       const state = await readBoundedRegularFile(statePath, 1024 * 1024)
         .then((text) => (JSON.parse(text.toString('utf8')) as { state: string }).state)
         .catch(() => 'new');
+      abort.signal.throwIfAborted();
       let current = options;
       let attempted = state !== 'new';
       let retrying = false;
@@ -65,23 +70,29 @@ export class MesaRecoveryAdapter implements MinecraftLauncherAdapter {
         let evidence = '';
         let graphicsFailure = false;
         let graphicsReady = false;
+        let listening = true;
         const terminal: MinecraftLaunchEvent[] = [];
         let exit: MinecraftLaunchExit;
         try {
           child = await observeLauncherProcesses(
             () =>
               this.adapter.launch(current, (event) => {
-                if (event.type === 'log') {
+                if (!listening) {
+                  return;
+                }
+                if (event.type === 'log' && !/\[CHAT\]/i.test(event.message)) {
                   evidence = (evidence + '\n' + event.message).slice(-64_000);
                   graphicsFailure ||= isMesaCompatibleFailure(evidence);
-                  graphicsReady ||= /Created:\s*\d+x\d+[^\r\n]*minecraft:textures\/atlas\//.test(
-                    event.message,
-                  );
+                  graphicsReady ||= isMinecraftClientReadyMessage(event.message);
+                } else if (event.type === 'client-ready') {
+                  graphicsReady = true;
                 }
                 if (
                   event.type === 'exit' ||
                   (event.type === 'state' && ['failed', 'exited'].includes(event.state))
                 ) {
+                  // Buffered events still mean this child has already stopped.
+                  canCancel = false;
                   terminal.push(event);
                 } else {
                   emit(event);
@@ -97,6 +108,7 @@ export class MesaRecoveryAdapter implements MinecraftLauncherAdapter {
           }
           exit = await child.completion;
         } catch (error) {
+          canCancel = false;
           const detail = error instanceof Error ? error.message : String(error);
           graphicsFailure ||= isMesaCompatibleFailure(detail);
           if (cancelled || attempted || !graphicsFailure) {
@@ -109,6 +121,14 @@ export class MesaRecoveryAdapter implements MinecraftLauncherAdapter {
           if (!terminal.length) {
             terminal.push({ type: 'exit', ...exit });
           }
+        } finally {
+          listening = false;
+          child = undefined;
+          canCancel = false;
+        }
+        if (graphicsReady && exit.code === 0 && exit.signal === null) {
+          // A fallback graphics context succeeded in this same process.
+          graphicsFailure = false;
         }
         if (retrying) {
           const recovered = !graphicsFailure && (graphicsReady || (!cancelled && exit.code === 0));
@@ -119,22 +139,34 @@ export class MesaRecoveryAdapter implements MinecraftLauncherAdapter {
             );
           }
         }
-        // Minecraft may exit with code 0 after its native GLFW error dialog.
-        // The explicit graphics diagnostic takes precedence over that exit code.
-        if (cancelled || attempted || exit.signal || !graphicsFailure) {
+        // The launch log contains both attempts. Mark only an unresolved error from
+        // this attempt, without changing the process code or the public exit event.
+        const finish = (): MinecraftLaunchExit => {
           terminal.forEach(emit);
-          return exit;
+          return !cancelled && graphicsFailure && exit.code === 0 && exit.signal === null
+            ? { ...exit, openGlStartupFailure: true }
+            : exit;
+        };
+        if (cancelled || attempted || exit.signal || !graphicsFailure) {
+          return finish();
         }
         attempted = true;
         retrying = true;
+        // The first JVM has exited. During the retry we cancel the Mesa download,
+        // not an already completed child whose cancel() would reject the request.
+        canCancel = true;
         // Persist before downloading: failures or app restarts must never loop.
         await save('failed');
+        if (cancelled) {
+          return finish();
+        }
         emit({ type: 'state', state: 'preparing' });
         emit({ type: 'phase', phase: 'mesa-recovery' });
         log(
           'Fallo de OpenGL detectado. Descargando Mesa3D y reparando la compatibilidad gráfica automáticamente…',
         );
         try {
+          abort.signal.throwIfAborted();
           current = await this.runtime.prepare(options, emit, abort.signal);
           abort.signal.throwIfAborted();
         } catch (error) {
@@ -143,20 +175,23 @@ export class MesaRecoveryAdapter implements MinecraftLauncherAdapter {
               `No se pudo preparar Mesa3D: ${error instanceof Error ? error.message : String(error)}`,
             );
           }
-          terminal.forEach(emit);
-          return exit;
+          return finish();
         }
         log(
           'Mesa3D preparado. Reintentando Minecraft una sola vez; el renderizado por software puede reducir los FPS.',
         );
       }
-    })();
+    })().finally(() => {
+      canCancel = false;
+    });
     return {
       completion,
       cancel: () => {
+        if (cancelled || !canCancel || (child && !child.cancel())) {
+          return false;
+        }
         cancelled = true;
         abort.abort();
-        child?.cancel();
         return true;
       },
     };

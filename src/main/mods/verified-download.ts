@@ -12,7 +12,7 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-async function fileDigest(path: string, algorithm: 'sha1' | 'sha512'): Promise<string> {
+export async function fileDigest(path: string, algorithm: 'sha1' | 'sha512'): Promise<string> {
   const digest = createHash(algorithm);
   for await (const chunk of createReadStream(path)) {
     digest.update(chunk as Buffer);
@@ -100,6 +100,7 @@ export class VerifiedDownloader {
     );
     const response = await this.#response(descriptor.url, signal);
     if (!response.ok || !response.body) {
+      await response.body?.cancel().catch(() => undefined);
       throw new Error(`Verified download failed (${response.status})`);
     }
     const contentLength = response.headers.get('content-length');
@@ -109,6 +110,7 @@ export class VerifiedDownloader {
       Number.isFinite(declaredLength) &&
       declaredLength !== descriptor.expectedSize
     ) {
+      await response.body.cancel().catch(() => undefined);
       throw new Error('Verified download size mismatch');
     }
     try {

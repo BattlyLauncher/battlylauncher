@@ -9,7 +9,8 @@ if (!apiRoot || (!standalone && !fs.existsSync(path.join(apiRoot, 'routes/launch
 }
 const output = path.resolve(apiRoot, 'BattlyLauncherPublic/launcher/locales');
 fs.mkdirSync(output, { recursive: true });
-for (const language of require('../resources/locales/interface-translations.json').languages) {
+const { languages } = require('../resources/locales/interface-translations.json');
+for (const language of languages) {
   const source = path.resolve(__dirname, `../src/renderer/i18n/locales/${language}.json`);
   JSON.parse(fs.readFileSync(source, 'utf8'));
   const target = path.join(output, `${language}.json`);
@@ -17,4 +18,4 @@ for (const language of require('../resources/locales/interface-translations.json
   fs.copyFileSync(source, temporary);
   fs.renameSync(temporary, target);
 }
-console.log(`Exported 10 JSON packs to ${output}. No deployment performed.`);
+console.log(`Exported ${languages.length} JSON packs to ${output}. No deployment performed.`);

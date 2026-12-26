@@ -1,0 +1,278 @@
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { lstat, mkdir, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { bypackDownloadUrl, bypackPath } from '../../shared/minecraft/bypack';
+import type { WorldsFilePreview } from '../../shared/social/battly-worlds-contract';
+import { pathExists, readBoundedRegularFile, writeExclusiveAndSync } from '../files/atomic-file';
+import { VerifiedDownloader } from '../mods/verified-download';
+
+interface WorldsFile extends WorldsFilePreview {
+  readonly url: string;
+  readonly sha256: string;
+  readonly digest: string;
+  readonly enabled: boolean;
+}
+
+export interface WorldsContent {
+  readonly version: 1;
+  readonly id: string;
+  readonly files: readonly WorldsFile[];
+}
+
+function invalid(): never {
+  throw new Error('La lista de mods y paquetes de recursos de la sala no es válida.');
+}
+
+function catalogUrl(file: WorldsFile): string {
+  const { url, provider, name, kind } = file;
+  if (
+    typeof name !== 'string' ||
+    name.length > 200 ||
+    name.startsWith('.') ||
+    /[/\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name) ||
+    !name.toLowerCase().endsWith(kind === 'mod' ? '.jar' : '.zip') ||
+    typeof url !== 'string' ||
+    url.length > 2048 ||
+    /[\\#\p{Cc}]/u.test(url)
+  ) {
+    invalid();
+  }
+  try {
+    bypackPath(name);
+    const parsed = new URL(bypackDownloadUrl(url, provider));
+    if (
+      !parsed.pathname.startsWith(provider === 'modrinth' ? '/data/' : '/files/') ||
+      /%(?:2f|5c)/i.test(parsed.pathname)
+    ) {
+      invalid();
+    }
+    // ForgeCDN's legacy edge URL redirects to this fixed endpoint.
+    if (parsed.hostname === 'edge.forgecdn.net') {
+      parsed.hostname = 'mediafilez.forgecdn.net';
+    }
+    return parsed.href;
+  } catch {
+    return invalid();
+  }
+}
+
+export function isWorldsContentId(id: unknown): id is string {
+  return typeof id === 'string' && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
+}
+
+export function parseWorldsContent(raw: unknown): WorldsContent | undefined {
+  if (raw === null || raw === undefined) {
+    return undefined;
+  }
+  const { version, id, files } = raw as WorldsContent;
+  if (
+    version !== 1 ||
+    !isWorldsContentId(id) ||
+    !Array.isArray(files) ||
+    !files.length ||
+    files.length > 240
+  ) {
+    invalid();
+  }
+  const seen = new Set<string>();
+  let total = 0;
+  const checked = files.map((file: WorldsFile) => {
+    if (
+      !file ||
+      (file.kind !== 'mod' && file.kind !== 'pack') ||
+      (file.provider !== 'modrinth' && file.provider !== 'curseforge') ||
+      typeof file.enabled !== 'boolean' ||
+      (file.kind === 'mod' && file.enabled) ||
+      typeof file.sha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(file.sha256) ||
+      seen.has(file.sha256) ||
+      typeof file.digest !== 'string' ||
+      !(file.provider === 'modrinth' ? /^[a-f0-9]{128}$/ : /^[a-f0-9]{40}$/).test(file.digest) ||
+      !Number.isSafeInteger(file.size) ||
+      file.size < 1 ||
+      file.size > 256 * 1024 ** 2 ||
+      (total += file.size) > 1024 ** 3
+    ) {
+      invalid();
+    }
+    seen.add(file.sha256);
+    const { kind, name, size, provider, sha256, digest, enabled } = file;
+    return { kind, name, size, provider, sha256, digest, enabled, url: catalogUrl(file) };
+  });
+  return { version, id, files: checked };
+}
+
+function mismatch(): never {
+  throw new Error(
+    'Los mods o paquetes de recursos de esta instancia no coinciden con los de la sala. Crea una instancia nueva para este mundo.',
+  );
+}
+
+async function checkDirectory(directory: string): Promise<void> {
+  const info = await lstat(directory);
+  if (!info.isDirectory() || info.isSymbolicLink()) {
+    mismatch();
+  }
+}
+
+async function identify(
+  path: string,
+  candidates: readonly WorldsFile[],
+  signal?: AbortSignal,
+): Promise<WorldsFile> {
+  const info = await lstat(path);
+  const possible = candidates.filter((file) => file.size === info.size);
+  if (!info.isFile() || info.isSymbolicLink() || !possible.length) {
+    mismatch();
+  }
+  const sha256 = createHash('sha256');
+  const sha512 = possible.some((file) => file.provider === 'modrinth')
+    ? createHash('sha512')
+    : null;
+  const sha1 = possible.some((file) => file.provider === 'curseforge') ? createHash('sha1') : null;
+  let size = 0;
+  for await (const chunk of createReadStream(path, { end: info.size, signal })) {
+    const bytes = chunk as Buffer;
+    size += bytes.length;
+    sha256.update(bytes);
+    sha512?.update(bytes);
+    sha1?.update(bytes);
+  }
+  const hash = sha256.digest('hex');
+  const found = possible.find((file) => file.sha256 === hash);
+  if (
+    !found ||
+    size !== info.size ||
+    (found.provider === 'modrinth' ? sha512 : sha1)?.digest('hex') !== found.digest
+  ) {
+    mismatch();
+  }
+  return found;
+}
+
+/** Only called inside InstanceStore's fresh staging directory, after local consent. */
+export async function populateWorldsContent(
+  content: WorldsContent,
+  staging: string,
+  signal: AbortSignal,
+  progress?: (completed: number) => void,
+): Promise<void> {
+  signal.throwIfAborted();
+  await checkDirectory(staging);
+  await mkdir(join(staging, 'mods'));
+  await mkdir(join(staging, 'resourcepacks'));
+  const packs = ['vanilla'];
+  const downloader = new VerifiedDownloader({
+    fetchImplementation: async (input, init) => {
+      const response = await fetch(input, { ...init, credentials: 'omit', redirect: 'error' });
+      if (response.status !== 200 || response.redirected) {
+        await response.body?.cancel();
+        throw new Error('El catálogo no ha devuelto el archivo solicitado.');
+      }
+      return response;
+    },
+  });
+  for (const [index, file] of content.files.entries()) {
+    signal.throwIfAborted();
+    const mod = file.kind === 'mod';
+    // The catalog name is for display only. Match Mobile's collision-free local names.
+    const filename = file.sha256 + (mod ? '.jar' : '.zip');
+    const target = join(staging, mod ? 'mods' : 'resourcepacks', filename);
+    try {
+      await downloader.download(
+        {
+          url: file.url,
+          expectedSize: file.size,
+          ...(file.provider === 'modrinth'
+            ? { expectedSha512: file.digest }
+            : { expectedSha1: file.digest }),
+        },
+        target,
+        AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
+      );
+      await identify(target, [file], signal);
+    } catch {
+      signal.throwIfAborted();
+      throw new Error(`No se pudo descargar o verificar «${file.name}». Vuelve a intentarlo.`);
+    }
+    if (file.enabled) {
+      packs.push('file/' + filename);
+    }
+    progress?.(index + 1);
+  }
+  signal.throwIfAborted();
+  if (packs.length > 1) {
+    await writeExclusiveAndSync(
+      join(staging, 'options.txt'),
+      'resourcePacks:' + JSON.stringify(packs) + '\n',
+    );
+  }
+  signal.throwIfAborted();
+}
+
+async function activePacks(directory: string): Promise<string[]> {
+  const options = join(directory, 'options.txt');
+  if (!(await pathExists(options))) {
+    return [];
+  }
+  try {
+    const text = (await readBoundedRegularFile(options, 1024 ** 2)).toString('utf8');
+    const value = /^resourcePacks:(.*)$/m.exec(text)?.[1];
+    const packs: unknown = JSON.parse(value ?? '[]');
+    if (!Array.isArray(packs) || packs.some((pack) => typeof pack !== 'string')) {
+      mismatch();
+    }
+    return (packs as string[])
+      .filter((pack) => pack.startsWith('file/') || /\.zip$/i.test(pack))
+      .map((pack) => pack.replace(/^file\//, ''));
+  } catch {
+    return mismatch();
+  }
+}
+
+/** Existing installations can use the original catalog names or a player's own names. */
+export async function verifyWorldsContent(
+  content: WorldsContent,
+  directory: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  signal?.throwIfAborted();
+  await checkDirectory(directory);
+  const names = new Map<string, string>();
+  for (const kind of ['mod', 'pack'] as const) {
+    const folder = join(directory, kind === 'mod' ? 'mods' : 'resourcepacks');
+    const expected = content.files.filter((file) => file.kind === kind);
+    if (!(await pathExists(folder))) {
+      if (expected.length) {
+        mismatch();
+      }
+      continue;
+    }
+    await checkDirectory(folder);
+    for (const entry of await readdir(folder, { withFileTypes: true })) {
+      signal?.throwIfAborted();
+      if (entry.isSymbolicLink()) {
+        mismatch();
+      }
+      if (!entry.name.toLowerCase().endsWith(kind === 'mod' ? '.jar' : '.zip')) {
+        continue;
+      }
+      const file = await identify(join(folder, entry.name), expected, signal);
+      names.set(file.sha256, entry.name);
+      expected.splice(expected.indexOf(file), 1);
+    }
+    if (expected.length) {
+      mismatch();
+    }
+  }
+  const enabled = content.files.filter((file) => file.enabled);
+  const active = await activePacks(directory);
+  signal?.throwIfAborted();
+  if (
+    active.length !== enabled.length ||
+    enabled.some((file, i) => names.get(file.sha256) !== active[i])
+  ) {
+    mismatch();
+  }
+}

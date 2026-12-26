@@ -1,4 +1,5 @@
 import { mountWorldsFriendPicker } from './worlds-friend-picker';
+import { hostStatus } from './worlds-host-status';
 import { decorateWorldsButtons } from './worlds-icons';
 import { parseWorldsVersion } from '../../shared/social/worlds-version';
 import type { WorldsOverlayApi } from '../../shared/social/worlds-overlay-api';
@@ -48,7 +49,9 @@ let summaryRoom = '';
 let summaryUntil = 0;
 let summaryTimer: ReturnType<typeof setTimeout> | undefined;
 function updateRoomSummary(value: WorldsSnapshot): void {
-  const room = ['hosting', 'joined'].includes(value.state) ? value.code : '';
+  const room = value.hostContent === 'failed'
+    ? 'failed'
+    : ['hosting', 'joined'].includes(value.state) ? value.code : '';
   if (room === summaryRoom) {
     return;
   }
@@ -62,13 +65,17 @@ function updateRoomSummary(value: WorldsSnapshot): void {
 }
 window.addEventListener('beforeunload', () => clearTimeout(summaryTimer));
 function showCompactRoom(): void {
+  const failed = snapshot?.hostContent === 'failed';
   el('[data-room-summary]').hidden =
     lanPrompt ||
     !snapshot ||
-    ['idle', 'error'].includes(snapshot.state) ||
+    snapshot.state === 'idle' ||
+    (snapshot.state === 'error' && !failed) ||
     (!!summaryRoom && Date.now() >= summaryUntil);
   el('[data-compact-state]').textContent = el('[data-status]').textContent;
   el('[data-compact-code]').textContent = snapshot?.code || '';
+  el('[data-compact-error]').hidden = !failed;
+  el('[data-compact-error]').textContent = failed ? (snapshot?.message ?? '') : '';
 }
 api.onLanPrompt((visible) => {
   lanPrompt = visible;
@@ -95,18 +102,22 @@ document.addEventListener('keydown', (event) => {
   respondLan(key === 'y');
 });
 function render(value: WorldsSnapshot): void {
+  if (snapshot?.hostContent === 'failed' && !value.message) {
+    note('');
+  }
   snapshot = value;
   updateRoomSummary(value);
   extras.update(value);
   const active = !['idle', 'error'].includes(value.state);
+  const sharing = hostStatus(value.hostContent);
   el('[data-status]').textContent = {
     idle: 'Tu mundo con amigos',
     starting: 'Preparando la sala…',
     scanning: 'Esperando el mundo LAN',
-    connecting: 'Conectando…',
+    connecting: sharing?.title ?? 'Conectando…',
     hosting: 'Tu sala está abierta',
     joined: 'Conexión con la sala preparada',
-    error: 'No se pudo conectar',
+    error: sharing?.title ?? 'No se pudo conectar',
   }[value.state];
   showCompactRoom();
   const roomVersion = parseWorldsVersion(value.version || version);
@@ -118,12 +129,13 @@ function render(value: WorldsSnapshot): void {
   el('[data-address]').hidden = !manualAddress;
   el('[data-address]').textContent = manualAddress;
   el('[data-public-help]').hidden = value.state === 'hosting';
-  el('[data-help]').textContent =
-    value.state === 'joined'
+  el('[data-help]').hidden = value.hostContent === 'failed';
+  el('[data-help]').textContent = sharing?.help ??
+    (value.state === 'joined'
       ? 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.'
       : value.state === 'hosting'
         ? 'Comparte el código o invita a tus amigos. Mantén el mundo abierto.'
-        : 'En Minecraft: Esc → Abrir en LAN → Iniciar mundo LAN. Battly detectará el mundo automáticamente.';
+        : 'En Minecraft: Esc → Abrir en LAN → Iniciar mundo LAN. Battly detectará el mundo automáticamente.');
   el('[data-host]').hidden = active;
   el('[data-join]').hidden = active;
   el<HTMLButtonElement>('[data-leave]').disabled = !active || busy;

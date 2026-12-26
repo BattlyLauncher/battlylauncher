@@ -12,7 +12,9 @@ export async function installLaunchJava(
   service: Pick<ManagedJavaRuntimeService, 'subscribe' | 'install'>,
   major: ManagedJavaMajor,
   emit: MinecraftLaunchEventSink,
+  signal?: AbortSignal,
 ): Promise<unknown> {
+  signal?.throwIfAborted();
   let phase = '';
   const unsubscribe = service.subscribe((progress) => {
     if (progress.major !== major) {
@@ -31,6 +33,7 @@ export async function installLaunchJava(
     if (progress.phase === 'download') {
       emit({
         type: 'progress',
+        unit: 'bytes',
         current: progress.completedBytes,
         total: progress.totalBytes,
         item: progress.current,
@@ -38,7 +41,7 @@ export async function installLaunchJava(
     }
   });
   try {
-    return await service.install(major);
+    return await service.install(major, 'mojang', signal);
   } finally {
     unsubscribe();
   }

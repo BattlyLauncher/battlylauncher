@@ -23,7 +23,7 @@ export function redactLogText(value: string): string {
       '$1"[REDACTED]"',
     )
     .replace(/(?:https?|mongodb(?:\+srv)?):\/\/[^\s]+/gi, '[REDACTED_URL]')
-    .replace(/\b(?:token|password|secret|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi, '[REDACTED]')
+    .replace(/\b(?:(?:(?:access|client|refresh)[_-]?)?token|password|secret|api[_-]?key)\s*[:=]\s*[^\s,;]+/gi, '[REDACTED]')
     .replace(/\/(?:home|Users)\/[^\s]+/g, '[REDACTED_PATH]')
     .replace(bearerPattern, 'Bearer [REDACTED]')
     .replace(jwtPattern, '[REDACTED_TOKEN]')

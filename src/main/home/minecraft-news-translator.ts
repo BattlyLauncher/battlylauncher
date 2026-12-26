@@ -13,6 +13,11 @@ const languages: Readonly<Record<string, string>> = {
   ru: 'ru',
   ja: 'ja',
   ar: 'ar',
+  ko: 'ko',
+  nl: 'nl',
+  pl: 'pl',
+  tr: 'tr',
+  uk: 'uk',
   zh: 'zh-CN',
 };
 const MAX_CHUNK = 4000;

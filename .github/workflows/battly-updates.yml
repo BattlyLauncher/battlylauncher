@@ -98,6 +98,9 @@ jobs:
           node-version: '22.22.3'
           cache: npm
       - run: npm ci
+      - name: Fetch immutable 3.1.2 installer inputs for patch verification
+        if: needs.plan.outputs.type == 'patch' && needs.plan.outputs.baseTag == 'v3.1.2'
+        run: git fetch --no-tags --no-recurse-submodules --depth=1 origin 790ef192714f6ae77ba527dd8628f3766e8b0c37
       - name: Select isolated dry-run repository
         run: node "public scripts/prepare-ci-repository.cjs"
       - name: Reproducible manifest timestamp
@@ -125,8 +128,10 @@ jobs:
             sudo chown root:root node_modules/electron/dist/chrome-sandbox
             sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
             xvfb-run -a node "public scripts/patch-electron-smoke.cjs"
+            xvfb-run -a node "public scripts/patch-feature-tests.cjs" --electron
           else
             node "public scripts/patch-electron-smoke.cjs"
+            node "public scripts/patch-feature-tests.cjs" --electron
           fi
       - name: Generate signed patch assets
         if: needs.plan.outputs.type == 'patch'

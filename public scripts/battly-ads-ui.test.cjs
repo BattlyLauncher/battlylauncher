@@ -14,7 +14,19 @@ app
     const widget = await build({
       stdin: {
         contents:
-          "import { mountBattlyAds } from './src/renderer/ui/battly-ads'; mountBattlyAds();",
+          `import { mountBattlyAds } from './src/renderer/ui/battly-ads';
+           import { replaceInstanceContent } from './src/renderer/ui/instance-ad';
+           window.renderCards = (count) => {
+             const cards = document.createDocumentFragment();
+             for (let n = 0; n < count; n++) {
+               const card = document.createElement('div');
+               card.dataset.instanceCard = n;
+               card.textContent = 'Instancia ' + n;
+               cards.append(card);
+             }
+             replaceInstanceContent(document.querySelector('[data-instances-list]'), cards);
+           };
+           mountBattlyAds();`,
         resolveDir: root,
       },
       bundle: true,
@@ -23,6 +35,9 @@ app
       platform: 'browser',
     });
     const style = await fs.readFile(path.join(root, 'src/renderer/ui/battly-ads.css'), 'utf8');
+    const instances = await fs.readFile(path.join(root, 'src/renderer/styles/instance-library.css'), 'utf8');
+    const html = await fs.readFile(path.join(root, 'src/renderer/index.html'), 'utf8');
+    const list = html.match(/<div\s+class="instances-container grid-view"[^>]+>[\s\S]*?<\/div>/)[0];
     const window = new BrowserWindow({
       show: false,
       useContentSize: true,
@@ -39,11 +54,12 @@ app
             section{padding:1rem;border:1px solid #344860;border-radius:12px;margin-bottom:1rem}
             body[data-panel="home"] [data-fixture-panel="mods"], body[data-panel="mods"] [data-fixture-panel="home"]{display:none}
             ${style}
+            ${instances}
             </style><body data-panel="home" data-accounts="ready" data-battly-plus="false">
               <section data-fixture-panel="home"><h2>Inicio</h2><p>Últimas novedades de Battly</p><aside class="battly-sponsored" data-ad-slot="home" hidden></aside></section>
               <section data-fixture-panel="mods"><h2>Battly Mods</h2><p>Catálogo de contenido</p><aside class="battly-sponsored" data-ad-slot="mods" hidden></aside></section>
               <section data-panel-view="music"><h2>Para ti</h2><div data-ad-surface hidden><aside class="battly-sponsored" data-ad-slot="music" hidden></aside></div></section>
-              <div class="modal" aria-modal="true" hidden><h2>Instancias</h2><aside class="battly-sponsored" data-ad-slot="instances" hidden></aside></div>
+              <div class="modal" aria-modal="true" hidden><h2>Instancias</h2>${list}</div>
               <dialog id="worlds"><h2>Battly Worlds</h2><section data-ad-surface hidden><h3>Salas públicas</h3><aside class="battly-sponsored" data-ad-slot="worlds" hidden></aside></section></dialog>
             </body></html>`),
       );
@@ -78,8 +94,9 @@ app
                     ctx.fillRect(0, 0, canvas.width, canvas.height);
                     ctx.fillStyle = '#f9c841';
                     ctx.fillRect(canvas.width * .8, 0, canvas.width * .2, canvas.height);
-                    const id = ['music', 'worlds'].includes(slot) ? 'shared-creative' : slot;
-                    return { id, title: 'Construye tu próximo mundo', description: 'Creatividad de prueba de Battly Ads', image: canvas.toDataURL(), target: 'https://example.com/', clickUrl: 'https://battlylauncher.com/api/ad/click/demo?v=fixture-' + slot, view: 'test-' + slot };
+                    const id = slot === 'instances' ? qa.instanceId ?? 'first' : ['music', 'worlds'].includes(slot) ? 'shared-creative' : slot;
+                    const layoutType = slot === 'instances' ? 'image-only' : 'text-image';
+                    return { id, layoutType, title: 'Construye tu próximo mundo', description: 'Creatividad de prueba de Battly Ads', image: canvas.toDataURL(), target: 'https://example.com/', clickUrl: 'https://battlylauncher.com/api/ad/click/demo?v=fixture-' + slot, view: 'test-' + slot };
                 },
                 recordBattlyAdView: async view => {
                     qa.views.push(view);
@@ -148,8 +165,35 @@ app
       `);
       assert.equal((await state()).offers.length, 3, 'Battly+ never requests the additional slots');
       await run(`document.body.dataset.battlyPlus = 'false';`);
+      assert.equal((await state()).offers.length, 3, 'No instance offer until there are results');
+      await run(`
+        window.cards = document.querySelector('[data-instances-list]');
+        cards.style.width = '936px';
+        window.ad = cards.querySelector('[data-ad-slot="instances"]');
+        window.gap = () => [...cards.children].indexOf(ad);
+        renderCards(12);
+      `);
       assert.equal((await state()).offers.at(-1), 'instances');
       await renderImage('instances');
+      const start = await run('gap()');
+      assert.ok(start > 0 && start < 12 && start % 4 <= 1, 'Keep instance order without grid holes');
+      assert.ok(await run('ad.clientWidth === 3 * cards.firstElementChild.clientWidth + 24'));
+      await run(`renderCards(12);`);
+      assert.equal(await run('gap()'), start, 'Filtering should keep a valid position stable');
+      for (const [width, span] of [[748, 3], [556, 2], [360, 1], [936, 3]]) {
+        await run(`cards.style.width = '${width}px'`);
+        assert.ok(await run(`cards.scrollWidth === cards.clientWidth && ad.style.gridColumn === 'span ${span}'`));
+      }
+      await run(`cards.classList.replace('grid-view', 'list-view');renderCards(5)`);
+      assert.ok(await run('gap() > 0 && gap() < 5 && ad.clientWidth <= 720'));
+      await run(`ad.querySelector('button').click(); renderCards(0)`);
+      assert.equal(await run('ad.offsetHeight'), 0, 'No banner on empty searches');
+      await run(`cards.classList.replace('list-view', 'grid-view'); renderCards(1)`);
+      assert.equal(await run('gap()'), 1, 'One visible instance remains first');
+      await run(`ad.querySelector('.battly-sponsored-feedback button').click();renderCards(12)`);
+      assert.ok(await run('ad.querySelector("a") !== null && cards.contains(ad)'));
+      assert.equal((await state()).offers.filter(slot => slot === 'instances').length, 1);
+      const beforeReopen = await run('gap()');
       await run(`
         document.querySelector('.modal').hidden = true;
         document.querySelector('.modal').classList.remove('is-active');
@@ -202,6 +246,17 @@ app
         document.querySelector('.modal').classList.add('is-active');
       `);
       assert.ok(await run(`!document.querySelector('[data-ad-slot="instances"]').hidden`), 'Other ads remain available in the session');
+      assert.notEqual(await run('gap()'), beforeReopen, 'Reopening changes placement when possible');
+      const beforeRotation = await run('gap()');
+      await run(`
+        qa.instanceId = 'second';
+        const now = Date.now;
+        Date.now = () => now() + 300001;
+        window.dispatchEvent(new Event('focus'));
+      `);
+      await renderImage('instances');
+      assert.notEqual(await run('gap()'), beforeRotation, 'Rotating creatives changes placement');
+      assert.equal((await state()).offers.filter(slot => slot === 'instances').length, 2);
       console.log('Electron: visibility, no fill, offline, Battly+, and session dismissal checked across placements');
     } finally {
       window.destroy();

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, rm, statfs, writeFile } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import AdmZip from 'adm-zip';
 import type { ServerModpackTarget } from './server-modpack-target';
@@ -10,6 +11,7 @@ import type { ModpackInstallProgressSink } from '../../shared/mods/modpack-insta
 import { writeFileAtomically } from '../files/atomic-file';
 import { VerifiedDownloader } from './verified-download';
 import { validateMrpackDownloadUrl } from './mrpack-download-url';
+import { modpackNetworkError, withTransferDeadline } from './modpack-transfer';
 
 const maximumArchiveBytes = 512 * 1024 * 1024;
 const maximumEntries = 10_000;
@@ -311,36 +313,45 @@ export class MrpackInstaller {
       const totalDownloadBytes = Math.max(1, downloadBytes);
       let completedDownloadBytes = 0;
       for (const file of pack.files) {
+        const name = basename(file.path)
+          .replace(/[\p{Cc}\p{Cf}]/gu, '')
+          .slice(0, 200);
         let lastPercent = -1;
         let lastError: unknown;
         let downloaded = false;
         for (let round = 0; round < 3 && !downloaded; round += 1) {
+          if (round > 0) {
+            await delay(500 * 2 ** (round - 1), undefined, { signal });
+          }
           for (const url of file.downloads) {
             try {
-              const timeout = AbortSignal.timeout(45_000);
-              const downloadSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-              await this.#downloader.download(
-                { url, expectedSize: file.size, expectedSha512: file.sha512 },
-                safeDestination(staging, file.path),
-                downloadSignal,
-                (current) => {
-                  const overall = Math.min(totalDownloadBytes, completedDownloadBytes + current);
-                  const percent = Math.floor((overall / totalDownloadBytes) * 100);
-                  if (percent === lastPercent && current < file.size) {
-                    return;
-                  }
-                  lastPercent = percent;
-                  onProgress?.({
-                    phase: 'downloading-files',
-                    current: overall,
-                    total: totalDownloadBytes,
-                    item: file.path,
-                    message:
-                      round === 0
-                        ? `Descargando ${file.path}`
-                        : `Reintentando ${file.path} (${round + 1}/3)`,
-                  });
-                },
+              await withTransferDeadline(signal, 45_000, (downloadSignal, progress) =>
+                this.#downloader.download(
+                  { url, expectedSize: file.size, expectedSha512: file.sha512 },
+                  safeDestination(staging, file.path),
+                  downloadSignal,
+                  (current) => {
+                    if (current > 0) {
+                      progress();
+                    }
+                    const overall = Math.min(totalDownloadBytes, completedDownloadBytes + current);
+                    const percent = Math.floor((overall / totalDownloadBytes) * 100);
+                    if (percent === lastPercent && current < file.size) {
+                      return;
+                    }
+                    lastPercent = percent;
+                    onProgress?.({
+                      phase: 'downloading-files',
+                      current: overall,
+                      total: totalDownloadBytes,
+                      item: file.path,
+                      message:
+                        round === 0
+                          ? `Descargando ${file.path}`
+                          : `Reintentando ${file.path} (${round + 1}/3)`,
+                    });
+                  },
+                ),
               );
               downloaded = true;
               break;
@@ -354,6 +365,13 @@ export class MrpackInstaller {
           }
         }
         if (!downloaded) {
+          const network = modpackNetworkError(lastError, {
+            timeout: `Se agotó el tiempo de espera al descargar «${name}» del modpack de Modrinth. Vuelve a intentarlo.`,
+            interrupted: `Se interrumpió la conexión al descargar «${name}» del modpack de Modrinth. Vuelve a intentarlo.`,
+          });
+          if (network) {
+            throw network;
+          }
           throw new Error(`No se pudo descargar ${file.path} tras probar todas sus URLs`, {
             cause: lastError,
           });
@@ -394,6 +412,7 @@ export class MrpackInstaller {
           Buffer.from(draft.iconDataUrl.slice(draft.iconDataUrl.indexOf(',') + 1), 'base64'),
         );
       }
+      signal?.throwIfAborted();
       await rename(staging, target);
       onProgress?.({
         phase: 'complete',

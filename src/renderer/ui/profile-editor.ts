@@ -1,3 +1,35 @@
+import { setUiText } from '../i18n/dialog-text';
+
+type Feedback = 'idle' | 'busy' | 'success' | 'saved' | 'error';
+let clearFeedback: ReturnType<typeof setTimeout> | undefined;
+
+export function profileFeedback(form: HTMLFormElement, state: Feedback, message = ''): void {
+  clearTimeout(clearFeedback);
+  const status = form.querySelector<HTMLElement>('[data-profile-customization-status]');
+  const save = form.querySelector<HTMLButtonElement>('[type="submit"]');
+  const label = save?.querySelector<HTMLElement>('[data-save-label]');
+  const busy = state === 'busy';
+  form.dataset.feedback = state;
+  form.setAttribute('aria-busy', String(busy));
+  // Disabled fieldsets disappear from FormData, including the colours in the preview.
+  for (const field of form.querySelectorAll('fieldset')) {
+    field.inert = busy;
+  }
+  const reset = form.querySelector<HTMLButtonElement>('#reset-customization-btn');
+  if (reset) {reset.disabled = busy;}
+  if (save) {save.disabled = busy;}
+  if (label) {
+    setUiText(label, state === 'saved' ? 'Cambios guardados' : 'Guardar cambios');
+  }
+  if (status) {
+    setUiText(status, state === 'saved' && !label ? 'Cambios guardados' : message);
+    status.hidden = !status.textContent;
+  }
+  if (state === 'saved' || state === 'success') {
+    clearFeedback = setTimeout(() => profileFeedback(form, 'idle'), 3000);
+  }
+}
+
 export function mountProfileEditor(root: HTMLElement): void {
   const modal = root.querySelector<HTMLElement>('#b-profile-customization-modal');
   if (!modal) {
@@ -29,7 +61,7 @@ export function mountProfileEditor(root: HTMLElement): void {
         <aside class="profile-editor-preview">
           <span>VISTA PREVIA</span>
           <div data-preview-slot></div>
-          <p>Los cambios se aplican al guardar.</p>
+          <p>El fondo se actualiza al subirlo. Guarda los demás cambios cuando termines.</p>
         </aside>
         <div class="pc2-editor-wrap">
           <fieldset>
@@ -127,7 +159,7 @@ export function mountProfileEditor(root: HTMLElement): void {
                 class="fa-solid fa-check"
                 aria-hidden="true"
               ></i>
-              Guardar cambios
+              <span data-save-label aria-live="polite">Guardar cambios</span>
             </button>
           </footer>
         </div>

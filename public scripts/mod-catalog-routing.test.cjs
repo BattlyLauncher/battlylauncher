@@ -56,3 +56,42 @@ test('CurseForge metadata and assets use the Battly API with the account token',
   );
   assert.equal(calls.length, 3);
 });
+
+test('CurseForge retries a temporary file error but stops on an unavailable file', async (t) => {
+  const statuses = [502, 504, 200, 404];
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    calls.push(url.href);
+    return new Response('fixture', {
+      status: statuses.shift(),
+      headers: { 'Retry-After': '0.001' },
+    });
+  });
+  const proxy = authenticatedCatalogFetch(async () => 'fixture-token');
+  const file = 'https://edge.forgecdn.net/files/1234/567/test%20file.zip';
+  assert.equal((await proxy(file)).status, 200);
+  assert.equal(calls.length, 3);
+  assert.equal((await proxy(file)).status, 404);
+  assert.equal(calls.length, 4);
+  assert.equal(new Set(calls).size, 1);
+  assert.equal(
+    new URL(calls[0]).searchParams.get('url'),
+    'https://mediafilez.forgecdn.net/files/1234/567/test%20file.zip',
+  );
+  await assert.rejects(proxy('https://edge.forgecdn.net.example.org/files/a.zip'), /Invalid catalog/);
+  assert.equal(calls.length, 4);
+});
+
+test('cancelling while the catalog is busy prevents further file downloads', async (t) => {
+  const controller = new AbortController();
+  const download = t.mock.method(globalThis, 'fetch', async () => {
+    controller.abort();
+    return new Response('busy', { status: 502 });
+  });
+  const proxy = authenticatedCatalogFetch(async () => 'fixture-token');
+  await assert.rejects(
+    proxy('https://edge.forgecdn.net/files/1234/567/test.zip', { signal: controller.signal }),
+    { name: 'AbortError' },
+  );
+  assert.equal(download.mock.callCount(), 1);
+});

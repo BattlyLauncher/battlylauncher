@@ -17,7 +17,7 @@ import {
   startHorizon,
 } from './minecraft/horizon-service';
 import { ensureMinecraftJava, resolveMinecraftJava } from './minecraft/minecraft-java-selection';
-import { minecraftServerAddress, parseMinecraftServerAddress } from '../shared/minecraft/server-address';
+import { minecraftServerAddress } from '../shared/minecraft/server-address';
 import { BattlyClientUpdates } from './minecraft/battly-client-updates';
 import type {
   BattlyClientBuild,
@@ -38,6 +38,7 @@ import { supportInstance, supportInstanceDraft, supportJava, supportRuntime, sup
 import { battlyServiceAccount, type AccountCollection } from '../shared/accounts/account';
 import { remoteGameFrame, remoteGameTap, streamMinecraft } from './social/remote-game';
 import { streamLauncher, navigateSupportLauncher } from './social/remote-launcher';
+import { serverDiagnostics } from './social/remote-server-logs';
 import { redactSupportText } from './diagnostics/redaction';
 import { remoteOperationContext } from './social/remote-operation-context';
 import {
@@ -47,6 +48,12 @@ import {
   worldsLanAgentPath,
 } from './minecraft/worlds-lan-launch';
 import { MinecraftClientReadyObserver } from './minecraft/client-ready-observer';
+import { LaunchReportState } from './minecraft/launch-report-state';
+import {
+  SodiumDriverMonitor,
+  stopForSodiumRepair,
+  type SodiumRepairTarget,
+} from './minecraft/sodium-driver-monitor';
 import { DesktopUsageClient } from './mybattly/usage-history';
 let desktopUsageHistory: DesktopUsageClient | undefined;
 function usageHistory(): DesktopUsageClient {
@@ -235,7 +242,7 @@ import {
   minecraft32BitNotice,
   is32BitArchitecture,
 } from '../shared/minecraft/platform-compatibility';
-import { chmod, readdir } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { pathExists, readBoundedRegularFile, writeFileAtomically } from './files/atomic-file';
 import { readBoundedUploadFile } from './files/read-upload-file';
 import { readBoundedResponse } from './network/read-bounded-response';
@@ -284,12 +291,11 @@ import { BattlyWorldsService } from './social/battly-worlds-service';
 import { TerracottaRuntime } from './social/terracotta-runtime';
 import { SupportConsentRequests } from './social/support-consent';
 import { normalizeWorldsAction } from '../shared/social/battly-worlds-contract';
-import { matchesWorldsVersion, parseWorldsVersion } from '../shared/social/worlds-version';
-import { setTimeout as delay } from 'node:timers/promises';
+import { joinWorldsForSupport } from './social/worlds-support-join';
 import { InstanceArtworkCache } from './minecraft/instance-artwork-cache';
 import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { spawn as spawnChild } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -398,6 +404,7 @@ import {
 } from './auth/battly-password-provider';
 import { BattlyGoogleProvider } from './auth/battly-google-provider';
 import { MicrosoftProvider } from './auth/microsoft-provider';
+import { MicrosoftSessionService } from './auth/microsoft-session';
 import { createBattlyConfigClient } from './config/battly-config';
 import { battlyResourceUrls } from './config/battly-config';
 import { RemoteJsonClient } from './config/remote-json-client';
@@ -428,7 +435,7 @@ import {
   type InstanceSafeModeContext,
 } from './minecraft/instance-safe-mode-service';
 import { LauncherService } from './minecraft/launcher-service';
-import { LaunchLogService } from './minecraft/launch-log-service';
+import { LaunchLogService, type LaunchLogSession } from './minecraft/launch-log-service';
 import {
   minecraftServerFromLog,
   minecraftLanPortFromLog,
@@ -462,6 +469,7 @@ import { ModrinthClient } from './mods/modrinth-client';
 import { RecommendedMods } from './mods/recommended-mods';
 import { ModrinthModpackInstaller } from './mods/modrinth-modpack-installer';
 import { MrpackInstaller } from './mods/mrpack-installer';
+import { ModpackNetworkError } from './mods/modpack-transfer';
 import { CurseForgeModpackInstaller } from './mods/curseforge-modpack-installer';
 import { CurseForgeCatalog } from './mods/curseforge-catalog';
 import {
@@ -555,6 +563,7 @@ import { ServerSharingService } from './servers/server-sharing-service';
 import { battlyTunnelRuntimeOptions } from './servers/battly-tunnel-runtime';
 import { normalizeSkinId } from '../shared/skins/skin-contract';
 import { SkinService } from './skins/skin-service';
+import { CosmeticsService } from './skins/cosmetics-service';
 import { ThemeService } from './themes/theme-service';
 import { normalizeThemeId } from '../shared/themes/theme-contract';
 import { battlyProtocolAction, battlyProtocolArgument } from './battly-protocol';
@@ -578,6 +587,8 @@ const splashPath = join(__dirname, '..', 'renderer', 'splash.html');
 const rendererUrl = pathToFileURL(rendererPath).toString();
 let accountStoreContext: { readonly store: AccountStore; readonly writable: boolean } | undefined;
 let authCoordinator: AuthCoordinator | undefined;
+let microsoftProvider: MicrosoftProvider | undefined;
+let microsoftSessions: MicrosoftSessionService | undefined;
 let minecraftCoreRuntime: MinecraftCoreRuntime | undefined;
 let instanceStore: InstanceStore | undefined;
 let customClientCatalog: RemoteJsonClient<readonly BattlyCustomClient[]> | undefined;
@@ -597,9 +608,69 @@ let cancelSelectedLaunch = (): boolean => false;
 const activeLaunchDirectories = new Map<symbol, { path: string; safeMode: boolean }>();
 const runningMinecraftGames = new Map<
   symbol,
-  { pid: number; version: string; server: string | null; lan: boolean; nativeHorizon: boolean }
+  { pid: number; version: string; directory: string; server: string | null; lan: boolean; nativeHorizon: boolean }
 >();
 let worldsLaunchId: symbol | undefined;
+let pendingSodiumRepair: SodiumRepairTarget | undefined;
+
+function monitorSodiumDriver(
+  launchId: symbol,
+  launchReport: LaunchReportState,
+  sender: Electron.WebContents,
+  log: LaunchLogSession,
+  gameDirectory: string,
+  instanceId: string | null,
+  launchRequest?: PlayVersionLaunchRequest,
+): SodiumDriverMonitor {
+  return new SodiumDriverMonitor(async (sodiumDriverLog) => {
+    if (launchReport.cancelled || selectedLaunchId !== launchId || sender.isDestroyed()) {
+      return false;
+    }
+    try {
+      const report = await resolveCrashAnalysisService().analyze({
+        exit: null,
+        gameDirectory,
+        instanceId,
+        launchLogPath: log.path,
+        launchStartedAt: log.startedAt,
+        sodiumDriverLog,
+      });
+      const issue = report?.issues.find((item) => item.id === 'sodium-driver');
+      if (
+        !report ||
+        !issue ||
+        launchReport.cancelled ||
+        selectedLaunchId !== launchId ||
+        sender.isDestroyed()
+      ) {
+        return false;
+      }
+      const repair = issue.repairs.find((item) => item.kind === 'disable-mod');
+      const game = runningMinecraftGames.get(launchId);
+      if (game && repair) {
+        pendingSodiumRepair = {
+          launchId,
+          pid: game.pid,
+          reportId: report.id,
+          repairId: repair.id,
+          senderId: sender.id,
+        };
+      }
+      sender.send(desktopChannels.crashReportEvent, { ...report, launchRequest });
+      const window = BrowserWindow.fromWebContents(sender);
+      if (window?.isMinimized()) {
+        window.restore();
+      }
+      window?.show();
+      return true;
+    } catch (error) {
+      await resolveStructuredLogger().log('error', 'crash-report.sodium-driver-failed', {
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  });
+}
 
 function launchDirectoryKey(directory: string): string {
   const path = resolve(directory);
@@ -790,6 +861,7 @@ function trackMinecraftGame(
   id: symbol,
   event: MinecraftLaunchEvent,
   version: string,
+  directory: string,
   nativeHorizon = false,
 ): void {
   discordPresence.launch(id, event, version);
@@ -847,7 +919,8 @@ function trackMinecraftGame(
   if (event.type === 'process') {
     runningMinecraftGames.set(id, {
       pid: event.pid,
-      version,
+      version: event.worldsVersion ?? version,
+      directory,
       server: null,
       lan: false,
       nativeHorizon,
@@ -1330,10 +1403,10 @@ async function installExternalMrpack(path: string): Promise<void> {
       installLocalModpackPath(path, modpackProgressTo(window.webContents)),
     );
     window.webContents.send(desktopChannels.mrpackImportEvent, { ok: true, instance });
-  } catch {
+  } catch (error) {
     window.webContents.send(desktopChannels.mrpackImportEvent, {
       ok: false,
-      message: 'No se pudo instalar el ModPack recibido',
+      message: error instanceof ModpackNetworkError ? error.message : 'No se pudo instalar el ModPack recibido',
     });
   }
 }
@@ -1490,7 +1563,7 @@ function resolveCrashAnalysisService(): CrashAnalysisService {
   crashAnalysisService ??= new CrashAnalysisService(
     resolveSettingsStore(),
     resolveInstanceStore(),
-    async ({ dependencyId, requiredVersion, gameVersion, loader, gameDirectory, onProgress }) => {
+    async ({ dependencyId, requiredVersion, gameVersion, loader, gameDirectory, onProgress, commit }) => {
       onProgress?.('searching', dependencyId);
       const query = dependencyId === 'fabric-resource-loader-v0' ? 'fabric-api' : dependencyId;
       // Resolve an exact project slug, never the first fuzzy search result.
@@ -1523,8 +1596,23 @@ function resolveCrashAnalysisService(): CrashAnalysisService {
         undefined,
         undefined,
         (filename) => onProgress?.('installing', filename),
+        commit,
       );
       return outcome.installed.map((filename) => join(gameDirectory, 'mods', filename));
+    },
+    {
+      userData: app.getPath('userData'),
+      canModifyMods: (directory) =>
+        !launchRequestPreparing && !otherDirectoryLaunches(Symbol('mod-install'), directory).length,
+      isGameDirectory: (directory) => {
+        const root = resolve(contentRootPath());
+        return (
+          directory === root ||
+          directory === horizonGameDirectory(root) ||
+          (dirname(directory) === join(root, 'client-profiles') &&
+            directory === customClientProfileDirectory(root, basename(directory)))
+        );
+      },
     },
   );
   return crashAnalysisService;
@@ -1957,7 +2045,8 @@ async function prepareModpackForServer(
 function createCurseForgeModpackInstaller(root: string): CurseForgeModpackInstaller {
   return new CurseForgeModpackInstaller(root, {
     apiBaseUrl: new URL('curseforge/', battlyCatalogBase()).href,
-    fetchImplementation: catalogFetch,
+    // The pack installer handles Retry-After outside each attempt's deadline.
+    fetchImplementation: authenticatedCatalogFetch(selectedBattlyToken, false, 0),
   });
 }
 
@@ -2075,8 +2164,6 @@ function resolveServerSharingService(): ServerSharingService {
     return serverSharingService;
   }
   const fixture = process.env.BATTLY_DISABLE_SERVER_RUNTIME === '1';
-  const fixtureFrpc = process.execPath;
-  const fixtureHash = '0'.repeat(64);
   serverSharingService = new ServerSharingService(resolveServerStore(), {
     fetchImplementation: fixture
       ? (input) => {
@@ -2087,12 +2174,9 @@ function resolveServerSharingService(): ServerSharingService {
               new Response(
                 JSON.stringify({
                   status: 'success',
-                  frps_domain: 'fixture.battly.test',
-                  frps_port: 7000,
                   publicAddress: 'server-e2e.battlyservers.net',
                   remote_port: 25565,
                   subdomain: 'server-e2e',
-                  tokenEndpoint: 'https://fixture.battly.test/token',
                 }),
               ),
             );
@@ -2126,64 +2210,12 @@ function resolveServerSharingService(): ServerSharingService {
           return Promise.resolve(new Response(null, { status: 404 }));
         }
       : fetch,
-    frpcPath: fixture
-      ? fixtureFrpc
-      : process.platform === 'linux'
-        ? join(
-            packagedApplication ? process.resourcesPath : join(app.getAppPath(), 'build-resources'),
-            'frpc',
-            `linux-${process.arch}`,
-            'frpc',
-          )
-        : join(contentRootPath(), 'battly', 'launcher', 'frpc.exe'),
-    frpcSha256:
-      process.env.BATTLY_FRPC_SHA256 ||
-      (fixture
-        ? fixtureHash
-        : process.platform === 'linux'
-          ? 'a89129b922f91f1327853a46da65136c52ad421c85315299d333ec06da3f3bbb'
-          : '68a34fd6765d3a6d791e83c29e783fbe585579e08ea1ad569962e6644a3197a3'),
-    frpcUrl:
-      process.env.BATTLY_FRPC_URL ||
-      (fixture
-        ? 'https://fixture.battly.test/frpc.exe'
-        : 'https://cdn.battlylauncher.com/public/libraries/frpc/frpc.exe'),
-    oidcClientSecret: fixture ? 'fixture-only' : 'unused-by-battly-tunnel',
-    ...(fixture
-      ? { prepareFrpc: () => Promise.resolve() }
-      : process.platform === 'linux'
-        ? {
-            prepareFrpc: async () => {
-              if (process.arch !== 'x64') {
-                throw new Error('Battly Servers requiere Linux x64 en esta distribución');
-              }
-              const file = join(
-                packagedApplication
-                  ? process.resourcesPath
-                  : join(app.getAppPath(), 'build-resources'),
-                'frpc',
-                'linux-x64',
-                'frpc',
-              );
-              const data = await readFile(file);
-              if (
-                createHash('sha256').update(data).digest('hex') !==
-                'a89129b922f91f1327853a46da65136c52ad421c85315299d333ec06da3f3bbb'
-              ) {
-                throw new Error('El componente frpc está dañado');
-              }
-              if (((await lstat(file)).mode & 0o111) === 0) {
-                await chmod(file, 0o755);
-              }
-            },
-          }
-        : {}),
     sharingApiUrl: process.env.BATTLY_SERVER_SHARING_API_URL,
     spawnTunnel: fixture
       ? (_executable, _args, options) =>
           spawnChild(
             process.execPath,
-            ['-e', 'console.log("start proxy success");setInterval(()=>{},1000)'],
+            ['-e', 'console.log(JSON.stringify({event:"ready",remotePort:25565,tunnelName:"server-e2e",publicHost:"fixture.battly.test"}));setInterval(()=>{},1000)'],
             {
               ...options,
               env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -2194,7 +2226,11 @@ function resolveServerSharingService(): ServerSharingService {
     temporaryRoot: join(app.getPath('temp'), 'BattlyRemake', 'server-tunnels'),
     tunnelApiUrl: process.env.BATTLY_SERVER_TUNNEL_API_URL,
     ...(fixture
-      ? {}
+      ? {
+          tunnelClientPath: process.execPath,
+          battlyTransport: { serverAddr: 'fixture.battly.test', serverPort: 7000 },
+          prepareTunnel: async () => {},
+        }
       : battlyTunnelRuntimeOptions(
           packagedApplication ? process.resourcesPath : join(app.getAppPath(), 'build-resources'),
           join(app.getPath('userData'), 'components', 'battly-tunnel'),
@@ -2835,6 +2871,18 @@ async function prepareWorldsLanConnection(
   );
 }
 
+// Never trust the renderer with a game directory. Terracotta uses the first LAN
+// announcement it sees, so do not publish files when two local games advertise.
+function activeWorldsGame() {
+  const launchId = worldsLaunchId;
+  const game = launchId && runningMinecraftGames.get(launchId);
+  if (!game || game.nativeHorizon ||
+      [...runningMinecraftGames.values()].some((other) => other !== game && other.lan)) {
+    return undefined;
+  }
+  return { launchId, directory: game.directory, version: game.version };
+}
+
 function resolveWorldsService(): BattlyWorldsService {
   if (worldsService) {
     return worldsService;
@@ -2845,6 +2893,7 @@ function resolveWorldsService(): BattlyWorldsService {
       join(app.getPath('userData'), 'battlyworlds', 'sessions'),
     ),
     join(app.getPath('userData'), 'battlyworlds', 'invitations'),
+    activeWorldsGame,
   );
   void resolveSettingsStore()
     .snapshot()
@@ -2909,7 +2958,7 @@ function resolveClientBridge(): ClientBridge {
       }
     },
     native: (pid, enabled) => resolveWorldsDesktop().setNativeClient(pid, enabled),
-    dispatch: async (owner, operation, body) => {
+    dispatch: async (owner, operation, body, pid) => {
       const identity = await clientIdentity(owner);
       switch (operation) {
         case 'social':
@@ -2941,7 +2990,8 @@ function resolveClientBridge(): ClientBridge {
           const action = normalizeWorldsAction(body);
           if (
             action.type === 'host' &&
-            !['26.3', '1.8.9', '1.12.2', '1.16.5', '1.20.1', '1.21.11'].includes(action.version)
+            (!worldsLaunchId || runningMinecraftGames.get(worldsLaunchId)?.pid !== pid ||
+              !['26.3', '1.8.9', '1.12.2', '1.16.5', '1.20.1', '1.21.11'].includes(action.version))
           ) {
             throw new Error('Versión de cliente no válida');
           }
@@ -3093,7 +3143,29 @@ async function changeSavedAccount(action: 'select' | 'remove', uuid: unknown, ch
   if (!writable) {throw new Error('Legacy account profile is read-only in development');}
   if (typeof uuid !== 'string') {throw new TypeError('Invalid account id');}
   await worldsService?.stop();
-  return store[action](uuid, check);
+  const updated = await store[action](uuid, check);
+  void resolveMicrosoftSessions().watch();
+  return updated;
+}
+
+function resolveMicrosoftProvider(): MicrosoftProvider {
+  return microsoftProvider ??= new MicrosoftProvider({
+    runtime: resolveMinecraftCoreRuntime(),
+    loadConfiguration: async (preferCache = false) => {
+      const { data } = await resolveConfigClient().load({ preferCache });
+      return {
+        clientId: data.clientId,
+        corePackage: minecraftCorePackageFromLauncherConfig(data.raw),
+      };
+    },
+  });
+}
+
+function resolveMicrosoftSessions(): MicrosoftSessionService {
+  return microsoftSessions ??= new MicrosoftSessionService(
+    resolveAccountStore().store,
+    resolveMicrosoftProvider(),
+  );
 }
 
 function resolveAuthCoordinator(): AuthCoordinator {
@@ -3126,16 +3198,7 @@ function resolveAuthCoordinator(): AuthCoordinator {
       ...(googleExchangeUrl ? { exchangeUrl: googleExchangeUrl } : {}),
       ...(premiumUrl ? { premiumUrl } : {}),
     }),
-    new MicrosoftProvider({
-      runtime: resolveMinecraftCoreRuntime(),
-      loadConfiguration: async () => {
-        const { data } = await resolveConfigClient().load();
-        return {
-          clientId: data.clientId,
-          corePackage: minecraftCorePackageFromLauncherConfig(data.raw),
-        };
-      },
-    }),
+    resolveMicrosoftProvider(),
   ]);
   return authCoordinator;
 }
@@ -3237,7 +3300,8 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   );
   ipcMain.handle(desktopChannels.getUpdates, async (event) => {
     assertTrustedSender(event.senderFrame?.url);
-    return { ...updates.snapshot(), installedPatchNotes: await installedPatchNotes };
+    const notes = await installedPatchNotes;
+    return { ...updates.snapshot(), installedPatchNotes: notes };
   });
   ipcMain.handle(desktopChannels.notices, (event) => {
     assertTrustedSender(event.senderFrame?.url);
@@ -3360,6 +3424,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         ) {
           await refreshLauncherAnalytics();
           await refreshDiscordIdentity();
+        }
+        if (
+          (result && typeof result === 'object' && 'code' in result && result.code === 'cancelled') ||
+          (result === null && [desktopChannels.installPlayClient, desktopChannels.installBattlyClient,
+            desktopChannels.installLabyMod].some((id) => channel === id))
+        ) {
+          return result;
         }
         const success = !(
           result &&
@@ -4769,6 +4840,65 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       selection.filePaths[0],
     );
   });
+  const cosmetics = new CosmeticsService(
+    () => selectedBattlyIdentity(true),
+    (url) => shell.openExternal(url),
+  );
+  function assertShopSender(event: Electron.IpcMainInvokeEvent): void {
+    assertTrustedSender(event.senderFrame?.url);
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
+        event.senderFrame !== event.sender.mainFrame || remoteOperationContext.getStore()) {
+      throw new Error('Rejected IPC request from an untrusted renderer');
+    }
+  }
+  ipcMain.handle(desktopChannels.cosmeticsCatalog, (event) => {
+    assertShopSender(event);
+    return cosmetics.catalog();
+  });
+  ipcMain.handle(desktopChannels.cosmeticsLibrary, (event) => {
+    assertShopSender(event);
+    return cosmetics.library();
+  });
+  ipcMain.handle(desktopChannels.cosmeticsHistory, (event, cursor: unknown) => {
+    assertShopSender(event);
+    return cosmetics.history(cursor);
+  });
+  ipcMain.handle(desktopChannels.cosmeticsPurchase, (event, id: unknown, price: unknown) => {
+    assertShopSender(event);
+    return cosmetics.purchase(id, price);
+  });
+  ipcMain.handle(desktopChannels.cosmeticsEquip, (event, equipped: unknown) => {
+    assertShopSender(event);
+    return cosmetics.equip(equipped);
+  });
+  ipcMain.handle(desktopChannels.cosmeticsCheckout, (event, packId: unknown, priceCents: unknown) => {
+    assertShopSender(event);
+    return cosmetics.checkout(packId, priceCents);
+  });
+  ipcMain.handle(desktopChannels.emotes, (event) => {
+    assertShopSender(event);
+    return cosmetics.emotes();
+  });
+  ipcMain.handle(desktopChannels.purchaseEmote, (event, id: unknown, price: unknown) => {
+    assertShopSender(event);
+    return cosmetics.purchaseEmote(id, price);
+  });
+  ipcMain.handle(desktopChannels.emoteGroups, (event) => {
+    assertShopSender(event);
+    return cosmetics.emoteGroups();
+  });
+  ipcMain.handle(desktopChannels.playEmote, (event, id: unknown, audience: unknown) => {
+    assertShopSender(event);
+    return cosmetics.playEmote(id, audience);
+  });
+  ipcMain.handle(desktopChannels.joinEmote, (event, sessionId: unknown) => {
+    assertShopSender(event);
+    return cosmetics.joinEmote(sessionId);
+  });
+  ipcMain.handle(desktopChannels.leaveEmote, (event) => {
+    assertShopSender(event);
+    return cosmetics.leaveEmote();
+  });
   ipcMain.handle(desktopChannels.getSkins, async (event, accountUuid: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     const identity = await selectedBattlyIdentity(true, accountUuid);
@@ -5043,6 +5173,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           }
         },
         validateDestination,
+        serverId ? undefined : resolveCrashAnalysisService().modCommit(request.destinationInstanceId),
       );
     } finally {
       if (serverId) {
@@ -5163,6 +5294,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           socialRealtimeService.publishRemote({ type: 'mod-progress', current, total });
         },
         assertIdle,
+        normalized.projectType === 'mod'
+          ? resolveCrashAnalysisService().modCommit(normalized.destinationInstanceId)
+          : undefined,
       );
     }
     if (normalized.projectType === 'modpack') {
@@ -5218,6 +5352,10 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           taskbarProgress.update(current, total);
           socialRealtimeService.publishRemote({ type: 'mod-progress', current, total });
         },
+        undefined,
+        normalized.projectType === 'mod'
+          ? resolveCrashAnalysisService().modCommit(normalized.destinationInstanceId)
+          : undefined,
       );
     }
     return resolveModInstaller().install(
@@ -5227,6 +5365,8 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         taskbarProgress.update(current, total);
         socialRealtimeService.publishRemote({ type: 'mod-progress', current, total });
       },
+      undefined,
+      normalized.projectType === 'mod' ? resolveCrashAnalysisService().modCommit() : undefined,
     );
   });
   ipcMain.handle(
@@ -5372,6 +5512,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
                 projectType: 'mod',
               },
               AbortSignal.timeout(120_000),
+              undefined,
+              undefined,
+              resolveCrashAnalysisService().modCommit(),
             );
             return result.installed;
           })
@@ -5741,7 +5884,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     async (event, accountUuid: unknown) => {
       assertTrustedSender(event.senderFrame?.url);
       const identity = await selectedBattlyIdentity(true, accountUuid);
-      if (!identity.premium) {
+      // A subscription can be activated after the account was cached locally.
+      if (!identity.premium &&
+          !(await resolveSocialService().profile(identity.username, identity.token)).premium) {
         throw new Error('Las imágenes de perfil requieren Battly+');
       }
       const owner = BrowserWindow.fromWebContents(event.sender);
@@ -5754,20 +5899,23 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         : await dialog.showOpenDialog(owner, {
             title: 'Seleccionar fondo de perfil',
             properties: ['openFile'],
-            filters: [{ name: 'Imagen de perfil', extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
+            filters: [{ name: 'Imagen de perfil', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp'] }],
           });
       const path = selection.filePaths[0];
       if (selection.canceled || !path) {
         return null;
       }
+      const current = await selectedBattlyIdentity(true, accountUuid);
+      if (current.username !== identity.username) {
+        throw new Error('Selecciona una cuenta Battly para editar el perfil');
+      }
       return resolveSocialService().uploadProfileBackground(
-        identity.token,
+        current.token,
         await readBoundedUploadFile(
           path,
           5 * 1024 * 1024,
           'La imagen de perfil debe ocupar como máximo 5 MB',
         ),
-        path,
       );
     },
   );
@@ -6029,6 +6177,19 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     }
     return resolveWorldsService().snapshot(await selectedBattlyIdentity());
   });
+  ipcMain.handle(desktopChannels.getWorldsFiles, async (event, id: unknown) => {
+    assertTrustedSender(event.senderFrame?.url);
+    return resolveWorldsService().guestFiles(await selectedBattlyIdentity(), id);
+  });
+  ipcMain.handle(desktopChannels.prepareWorldsInstance, async (event, id: unknown, instanceId: unknown) => {
+    assertTrustedSender(event.senderFrame?.url);
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+      throw new Error('Prepara los archivos desde la ventana principal de Battly.');
+    }
+    return resolveWorldsService().prepareGuestInstance(
+      await selectedBattlyIdentity(), id, instanceId, resolveInstanceStore(),
+    );
+  });
   ipcMain.handle(desktopChannels.worldsAction, async (event, value: unknown) => {
     if (!worldsDesktop?.trusted(event)) {
       assertTrustedSender(event.senderFrame?.url);
@@ -6212,31 +6373,18 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               return worlds.act(identity, { type: 'host', version });
             }
             if (supportOperation === 'worlds-leave') {return worlds.act(identity, { type: 'leave' });}
-            const action = normalizeWorldsAction({ type: 'join', code: params[0] as unknown });
-            if (action.type !== 'join') {throw new Error('remote_world_unavailable');}
             const controller = new AbortController();
             remoteControllers.add(controller);
             try {
-              let room = await worlds.act(identity, action);
-              const deadline = Date.now() + 45000;
-              while (room.state === 'connecting' && room.code === action.code && Date.now() < deadline) {
-                await delay(800, undefined, { signal: controller.signal });
-                room = await worlds.snapshot(identity);
-              }
-              controller.signal.throwIfAborted();
-              if (room.state !== 'joined' || room.code !== action.code || !params[1]) {return room;}
-              const address = parseMinecraftServerAddress(room.address);
-              const launch = remoteHandlers.get(desktopChannels.startInstance);
-              const owner = mainWindow;
-              if (!address || !launch || !owner || owner.isDestroyed()) {throw new Error('remote_game_unavailable');}
-              const instance = (await resolveInstanceStore().list()).find(({ id }) => id === params[1]);
-              const target = parseWorldsVersion(room.version);
-              if (!instance || !target || !matchesWorldsVersion(instance, target)) {throw new Error('remote_world_instance_incompatible');}
-              controller.signal.throwIfAborted();
-              const launchResult = await remoteOperationContext.run(controller.signal, () => launch({
-                sender: owner.webContents, senderFrame: owner.webContents.mainFrame,
-              } as Electron.IpcMainInvokeEvent, instance.id, { safeMode: false, directConnect: address }));
-              return { room, launch: launchResult };
+              const signal = AbortSignal.any([controller.signal, supportSignal]);
+              return await joinWorldsForSupport(worlds, identity, params, signal, resolveInstanceStore, (id, address) => {
+                const launch = remoteHandlers.get(desktopChannels.startInstance);
+                const owner = mainWindow;
+                if (!launch || !owner || owner.isDestroyed()) {throw new Error('remote_game_unavailable');}
+                return remoteOperationContext.run(signal, () => launch({
+                  sender: owner.webContents, senderFrame: owner.webContents.mainFrame,
+                } as Electron.IpcMainInvokeEvent, id, { safeMode: false, directConnect: address }));
+              });
             } finally {
               remoteControllers.delete(controller);
             }
@@ -6254,10 +6402,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           }
           const controller = new AbortController();
           remoteControllers.add(controller);
-          const parameters: unknown[] = params;
+          const pageContent = operation === 'instance-content' && params.length > 2;
+          const parameters: unknown[] = pageContent ? params.slice(0, 2) : params;
           try {
+            const signal = AbortSignal.any([controller.signal, supportSignal]);
+            signal.throwIfAborted();
             const result: unknown = await remoteOperationContext.run(
-              controller.signal,
+              signal,
               async () => {
                 const result: unknown = await handler(
                   {
@@ -6269,6 +6420,15 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
                 return result;
               },
             );
+            if (operation === 'mod-versions') {
+              const detail = result as { versions: readonly { id: string; filename: string; size: number }[] };
+              return detail.versions.slice(0, 100).map(({ id, filename, size }) => ({ id, filename, size }));
+            }
+            if (pageContent && Array.isArray(result)) {
+              const offset = typeof params[2] === 'number' && Number.isSafeInteger(params[2]) ? Math.max(0, params[2]) : 0;
+              return { entries: result.slice(offset, offset + 100), total: result.length };
+            }
+            if (operation === 'act-instance-content') {return { ok: true };}
             return result;
           } finally {
             remoteControllers.delete(controller);
@@ -6305,7 +6465,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           return { stopped };
         }
         if (['ls', 'mkdir', 'rm', 'read-file', 'write-file'].includes(command)) {
-          const files = new RemoteFiles(contentRootPath(), command === 'read-file' || command === 'write-file' ? await selectedBattlyToken() : '');
+          const files = new RemoteFiles(contentRootPath(), command === 'read-file' || command === 'write-file' || command === 'rm' ? await selectedBattlyToken() : '');
           if (command === 'ls') {
             if (arguments_.archive === true) {return files.archived(arguments_.offset);}
             return files.list(arguments_.path, arguments_.offset, arguments_.query);
@@ -6322,11 +6482,38 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             else {await files.archive(arguments_.path);}
           }
           if (command === 'write-file') {
-            await files.write(arguments_.path, arguments_.content, arguments_.revision);
+            if (arguments_.create === true) {
+              await files.createConfig(arguments_.path, arguments_.content, supportSignal, async (path, text) => {
+                const owner = mainWindow;
+                if (!owner || owner.isDestroyed()) {return false;}
+                const rows = text.split(/\r?\n/).filter(Boolean);
+                const preview = rows.length <= 8 && text.length <= 800 ? text :
+                  rows.slice(0, 7).map(row => row.length > 100 ? row.slice(0, 99) + '…' : row).join('\n') +
+                  '\n… (' + Math.min(rows.length, 7) + ' / ' + rows.length + ')';
+                const result = await dialog.showMessageBox(owner, {
+                  type: 'question', title: translateNative('Asistencia de Battly'),
+                  message: translateNative('¿Permitir que soporte cree este archivo de configuración?'),
+                  detail: path + '\n\n' + preview,
+                  buttons: [translateNative('Cancelar'), translateNative('Confirmar')],
+                  defaultId: 0, cancelId: 0,
+                  signal: AbortSignal.any([supportSignal, AbortSignal.timeout(20000)]),
+                });
+                return result.response === 1;
+              });
+            } else {
+              if (typeof arguments_.revision !== 'string') {throw new Error('remote_file_changed');}
+              await files.write(arguments_.path, arguments_.content, arguments_.revision, supportSignal);
+            }
           }
           return { success: true };
         }
         if (command === 'log_dump') {
+          if (arguments_.source === 'server') {
+            const id = normalizeServerId(arguments_.serverId);
+            const store = resolveServerStore();
+            if (!(await store.list()).some(server => server.id === id)) {throw Error('remote_server_unavailable');}
+            return serverDiagnostics(await store.directoryPathInternal(id), arguments_, await selectedBattlyToken());
+          }
           if (arguments_.source === 'crash') {
             const files = new RemoteFiles(contentRootPath(), await selectedBattlyToken());
             if (arguments_.list === true) {
@@ -6338,7 +6525,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           if (arguments_.source === 'launcher') {
             const logger = resolveStructuredLogger();
             if (arguments_.list === true) {return { source: 'launcher', files: await logger.supportFiles() };}
-            return { source: 'launcher', ...await logger.supportTail(arguments_.id, await selectedBattlyToken()) };
+            return { source: 'launcher', ...await logger.supportTail(arguments_.id, await selectedBattlyToken(), arguments_.before) };
           }
           const service = resolveLaunchLogService();
           if (arguments_.list === true) {
@@ -6545,6 +6732,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     }
     await worldsService?.stop();
     const selected = await accountStore.store.select(uuid);
+    void resolveMicrosoftSessions().watch();
     const accounts = await accountPremium.refresh(selected);
     return accounts;
   });
@@ -6573,6 +6761,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     }
     await worldsService?.stop();
     const removed = await accountStore.store.remove(uuid);
+    void resolveMicrosoftSessions().watch();
     const accounts = await accountPremium.refresh(removed);
     return accounts;
   });
@@ -6584,12 +6773,14 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     }
     await worldsService?.stop();
     const accounts = await accountStore.store.removeAll();
+    void resolveMicrosoftSessions().watch();
     return accounts;
   });
   trackedHandle(desktopChannels.startAuth, async (event, request: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     try {
       const accounts = await resolveAuthCoordinator().start(normalizeAuthRequest(request));
+      void resolveMicrosoftSessions().watch();
       void resolveStructuredLogger()
         .log('info', 'auth.account-saved', { accountCount: accounts.accounts.length })
         .catch(() => undefined);
@@ -6701,16 +6892,56 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     const request = normalizeLoaderBuildRequest(loaderValue, 'version-check');
     return resolveLoaderBuildService().gameVersions(request.loader);
   });
+  // These installers run before startPlayVersion and must own the cancel button
+  // themselves. Never route a download cancellation to an older Minecraft process.
+  async function installBeforeLaunch<T>(
+    install: (signal: AbortSignal) => Promise<T>,
+    cancelInstaller?: () => boolean,
+  ): Promise<T | null> {
+    if (launchRequestPreparing || launcherService?.preparing || battlyClientUpdateInProgress) {
+      throw new Error(
+        'Espera a que termine de prepararse la otra versión. Después puedes abrir otra partida.',
+      );
+    }
+    const controller = new AbortController();
+    const cancel = () => {
+      if (controller.signal.aborted || (cancelInstaller && !cancelInstaller())) {
+        return false;
+      }
+      controller.abort();
+      return true;
+    };
+    launchRequestPreparing = true;
+    cancelSelectedLaunch = cancel;
+    try {
+      const result = await install(controller.signal);
+      return controller.signal.aborted ? null : result;
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return null;
+      }
+      throw error;
+    } finally {
+      launchRequestPreparing = false;
+      if (cancelSelectedLaunch === cancel) {
+        cancelSelectedLaunch = () => false;
+      }
+    }
+  }
   trackedHandle(desktopChannels.installPlayClient, async (event, value: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     const id = normalizeCustomClientId(value);
-    const catalog = await resolveCustomClientCatalog().load();
-    const client = catalog.data.find((candidate) => candidate.id === id);
-    if (!client) {
-      throw new TypeError('Unknown custom client');
-    }
-    assertMinecraftArchitecture(client.folderName, client.requiredJavaVersion);
-    await resolveCustomClientInstaller().install(client, contentRootPath());
+    return installBeforeLaunch(async (signal) => {
+      const catalog = await resolveCustomClientCatalog().load();
+      signal.throwIfAborted();
+      const client = catalog.data.find((candidate) => candidate.id === id);
+      if (!client) {
+        throw new TypeError('Unknown custom client');
+      }
+      assertMinecraftArchitecture(client.folderName, client.requiredJavaVersion);
+      await new CustomClientInstaller({ signal }).install(client, contentRootPath());
+      return true as const;
+    });
   });
   ipcMain.handle(desktopChannels.getBattlyClientBuilds, async (event) => {
     assertTrustedSender(event.senderFrame?.url);
@@ -6724,35 +6955,16 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     if (runningMinecraftGames.size) {
       throw new Error('Close Minecraft before updating Battly Client');
     }
-    if (launchRequestPreparing || launcherService?.preparing) {
-      throw new Error(
-        'Espera a que termine de prepararse la otra versión. Después puedes abrir otra partida.',
-      );
-    }
-    launchRequestPreparing = true;
-    const cancel = () => battlyClientService.cancel();
-    cancelSelectedLaunch = cancel;
-    try {
-      return await battlyClientService.install(
-        value,
-        contentRootPath(),
-        (message, current, total) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send(desktopChannels.launchEvent, {
-              type: 'progress',
-              current,
-              total,
-              item: message,
-            });
-          }
-        },
-      );
-    } finally {
-      launchRequestPreparing = false;
-      if (cancelSelectedLaunch === cancel) {
-        cancelSelectedLaunch = () => false;
-      }
-    }
+    return installBeforeLaunch(
+      () => battlyClientService.install(value, contentRootPath(), (message, current, total) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send(desktopChannels.launchEvent, {
+            type: 'progress', current, total, item: message,
+          });
+        }
+      }),
+      () => battlyClientService.cancel(),
+    );
   });
   ipcMain.handle(desktopChannels.getLabyModVersions, async (event) => {
     assertTrustedSender(event.senderFrame?.url);
@@ -6773,91 +6985,102 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     if (labyUpdateInProgress) {
       await labyUpdateInProgress;
     }
-    const service = resolveLabyModService();
-    const root = contentRootPath();
-    const installed = await service.installed(version, root);
-    if (installed) {
-      if (!(await service.updateAvailable(installed.commit))) {
-        return installed;
-      }
-      if (labyUpdateChoicePending) {
-        throw new Error('Ya hay una decisión de LabyMod pendiente.');
-      }
-      labyUpdateChoicePending = true;
-      const choice = await new Promise<{ response: number }>((resolve, reject) => {
-        const id = randomUUID();
-        const sender = event.sender;
-        let finished = false;
-        const finish = (response: number) => {
-          if (finished) {
-            return;
-          }
-          finished = true;
-          ipcMain.removeListener('labymod:update-choice', receive);
-          sender.removeListener('destroyed', closed);
-          labyUpdateChoicePending = false;
-          resolve({ response });
-        };
-        const closed = () => {
-          if (finished) {
-            return;
-          }
-          finished = true;
-          labyUpdateChoicePending = false;
-          ipcMain.removeListener('labymod:update-choice', receive);
-          reject(new Error('La ventana se cerró antes de elegir la actualización de LabyMod.'));
-        };
-        const receive = (reply: Electron.IpcMainEvent, requestId: unknown, response: unknown) => {
-          if (
-            reply.sender !== sender ||
-            requestId !== id ||
-            typeof response !== 'number' ||
-            ![0, 1, 2].includes(response)
-          ) {
-            return;
-          }
-          try {
-            assertTrustedSender(reply.senderFrame?.url);
-          } catch {
-            return;
-          }
-          finish(response);
-        };
-        ipcMain.on('labymod:update-choice', receive);
-        sender.once('destroyed', closed);
-        sender.send('labymod:update-prompt', id);
-      });
-      if (choice.response === 2) {
-        pendingLabyUpdates.set(version, root);
-      }
-      if (choice.response !== 0) {
-        return installed;
-      }
-      if (runningMinecraftGames.size) {
-        throw new Error('Cierra Minecraft antes de actualizar LabyMod.');
-      }
-    }
-    return resolveLabyModService().install(
-      version,
-      contentRootPath(),
-      (message, current, total) => {
-        if (event.sender.isDestroyed()) {
-          return;
+    return installBeforeLaunch(async (signal) => {
+      const service = new LabyModService((input, init) => fetch(input, {
+        ...init,
+        signal: init?.signal ? AbortSignal.any([signal, init.signal]) : signal,
+      }));
+      const root = contentRootPath();
+      const installed = await service.installed(version, root);
+      signal.throwIfAborted();
+      if (installed) {
+        if (!(await service.updateAvailable(installed.commit))) {
+          return installed;
         }
-        event.sender.send(desktopChannels.launchEvent, { type: 'phase', phase: 'labymod' });
-        event.sender.send(desktopChannels.launchEvent, {
-          type: 'progress',
-          current,
-          total,
-          item: message,
+        signal.throwIfAborted();
+        if (labyUpdateChoicePending) {
+          throw new Error('Ya hay una decisión de LabyMod pendiente.');
+        }
+        labyUpdateChoicePending = true;
+        const choice = await new Promise<{ response: number }>((resolve, reject) => {
+          const id = randomUUID();
+          const sender = event.sender;
+          let finished = false;
+          const finish = (response: number) => {
+            if (finished) {
+              return;
+            }
+            finished = true;
+            signal.removeEventListener('abort', closed);
+            ipcMain.removeListener('labymod:update-choice', receive);
+            sender.removeListener('destroyed', closed);
+            labyUpdateChoicePending = false;
+            resolve({ response });
+          };
+          const closed = () => {
+            if (finished) {
+              return;
+            }
+            finished = true;
+            labyUpdateChoicePending = false;
+            signal.removeEventListener('abort', closed);
+            ipcMain.removeListener('labymod:update-choice', receive);
+            reject(new Error('La ventana se cerró antes de elegir la actualización de LabyMod.'));
+          };
+          const receive = (reply: Electron.IpcMainEvent, requestId: unknown, response: unknown) => {
+            if (
+              reply.sender !== sender ||
+              requestId !== id ||
+              typeof response !== 'number' ||
+              ![0, 1, 2].includes(response)
+            ) {
+              return;
+            }
+            try {
+              assertTrustedSender(reply.senderFrame?.url);
+            } catch {
+              return;
+            }
+            finish(response);
+          };
+          ipcMain.on('labymod:update-choice', receive);
+          signal.addEventListener('abort', closed, { once: true });
+          sender.once('destroyed', closed);
+          sender.send('labymod:update-prompt', id);
         });
-        event.sender.send(desktopChannels.launchEvent, {
-          type: 'log',
-          stream: 'game',
-          message: `[LabyMod] ${message}`,
-        });
-      },
-    );
+        if (choice.response === 2) {
+          pendingLabyUpdates.set(version, root);
+        }
+        if (choice.response !== 0) {
+          return installed;
+        }
+        if (runningMinecraftGames.size) {
+          throw new Error('Cierra Minecraft antes de actualizar LabyMod.');
+        }
+      }
+      signal.throwIfAborted();
+      return service.install(
+        version,
+        contentRootPath(),
+        (message, current, total) => {
+          if (event.sender.isDestroyed()) {
+            return;
+          }
+          event.sender.send(desktopChannels.launchEvent, { type: 'phase', phase: 'labymod' });
+          event.sender.send(desktopChannels.launchEvent, {
+            type: 'progress',
+            current,
+            total,
+            item: message,
+          });
+          event.sender.send(desktopChannels.launchEvent, {
+            type: 'log',
+            stream: 'game',
+            message: `[LabyMod] ${message}`,
+          });
+        },
+      );
+    });
   });
   trackedHandle(desktopChannels.startPlayVersion, async (event, value: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
@@ -6872,7 +7095,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     if (battlyClientUpdateInProgress) {
       await battlyClientUpdateInProgress;
     }
-    if (launchRequestPreparing || launcherService?.preparing) {
+    if (launchRequestPreparing || launcherService?.preparing || crashAnalysisService?.repairBusy) {
       return {
         ok: false,
         code: 'busy',
@@ -6884,7 +7107,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     launchRequestPreparing = true;
     const launchId = Symbol('minecraft-launch');
     selectedLaunchId = launchId;
-    cancelSelectedLaunch = () => false;
+    const controller = new AbortController();
+    const launchReport = new LaunchReportState();
+    const cancelPreparation = () => launchReport.cancel(() => {
+      controller.abort();
+      return true;
+    });
+    cancelSelectedLaunch = cancelPreparation;
     let handedOff = false;
     try {
       const root = contentRootPath();
@@ -6905,17 +7134,19 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             }),
           () => runningMinecraftGames.size === 0,
           async (directory, build) => {
-            const cancel = () => battlyClientService.cancel();
+            controller.signal.throwIfAborted();
+            const cancel = () => battlyClientService.cancel() && cancelPreparation();
             cancelSelectedLaunch = cancel;
             try {
               await installBattlyClientBuild(directory, build, event.sender);
             } finally {
               if (cancelSelectedLaunch === cancel) {
-                cancelSelectedLaunch = () => false;
+                cancelSelectedLaunch = cancelPreparation;
               }
             }
           },
         );
+        controller.signal.throwIfAborted();
         if (javaVersion) {
           request = { ...request, requiredJavaVersion: javaVersion };
         }
@@ -6952,12 +7183,32 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         request.version,
       );
       const launchWindow = BrowserWindow.fromWebContents(event.sender);
+      const driverMonitor =
+        request.installOnly || request.safeMode
+          ? undefined
+          : monitorSodiumDriver(
+              launchId,
+              launchReport,
+              event.sender,
+              launchLog,
+              gameDirectory,
+              null,
+              request,
+            );
       const readyObserver = new MinecraftClientReadyObserver((ready) => emit(ready));
       const emit = (launchEvent: MinecraftLaunchEvent): void => {
+        if (launchEvent.type === 'client-ready' && driverMonitor?.blocked) {
+          return;
+        }
+        launchReport.observe(launchEvent);
+        driverMonitor?.observe(launchEvent);
         readyObserver.observe(launchEvent);
         taskbarProgress.launch(launchEvent);
-        launchLog.record(launchEvent);
-        socialRealtimeService.publishRemote({ type: 'launch', event: launchEvent });
+        // File holders are local diagnostics. Keep them out of shared logs and Remote.
+        if (launchEvent.type !== 'download-retry') {
+          launchLog.record(launchEvent);
+          socialRealtimeService.publishRemote({ type: 'launch', event: launchEvent });
+        }
         if (!request.installOnly) {
           trackMinecraftGame(
             launchId,
@@ -6965,6 +7216,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             request.installedVersionId ||
               request.customVersion ||
               `${request.loader || 'Vanilla'} ${request.version}${request.loaderVersion && request.loaderVersion !== 'latest' ? ` (${request.loaderVersion})` : ''}`,
+            gameDirectory,
             request.loader === 'horizon',
           );
         }
@@ -6997,20 +7249,18 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         safeModeContext = undefined;
         await safeMode.restore(context);
       };
-      let finalized = false;
       const finalizeLaunch = async (
         exit: MinecraftLaunchExit | null = null,
         launchError?: unknown,
       ): Promise<void> => {
-        if (finalized) {
+        if (!launchReport.beginFinalization()) {
           return;
         }
-        finalized = true;
         try {
           refreshPlayingServer();
           await restoreSafeMode();
           await launchLog.close();
-          if (launchError instanceof LaunchMemoryCancelledError) {
+          if (!(await launchReport.shouldAnalyze(launchError, driverMonitor))) {
             return;
           }
           if (
@@ -7036,6 +7286,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               instanceId: null,
               launchLogPath: launchLog.path,
               launchStartedAt: launchLog.startedAt,
+              clientReady: !request.installOnly && launchReport.clientReady,
               ...(launchError ? { launchError } : {}),
             });
             if (report && selectedLaunchId === launchId && !event.sender.isDestroyed()) {
@@ -7053,10 +7304,20 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           activeLaunchDirectories.delete(launchId);
         }
       };
+      const finishCancelled = async (error?: unknown) => {
+        if (!launchReport.finalized) {
+          emit({ type: 'state', state: 'exited' });
+          await finalizeLaunch(null, error);
+        }
+        analyticsGames.delete(launchId);
+        return { ok: false, code: 'cancelled', message: '' } as const;
+      };
+      if (launchReport.cancelled) {return await finishCancelled();}
       if (request.safeMode) {
         try {
           safeModeContext = await safeMode.prepare(gameDirectory);
         } catch {
+          if (launchReport.cancelled) {return await finishCancelled();}
           emit({ type: 'state', state: 'failed' });
           await finalizeLaunch();
           return { ok: false, code: 'failed', message: 'No se pudo preparar el modo seguro' };
@@ -7091,39 +7352,43 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         handedOff = true;
         return { ok: true };
       }
-      const account = await resolveAccountStore().store.selectedInternal();
+      const account = await resolveAccountStore().store.selectedInternal().catch(async (error: unknown) => {
+        if (!launchReport.cancelled) {
+          await finalizeLaunch(null, error);
+          throw error;
+        }
+        return null;
+      });
+      if (launchReport.cancelled) {return await finishCancelled();}
       if (!account) {
         await finalizeLaunch();
         return { ok: false, code: 'no-account', message: 'Selecciona una cuenta antes de jugar' };
       }
       try {
+        controller.signal.throwIfAborted();
         if (request.loader === 'horizon') {
-          const controller = new AbortController();
-          const cancel = () => {
-            if (controller.signal.aborted) {
-              return false;
-            }
-            controller.abort();
-            return true;
-          };
-          cancelSelectedLaunch = cancel;
           emit({ type: 'state', state: 'preparing' });
           try {
             await accessMonitor?.check();
             accessMonitor?.assertAllowed();
-            const session = await horizonSession(account, controller.signal);
+            const sessions = resolveMicrosoftSessions();
+            const current = await sessions.forLaunch(account, controller.signal);
+            const session = await horizonSession(current, controller.signal, () =>
+              sessions.forLaunch(current, controller.signal, true),
+            );
             const folder = await prepareHorizon(
               root,
               async () => {
                 const { path } = await ensureMinecraftJava(
                   () => resolveMinecraftJava(root, request.version, '25'),
-                  (major) => installLaunchJava(resolveManagedJavaRuntimeService(), major, emit),
+                  (major) => installLaunchJava(resolveManagedJavaRuntimeService(), major, emit, controller.signal),
                 );
                 return dirname(dirname(path!));
               },
               emit,
               controller.signal,
             );
+            controller.signal.throwIfAborted();
             if (request.installOnly) {
               emit({ type: 'phase', phase: 'ready' });
               emit({ type: 'state', state: 'exited' });
@@ -7135,6 +7400,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               ? minecraftServerAddress(request.directConnect)
               : undefined;
             controller.signal.throwIfAborted();
+            cancelSelectedLaunch = () => false;
             await startHorizon(
               folder,
               gameDirectory,
@@ -7158,11 +7424,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             if (!controller.signal.aborted) {
               throw error;
             }
-            emit({ type: 'state', state: 'exited' });
-            await finalizeLaunch({ code: null, signal: null });
-            return { ok: false, code: 'cancelled', message: '' };
+            return await finishCancelled(error);
           } finally {
-            if (cancelSelectedLaunch === cancel) {
+            if (cancelSelectedLaunch === cancelPreparation) {
               cancelSelectedLaunch = () => false;
             }
           }
@@ -7181,7 +7445,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         }
         const baseOptions = prepareOfflineLaunch(
           buildInstanceLaunchOptions({
-            account,
+            account: request.installOnly
+              ? account
+              : await resolveMicrosoftSessions().forLaunch(account, controller.signal),
             config: loadedConfig.data,
             instanceDirectory: root,
             ...(request.instanceId ? { instanceId: request.instanceId } : {}),
@@ -7198,6 +7464,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             profileValues,
           }),
         );
+        controller.signal.throwIfAborted();
         if (baseOptions.javaArguments.some((argument) => /authlib-injector\.jar/i.test(argument))) {
           await ensureAuthlibInjector(
             baseOptions.root,
@@ -7230,6 +7497,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         } else {
           options = await prepareOrnithe(baseOptions, resolveLoaderBuildService(), emit);
         }
+        controller.signal.throwIfAborted();
         options = await prepareLaunchJava(
           {
             ...options,
@@ -7240,7 +7508,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           {
             contentRoot: root,
             requiredJavaVersion: request.requiredJavaVersion,
-            install: (major) => installLaunchJava(resolveManagedJavaRuntimeService(), major, emit),
+            install: (major) => installLaunchJava(resolveManagedJavaRuntimeService(), major, emit, controller.signal),
           },
           emit,
         );
@@ -7252,10 +7520,12 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             message: '[BattlyWorlds/INFO] LAN adapter attached',
           });
         }
+        controller.signal.throwIfAborted();
         const service = resolveLauncherService(descriptor);
-        cancelSelectedLaunch = () => service.cancel(launchId);
         await accessMonitor?.check();
         accessMonitor?.assertAllowed();
+        controller.signal.throwIfAborted();
+        cancelSelectedLaunch = () => launchReport.cancel(() => service.cancel(launchId));
         await service.start(
           options,
           emit,
@@ -7269,14 +7539,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         }
         return { ok: true };
       } catch (error) {
-        if (error instanceof LaunchMemoryCancelledError) {
-          emit({ type: 'state', state: 'exited' });
-          await finalizeLaunch(null, error);
-          analyticsGames.delete(launchId);
-          return { ok: false, code: 'cancelled', message: '' };
+        if (launchReport.cancelled || error instanceof LaunchMemoryCancelledError) {
+          return await finishCancelled(error);
         }
-        emit({ type: 'state', state: 'failed' });
-        await finalizeLaunch(null, error);
+        if (!launchReport.finalized) {
+          emit({ type: 'state', state: 'failed' });
+          await finalizeLaunch(null, error);
+        }
         const detail =
           error instanceof Error
             ? error.message
@@ -7294,10 +7563,18 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           ),
         };
       }
+    } catch (error) {
+      if (launchReport.cancelled && !handedOff) {
+        return { ok: false, code: 'cancelled', message: '' };
+      }
+      throw error;
     } finally {
       launchRequestPreparing = false;
       setTimeout(runPendingLabyUpdates, 1000);
       if (!handedOff) {
+        if (selectedLaunchId === launchId) {
+          cancelSelectedLaunch = () => false;
+        }
         activeLaunchDirectories.delete(launchId);
       }
     }
@@ -7614,13 +7891,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   });
   ipcMain.handle(desktopChannels.getInstanceContent, async (event, id: unknown, kind: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
-    return instanceContent.list(String(id), kind);
+    return instanceContent.list(String(id), kind, Boolean(remoteOperationContext.getStore()));
   });
   ipcMain.handle(
     desktopChannels.actInstanceContent,
     async (event, id: unknown, kind: unknown, name: unknown, action: unknown) => {
       assertTrustedSender(event.senderFrame?.url);
-      return instanceContent.act(String(id), kind, name, action);
+      return instanceContent.act(String(id), kind, name, action, Boolean(remoteOperationContext.getStore()));
     },
   );
   ipcMain.handle(
@@ -7717,7 +7994,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       throw new TypeError('Invalid instance id');
     }
     const request = normalizeInstanceLaunchRequest(value);
-    if (launchRequestPreparing || launcherService?.preparing) {
+    if (launchRequestPreparing || launcherService?.preparing || crashAnalysisService?.repairBusy) {
       return {
         ok: false,
         code: 'busy',
@@ -7729,7 +8006,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     launchRequestPreparing = true;
     const launchId = Symbol('minecraft-launch');
     selectedLaunchId = launchId;
-    cancelSelectedLaunch = () => false;
+    const controller = new AbortController();
+    const launchReport = new LaunchReportState();
+    const cancelPreparation = () => launchReport.cancel(() => {
+      controller.abort();
+      return true;
+    });
+    cancelSelectedLaunch = cancelPreparation;
     let handedOff = false;
     try {
       const instances = resolveInstanceStore();
@@ -7760,16 +8043,34 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         `${overlayInstance.version} ${overlayInstance.loader ?? ''}`.trim(),
       );
       const launchWindow = BrowserWindow.fromWebContents(event.sender);
+      const driverMonitor = request.safeMode
+        ? undefined
+        : monitorSodiumDriver(
+            launchId,
+            launchReport,
+            event.sender,
+            launchLog,
+            instanceDirectory,
+            id,
+          );
       const readyObserver = new MinecraftClientReadyObserver((ready) => emit(ready));
       const emit = (launchEvent: MinecraftLaunchEvent): void => {
+        if (launchEvent.type === 'client-ready' && driverMonitor?.blocked) {
+          return;
+        }
+        launchReport.observe(launchEvent);
+        driverMonitor?.observe(launchEvent);
         readyObserver.observe(launchEvent);
         taskbarProgress.launch(launchEvent);
-        launchLog.record(launchEvent);
-        socialRealtimeService.publishRemote({ type: 'launch', event: launchEvent });
+        if (launchEvent.type !== 'download-retry') {
+          launchLog.record(launchEvent);
+          socialRealtimeService.publishRemote({ type: 'launch', event: launchEvent });
+        }
         trackMinecraftGame(
           launchId,
           launchEvent,
           `${overlayInstance.loader || 'Vanilla'} ${overlayInstance.version}${overlayInstance.loaderVersion && overlayInstance.loaderVersion !== 'latest' ? ` (${overlayInstance.loaderVersion})` : ''}`,
+          instanceDirectory,
         );
         const terminal =
           launchEvent.type === 'exit' ||
@@ -7799,20 +8100,18 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         safeModeContext = undefined;
         await safeMode.restore(context);
       };
-      let finalized = false;
       const finalizeLaunch = async (
         exit: MinecraftLaunchExit | null = null,
         launchError?: unknown,
       ): Promise<void> => {
-        if (finalized) {
+        if (!launchReport.beginFinalization()) {
           return;
         }
-        finalized = true;
         try {
           refreshPlayingServer();
           await restoreSafeMode();
           await launchLog.close();
-          if (launchError instanceof LaunchMemoryCancelledError) {
+          if (!(await launchReport.shouldAnalyze(launchError, driverMonitor))) {
             return;
           }
           if (
@@ -7829,6 +8128,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               instanceId: id,
               launchLogPath: launchLog.path,
               launchStartedAt: launchLog.startedAt,
+              clientReady: launchReport.clientReady,
               ...(launchError ? { launchError } : {}),
             });
             if (report && selectedLaunchId === launchId && !event.sender.isDestroyed()) {
@@ -7843,10 +8143,20 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           activeLaunchDirectories.delete(launchId);
         }
       };
+      const finishCancelled = async (error?: unknown) => {
+        if (!launchReport.finalized) {
+          emit({ type: 'state', state: 'exited' });
+          await finalizeLaunch(null, error);
+        }
+        analyticsGames.delete(launchId);
+        return { ok: false, code: 'cancelled', message: '' } as const;
+      };
+      if (launchReport.cancelled) {return await finishCancelled();}
       if (request.safeMode) {
         try {
           safeModeContext = await safeMode.prepare(instanceDirectory);
         } catch {
+          if (launchReport.cancelled) {return await finishCancelled();}
           emit({ type: 'state', state: 'failed' });
           await finalizeLaunch();
           return { ok: false, code: 'failed', message: 'No se pudo preparar el modo seguro' };
@@ -7868,19 +8178,27 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         handedOff = true;
         return { ok: true };
       }
-      const account = await resolveAccountStore().store.selectedInternal();
+      const account = await resolveAccountStore().store.selectedInternal().catch(async (error: unknown) => {
+        if (!launchReport.cancelled) {
+          await finalizeLaunch(null, error);
+          throw error;
+        }
+        return null;
+      });
+      if (launchReport.cancelled) {return await finishCancelled();}
       if (!account) {
         await finalizeLaunch();
         return { ok: false, code: 'no-account', message: 'Selecciona una cuenta antes de jugar' };
       }
       try {
+        controller.signal.throwIfAborted();
         const [profileValues, loadedConfig] = await Promise.all([
           readProfileValuesFile(remakeStorePath()),
           resolveConfigClient().load({ preferCache: true }),
         ]);
         const baseOptions = prepareOfflineLaunch(
           buildInstanceLaunchOptions({
-            account,
+            account: await resolveMicrosoftSessions().forLaunch(account, controller.signal),
             config: loadedConfig.data,
             instanceDirectory,
             instanceId: id,
@@ -7888,6 +8206,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             profileValues,
           }),
         );
+        controller.signal.throwIfAborted();
         if (baseOptions.javaArguments.some((argument) => /authlib-injector\.jar/i.test(argument))) {
           await ensureAuthlibInjector(
             baseOptions.root,
@@ -7897,6 +8216,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             join(app.getPath('userData'), 'authlib-integrity'),
           );
         }
+        controller.signal.throwIfAborted();
         const preparedOptions = await prepareLaunchJava(
           {
             ...await prepareOrnithe(baseOptions, resolveLoaderBuildService(), emit),
@@ -7907,7 +8227,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             explicitInstancePath:
               Boolean(request.javaPath) ||
               normalizeInstanceDraft(metadata).launchProfile?.javaVersion === 'custom-path',
-            install: (major) => installLaunchJava(resolveManagedJavaRuntimeService(), major, emit),
+            install: (major) => installLaunchJava(resolveManagedJavaRuntimeService(), major, emit, controller.signal),
           },
           emit,
         );
@@ -7929,10 +8249,12 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           });
         }
         const descriptor = minecraftCorePackageFromLauncherConfig(loadedConfig.data.raw);
+        controller.signal.throwIfAborted();
         const service = resolveLauncherService(descriptor);
-        cancelSelectedLaunch = () => service.cancel(launchId);
         await accessMonitor?.check();
         accessMonitor?.assertAllowed();
+        controller.signal.throwIfAborted();
+        cancelSelectedLaunch = () => launchReport.cancel(() => service.cancel(launchId));
         await service.start(
           options,
           emit,
@@ -7943,14 +8265,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         handedOff = true;
         return { ok: true };
       } catch (error) {
-        if (error instanceof LaunchMemoryCancelledError) {
-          emit({ type: 'state', state: 'exited' });
-          await finalizeLaunch(null, error);
-          analyticsGames.delete(launchId);
-          return { ok: false, code: 'cancelled', message: '' };
+        if (launchReport.cancelled || error instanceof LaunchMemoryCancelledError) {
+          return await finishCancelled(error);
         }
-        emit({ type: 'state', state: 'failed' });
-        await finalizeLaunch(null, error);
+        if (!launchReport.finalized) {
+          emit({ type: 'state', state: 'failed' });
+          await finalizeLaunch(null, error);
+        }
         const detail = error instanceof Error ? error.message : 'Error desconocido';
         return {
           ok: false,
@@ -7958,10 +8279,18 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           message: minecraftFailureMessage(error, `No se pudo iniciar la instancia: ${detail}`),
         };
       }
+    } catch (error) {
+      if (launchReport.cancelled && !handedOff) {
+        return { ok: false, code: 'cancelled', message: '' };
+      }
+      throw error;
     } finally {
       launchRequestPreparing = false;
       setTimeout(runPendingLabyUpdates, 1000);
       if (!handedOff) {
+        if (selectedLaunchId === launchId) {
+          cancelSelectedLaunch = () => false;
+        }
         activeLaunchDirectories.delete(launchId);
       }
     }
@@ -7994,6 +8323,33 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     assertTrustedSender(event.senderFrame?.url);
     return uploadMinecraftLog(content);
   });
+  trackedHandle(desktopChannels.saveCrashLog, async (event, reportId: unknown) => {
+    assertTrustedSender(event.senderFrame?.url);
+    const owner = BrowserWindow.fromWebContents(event.sender);
+    if (!owner) {
+      throw new Error('No se pudo abrir la ventana para guardar el registro.');
+    }
+    const log = resolveCrashAnalysisService().logForExport(reportId);
+    const result = await dialog.showSaveDialog(owner, {
+      defaultPath: join(app.getPath('downloads'), 'battly-minecraft-' + Date.now() + '.log'),
+      filters: [{ name: 'Minecraft', extensions: ['log', 'txt'] }],
+    });
+    if (result.canceled || !result.filePath) {
+      return false;
+    }
+    if (!/\.(log|txt)$/i.test(result.filePath)) {
+      throw new Error('Guarda el registro con la extensión .log o .txt.');
+    }
+    await writeFileAtomically(result.filePath, log);
+    return true;
+  });
+  const gameActive = () =>
+    launchRequestPreparing || activeLaunchDirectories.size > 0 || runningMinecraftGames.size > 0;
+  trackedHandle(desktopChannels.getCrashRepairHistory, async (event) => {
+    assertTrustedSender(event.senderFrame?.url);
+    const history = await resolveCrashAnalysisService().getRepairHistory();
+    return gameActive() ? history.map((entry) => ({ ...entry, canUndo: false })) : history;
+  });
   ipcMain.handle(desktopChannels.getBattlyAd, (event, slot: unknown, locale: unknown, previousId: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     return fetchBattlyAd(slot, locale, previousId);
@@ -8006,10 +8362,28 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     desktopChannels.applyCrashRepair,
     async (event, reportValue: unknown, repairValue: unknown) => {
       assertTrustedSender(event.senderFrame?.url);
-      if (activeLaunchDirectories.size || runningMinecraftGames.size) {
-        throw new Error('Cierra Minecraft antes de aplicar una reparación');
-      }
       const request = normalizeCrashRepairRequest(reportValue, repairValue);
+      const target = pendingSodiumRepair;
+      if (target && target.reportId === request.reportId && target.repairId === request.repairId) {
+        if (
+          target.senderId !== event.sender.id ||
+          selectedLaunchId !== target.launchId ||
+          !(await stopForSodiumRepair(
+            target,
+            activeLaunchDirectories,
+            runningMinecraftGames,
+            (id) => launcherService?.cancel(id) ?? false,
+          ))
+        ) {
+          return { ok: false, message: 'Cierra Minecraft antes de aplicar esta solución.', repairId: null };
+        }
+        if (pendingSodiumRepair === target) {
+          pendingSodiumRepair = undefined;
+        }
+      }
+      if (gameActive()) {
+        return { ok: false, message: 'Cierra Minecraft antes de aplicar esta solución.', repairId: null };
+      }
       const service = resolveCrashAnalysisService();
       try {
         return await service.apply(request.reportId, request.repairId, undefined, (phase, mod) => {
@@ -8045,7 +8419,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         if (selection.canceled || !selection.filePaths[0]) {
           return { ok: false, message: 'No se ha seleccionado ningún archivo.', repairId: null };
         }
-        if (activeLaunchDirectories.size || runningMinecraftGames.size) {
+        if (gameActive()) {
           throw new Error('Cierra Minecraft antes de aplicar una reparación', { cause: error });
         }
         try {
@@ -8065,10 +8439,21 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   );
   trackedHandle(desktopChannels.rollbackCrashRepair, async (event, value: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
-    if (activeLaunchDirectories.size || runningMinecraftGames.size) {
+    if (gameActive()) {
       throw new Error('Cierra Minecraft antes de deshacer una reparación');
     }
-    return resolveCrashAnalysisService().rollback(normalizeCrashRepairRollback(value));
+    try {
+      return await resolveCrashAnalysisService().rollback(normalizeCrashRepairRollback(value));
+    } catch (error) {
+      return {
+        ok: false,
+        message:
+          error instanceof Error && !('code' in error)
+            ? String(sanitizeDiagnosticValue(error.message))
+            : 'No se pudo verificar la copia de seguridad de esta reparación.',
+        repairId: null,
+      };
+    }
   });
 
   const withTrustedWindow = (
@@ -8132,6 +8517,9 @@ function secureWebContents(window: BrowserWindow, allowGoogleDriveAuth = false):
   }
   window.webContents.on('console-message', (details) => {
     if (details.level !== 'error' && details.level !== 'warning') {
+      void resolveStructuredLogger().log(details.level === 'info' ? 'info' : 'debug', 'renderer.console', {
+        message: details.message, line: details.lineNumber, source: details.sourceId,
+      }).catch(() => undefined);
       return;
     }
     launcherAnalytics.log(details.level === 'error' ? 'error' : 'warn', details.message, {
@@ -8623,6 +9011,7 @@ if (singleInstanceLock) {
         error instanceof Error ? error.message : error,
       );
     });
+    void resolveMicrosoftSessions().watch(true);
     void resolveGoogleDriveSyncService()
       .state()
       .catch((error) =>
@@ -8756,6 +9145,7 @@ app.on('before-quit', (event) => {
     event.preventDefault();
     return;
   }
+  microsoftSessions?.stop();
   if (musicOverlay && !musicOverlayQuitReady) {
     event.preventDefault();
     musicOverlayQuitReady = true;

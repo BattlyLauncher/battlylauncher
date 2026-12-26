@@ -5,10 +5,40 @@ const os = require('node:os');
 const path = require('node:path');
 const { buildInstanceLaunchOptions } = require('../dist/main/minecraft/instance-launch-profile');
 const {
+  resolvedWorldsVersion,
   supportsOpenWorldsRoom,
   withWorldsLanConnection,
   WorldsLanRoomLease,
 } = require('../dist/main/minecraft/worlds-lan-launch');
+
+test('Worlds uses the running loader when the requested build was latest or replaced', () => {
+  const resolved = (type, args, build = 'latest') =>
+    resolvedWorldsVersion(
+      { version: { id: '1.21.1' }, core: { loader: { enabled: true, type, build } } },
+      args,
+    );
+  assert.equal(
+    resolved('fabric', ['--version', 'fabric-loader-0.16.10-1.21.1']),
+    'fabric-loader-0.16.10-1.21.1',
+  );
+  assert.equal(
+    resolved(
+      'fabric',
+      ['-cp', ['game.jar', '/libs/fabric-loader-0.17.2.jar'].join(path.delimiter)],
+      '0.14.0',
+    ),
+    'fabric-loader-0.17.2-1.21.1',
+  );
+  assert.equal(
+    resolved('quilt', ['-classpath', 'lib\\quilt-loader-0.28.1.jar']),
+    'quilt-loader-0.28.1-1.21.1',
+  );
+  assert.equal(resolved('neoforge', ['--fml.neoForgeVersion', '21.1.248']), 'neoforge-21.1.248');
+  assert.equal(resolved('forge', ['--fml.forgeVersion', '52.0.5']), '1.21.1-forge-52.0.5');
+  assert.equal(resolved('fabric', ['--version', 'fabric-loader-0.16.10-1.20.1']), undefined);
+  assert.equal(resolved('forge', ['--fml.forgeVersion', '../private']), undefined);
+  assert.equal(resolved('vanilla', ['--version', '1.21.1']), undefined);
+});
 
 test('Java launches get the Worlds LAN adapter before joining a room', async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'battly-worlds-launch-'));

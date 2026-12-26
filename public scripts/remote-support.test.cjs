@@ -24,7 +24,7 @@ function fixture(approve, execute) {
         await tick();
         return replies.get(id);
     };
-    return { service, send, replies, events };
+    return { service, send, replies, events, disconnect: () => listeners.get('disconnect')() };
 }
 
 test('screen operations need an active consent lease and closing it drops unfinished frames', async () => {
@@ -122,3 +122,34 @@ test('ending a pending approval from the web dismisses its local consent request
     assert.equal(replies.has('waiting'), false);
     assert.equal((await send('subsequent', 'ls')).error, 'support_not_authorized');
 });
+
+test('the 30 minute session has a fixed deadline and expires without a silent renewal', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
+  const { send } = fixture(async () => true, async () => ({ ok: true }));
+  assert.equal((await send('first', 'ping')).data.remainingMs, 1800000);
+  t.mock.timers.tick(1799999);
+  assert.equal((await send('again', 'ping')).data.remainingMs, 1);
+  assert.equal((await send('allowed', 'get_config')).data.ok, true);
+  t.mock.timers.tick(1);
+  assert.equal((await send('expired', 'get_config')).error, 'support_not_authorized');
+});
+
+for (const reason of ['disconnect', 'expiry']) {
+  test('pending support operations receive cancellation on ' + reason, async t => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
+    let active;
+    const { send, disconnect, replies } = fixture(async () => true, async (_command, _args, signal) => {
+      active = signal;
+      await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+      return { stale: true };
+    });
+    await send('authorize', 'ping');
+    await send('pending', 'operation', { args: { operation: 'instance-content', params: [] } });
+    assert.equal(active.aborted, false);
+    if (reason === 'expiry') t.mock.timers.tick(1800000);
+    else disconnect();
+    assert.equal(active.aborted, true);
+    await tick();
+    assert.notEqual(replies.get('pending')?.data?.stale, true);
+  });
+}

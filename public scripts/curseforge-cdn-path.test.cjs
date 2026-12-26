@@ -152,7 +152,7 @@ test('CurseForge fallback paths use numeric file ID components without leading z
   }
 });
 
-test('CurseForge CDN rejection does not blame the Battly account', async () => {
+async function loadUserErrorMessage() {
   const ts = require('typescript');
   const source = await fs.readFile(
     path.join(__dirname, '../src/renderer/ui/user-error.ts'),
@@ -166,11 +166,35 @@ test('CurseForge CDN rejection does not blame the Battly account', async () => {
     path.join(__dirname, '../dist/renderer/ui/user-error.js'),
   );
   new Function('exports', 'require', code)(exports, rendererRequire);
-  const message = exports.userErrorMessage(
+  return exports.userErrorMessage;
+}
+
+test('CurseForge CDN rejection does not blame the Battly account', async () => {
+  const userErrorMessage = await loadUserErrorMessage();
+  const message = userErrorMessage(
     new Error(
       "Error invoking remote method 'mods:import-mrpack': Error: CurseForge download failed (403): entityculling.jar",
     ),
   );
   assert.match(message, /CurseForge/);
   assert.doesNotMatch(message, /sesión|cuenta/);
+});
+
+test('the download dialog keeps actionable installation errors without exposing raw exceptions', async () => {
+  const userErrorMessage = await loadUserErrorMessage();
+  const describe = (message) =>
+    userErrorMessage(new Error("Error invoking remote method 'mods:install': Error: " + message));
+  for (const reason of [
+    'Cierra Minecraft antes de modificar el contenido de esta instancia',
+    'Espera a que termine la otra instalación de mods',
+    'Vincula una cuenta de Battly en Ajustes → Cuentas para usar CurseForge con Microsoft.',
+  ]) {
+    assert.equal(describe(reason), reason);
+  }
+  for (const code of [400, 403, 404, 502, 503]) {
+    assert.equal(describe(`Verified download failed (${code})`), `Descarga fallida (HTTP ${code})`);
+  }
+  assert.match(describe('Verified download hash mismatch'), /dañada/);
+  assert.doesNotMatch(describe('EBUSY: rename C:\\Users\\private\\test.zip'), /private/);
+  assert.doesNotMatch(describe('Verified download failed (502) https://example.com/secret'), /secret/);
 });

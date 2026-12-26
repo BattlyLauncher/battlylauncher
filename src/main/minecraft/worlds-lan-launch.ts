@@ -1,11 +1,59 @@
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
+import { parseWorldsVersion, worldsVersionId } from '../../shared/social/worlds-version';
 import type { WorldsSnapshot } from '../../shared/social/battly-worlds-contract';
 import type { MinecraftDirectConnectServer } from '../../shared/minecraft/launch-contract';
 import type { MinecraftLaunchOptions } from './launcher-adapter';
 import { writeFileAtomically } from '../files/atomic-file';
+
+/** When the player chose "latest", share the build that Java actually loaded.
+ * Only a version ID may leave the launcher worker, never the command line.
+ */
+export function resolvedWorldsVersion(
+  options: MinecraftLaunchOptions,
+  args: readonly string[],
+): string | undefined {
+  const loader = options.core?.loader;
+  if (
+    !loader?.enabled ||
+    !['fabric', 'legacyfabric', 'quilt', 'forge', 'neoforge'].includes(loader.type)
+  ) {
+    return undefined;
+  }
+  const argument = (name: string) => {
+    const index = args.indexOf(name);
+    return index < 0 ? undefined : args[index + 1];
+  };
+  const game = options.version.id;
+  const launch = parseWorldsVersion(argument('--version') ?? '');
+  let build = launch?.version === game && launch.loader === loader.type ? launch.loaderVersion : '';
+  if (!build && (loader.type === 'forge' || loader.type === 'neoforge')) {
+    build =
+      argument(loader.type === 'forge' ? '--fml.forgeVersion' : '--fml.neoForgeVersion') ?? '';
+  }
+  if (!build && ['fabric', 'quilt', 'legacyfabric'].includes(loader.type)) {
+    const prefix = loader.type === 'quilt' ? 'quilt-loader' : 'fabric-loader';
+    const classpath = argument('-cp') ?? argument('-classpath') ?? argument('--class-path');
+    for (const jar of classpath?.split(delimiter) ?? []) {
+      const file = jar.split(/[\\/]/).at(-1);
+      if (file?.startsWith(prefix + '-') && file.endsWith('.jar')) {
+        build = file.slice(prefix.length + 1, -4);
+        break;
+      }
+    }
+  }
+  build ||= loader.build;
+  if (!/^\d[\w.+-]{0,62}$/.test(build)) {
+    return undefined;
+  }
+  const label = `${loader.type} ${game} (${build})`;
+  if (label.length > 96 || !parseWorldsVersion(label)) {
+    return undefined;
+  }
+  return worldsVersionId(label);
+}
 
 export function supportsOpenWorldsRoom(options: MinecraftLaunchOptions): boolean {
   return !options.installOnly;

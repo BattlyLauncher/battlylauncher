@@ -1,4 +1,5 @@
 import { createReadStream } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 import { bypackDownloadUrl, type BypackRemote } from '../../shared/minecraft/bypack';
 
 export interface BypackCandidate {
@@ -21,22 +22,44 @@ export interface BypackSourceOptions {
 
 // CurseForge uses MurmurHash2 (seed 1), ignoring TAB, LF, CR and space bytes.
 // Two streaming passes keep memory bounded even for unusually large mod JARs.
-export async function curseForgeFingerprint(path: string): Promise<number> {
+export async function curseForgeFingerprint(
+  source: string | FileHandle,
+  options: { signal?: AbortSignal; size?: number; onData?: (bytes: Buffer) => void } = {},
+): Promise<number> {
+  const { signal, size, onData } = options;
+  const read = (): AsyncIterable<Buffer> =>
+    typeof source === 'string'
+      ? createReadStream(source, { signal, end: size })
+      : source.createReadStream({
+          signal,
+          start: 0,
+          end: size,
+          autoClose: false,
+          highWaterMark: 256 * 1024,
+        });
   const whitespace = (byte: number): boolean =>
     byte === 9 || byte === 10 || byte === 13 || byte === 32;
   let length = 0;
-  for await (const chunk of createReadStream(path)) {
-    for (const byte of chunk as Buffer) {
-      if (!whitespace(byte)) {
+  let bytes = 0;
+  for await (const chunk of read()) {
+    bytes += chunk.length;
+    onData?.(chunk);
+    for (let i = 0; i < chunk.length; i++) {
+      if (!whitespace(chunk[i])) {
         length++;
       }
     }
   }
+  if (size !== undefined && bytes !== size) {
+    throw new Error('No se pudo verificar el archivo');
+  }
   let hash = (1 ^ length) >>> 0;
   let word = 0;
   let count = 0;
-  for await (const chunk of createReadStream(path)) {
-    for (const byte of chunk as Buffer) {
+  for await (const chunk of read()) {
+    bytes -= chunk.length;
+    for (let i = 0; i < chunk.length; i++) {
+      const byte = chunk[i];
       if (whitespace(byte)) {
         continue;
       }
@@ -49,6 +72,9 @@ export async function curseForgeFingerprint(path: string): Promise<number> {
         count = 0;
       }
     }
+  }
+  if (bytes !== 0) {
+    throw new Error('No se pudo verificar el archivo');
   }
   if (count) {
     hash = Math.imul(hash ^ word, 0x5bd1e995);

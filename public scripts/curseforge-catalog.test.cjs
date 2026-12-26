@@ -14,7 +14,7 @@ const request = {
   versionId: '100',
 };
 
-function fixture(overrides = {}, download = (filename) => new Response(filename)) {
+function fixture(overrides = {}, download = (filename) => new Response(filename), project = {}) {
   const files = [
     {
       id: 100,
@@ -48,7 +48,7 @@ function fixture(overrides = {}, download = (filename) => new Response(filename)
     }
     const id = Number(url.pathname.split('/').at(-1));
     assert.ok(id === 123 || id === 124);
-    return envelope({ id, name: id === 123 ? 'Main' : 'Dependency', gameId: 432, classId: 6 });
+    return envelope({ id, name: id === 123 ? 'Main' : 'Dependency', gameId: 432, classId: 6, ...project });
   });
   return { catalog, calls };
 }
@@ -114,6 +114,47 @@ test('installs the selected CurseForge file and the required dependency', async 
   assert.equal(await fs.readFile(join(root, 'mods/main.jar'), 'utf8'), 'main.jar');
 });
 
+test('installs a 26.4 shader through the Battly proxy without a ForgeCDN redirect', async (t) => {
+  const { authenticatedCatalogFetch, battlyCatalogBase } = require('../dist/main/mods/battly-catalog-transport');
+  const { normalizeModInstallRequest } = require('../dist/shared/mods/mod-contract');
+  const root = await directory(t);
+  const filename = 'miniature-shader-2.19.zip';
+  const path = '/files/8531/119/' + filename;
+  const content = Buffer.from('shader fixture');
+  const project = { id: 602290, gameId: 432, classId: 6552, name: 'Miniature Shader' };
+  const file = {
+    id: 8531119, modId: project.id, gameId: 432, gameVersions: ['26.4'],
+    fileName: filename, fileLength: content.length, isAvailable: true,
+    hashes: [{ algo: 1, value: createHash('sha1').update(content).digest('hex') }],
+    downloadUrl: 'https://edge.forgecdn.net' + path,
+  };
+  const envelope = (data) => Response.json({ success: true, data: { data } });
+  const downloads = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    assert.equal(url.origin, battlyCatalogBase().origin);
+    assert.equal(init.redirect, 'error');
+    assert.equal(new Headers(init.headers).get('authorization'), 'Bearer fixture-token');
+    if (url.pathname.endsWith('/mod/602290')) return envelope(project);
+    if (url.pathname.endsWith('/mod/602290/file/8531119')) return envelope(file);
+    assert.equal(url.pathname, '/mods/catalog/file');
+    const target = url.searchParams.get('url');
+    downloads.push(target);
+    if (target === file.downloadUrl) throw new TypeError('unexpected redirect');
+    return new Response(content);
+  });
+  const catalog = new CurseForgeCatalog(
+    new URL('curseforge/', battlyCatalogBase()).href,
+    authenticatedCatalogFetch(async () => 'fixture-token'),
+  );
+  const shader = normalizeModInstallRequest({
+    projectId: 'curseforge-602290', versionId: '8531119', projectType: 'shader',
+    gameVersion: '26.4', loader: 'minecraft',
+  });
+  assert.deepEqual((await catalog.install(shader, root)).installed, [filename]);
+  assert.deepEqual(downloads, ['https://mediafilez.forgecdn.net' + path]);
+  assert.deepEqual(await fs.readFile(join(root, 'shaderpacks', filename)), content);
+});
+
 test('rejects a corrupted archive without modifying the installed mods', async (t) => {
   const root = await directory(t);
   await fs.mkdir(join(root, 'mods'));
@@ -127,11 +168,12 @@ test('rejects a corrupted archive without modifying the installed mods', async (
 
 test('does not download restricted files or versions for a different loader', async (t) => {
   const root = await directory(t);
-  for (const [overrides, message] of [
-    [{ downloadUrl: null }, /restringe/],
+  for (const [overrides, message, project] of [
+    [{ downloadUrl: null }, /no tiene un enlace de descarga directa en CurseForge/],
+    [{}, /El autor restringe/, { allowModDistribution: false }],
     [{ gameVersions: ['1.20.1', 'Fabric'] }, /compatible/],
   ]) {
-    const { catalog, calls } = fixture(overrides);
+    const { catalog, calls } = fixture(overrides, undefined, project);
     await assert.rejects(catalog.install(request, root), message);
     assert.ok(calls.every((url) => new URL(url).hostname === 'example.test'));
   }

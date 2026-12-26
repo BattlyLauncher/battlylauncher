@@ -40,6 +40,7 @@ export function battlyCatalogBase(): URL {
 export function authenticatedCatalogFetch(
   getToken: () => Promise<string>,
   image = false,
+  retries = 2,
 ): typeof fetch {
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
@@ -52,9 +53,14 @@ export function authenticatedCatalogFetch(
       relative.startsWith('curseforge/') || relative === 'recommended'
         ? url
         : new URL('file', base);
+    const fileDownload = destination !== url && !image;
     if (destination !== url) {
       if (!curseForgeCdns.has(url.origin) || url.username || url.password) {
         throw new TypeError('Invalid catalog download URL');
+      }
+      // Use ForgeCDN's fixed file endpoint without following a redirect with credentials.
+      if (fileDownload && url.hostname === 'edge.forgecdn.net' && url.pathname.startsWith('/files/')) {
+        url.hostname = 'mediafilez.forgecdn.net';
       }
       destination.searchParams.set('url', url.href);
       if (image) {
@@ -66,7 +72,11 @@ export function authenticatedCatalogFetch(
     const options = { ...init, headers, redirect: 'error' as const };
     for (let attempt = 0; ; attempt++) {
       const response = await fetch(destination, options);
-      if (attempt >= 2 || (response.status !== 429 && response.status !== 503)) {
+      const retryable =
+        response.status === 429 ||
+        response.status === 503 ||
+        (fileDownload && [408, 500, 502, 504].includes(response.status));
+      if (!retryable || attempt >= retries) {
         return response;
       }
       const waitSeconds = Number(response.headers.get('Retry-After'));

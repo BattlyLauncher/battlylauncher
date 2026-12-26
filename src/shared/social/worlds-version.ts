@@ -3,6 +3,7 @@ import type {
   PlayVersionLaunchRequest,
 } from '../minecraft/play-version-contract';
 import type { InstanceSummary } from '../minecraft/instance';
+import { neoForgeMinecraftVersion } from '../minecraft/play-version-presentation';
 
 export interface WorldsVersion {
   version: string;
@@ -14,6 +15,7 @@ const names: Record<string, string> = {
   vanilla: 'Minecraft',
   fabric: 'Fabric',
   legacyfabric: 'Legacy Fabric',
+  ornithe: 'Ornithe',
   quilt: 'Quilt',
   forge: 'Forge',
   neoforge: 'NeoForge',
@@ -21,6 +23,18 @@ const names: Record<string, string> = {
 };
 const game =
   '(?:\\d{2}w\\d{2}[a-z]|(?:1\\.\\d{1,2}|[2-9]\\d\\.\\d{1,2})(?:\\.\\d{1,2})?(?:[- ](?:pre(?:-release)?|rc|snapshot)[- ]?\\d+)?)';
+
+function neoForgeGame(build: string): string | null {
+  // Mobile also accepts 26.1.2-15-beta. Keep the original build for the download.
+  const dashed = /^((?:2[6-9]|[3-9]\d)\.\d{1,2}(?:\.\d{1,2})?)-\d+(?:-beta)?$/i.exec(build);
+  if (dashed) {
+    return dashed[1].replace(/^(\d+\.\d+)\.0$/, '$1');
+  }
+  if (!/^\d{2}\.\d{1,2}\.\d+(?:\.\d+)?(?:-(?:alpha|beta|rc)(?:[.-]?\d+)?)?$/i.test(build)) {
+    return null;
+  }
+  return neoForgeMinecraftVersion(build);
+}
 
 /** A custom ID is opaque: never interpret it as a filesystem path or download URL. */
 export function isWorldsVersionId(value: string): boolean {
@@ -53,7 +67,10 @@ export function parseWorldsVersion(raw: string): WorldsVersion | null {
     .replace(/-OptiFine_OptiFine_/i, '-OptiFine_');
   let version: string, loader: string, loaderVersion: string;
   const fabric = input.match(
-    new RegExp(`^(?:Minecraft )?(legacyfabric|fabric|quilt)-loader-([\\w.+-]+?)-(${game})$`, 'i'),
+    new RegExp(
+      `^(?:Minecraft )?(legacyfabric|fabric|quilt|ornithe)-loader-([\\w.+-]+?)-(${game})$`,
+      'i',
+    ),
   );
   const optifineWords = input.match(
     new RegExp(`^(?:OptiFine )?(${game})[ _-]+(?:OptiFine[ _-]+)?HD[ _-]+([\\w -]+)$`, 'i'),
@@ -61,7 +78,7 @@ export function parseWorldsVersion(raw: string): WorldsVersion | null {
   const optifinePrefix = input.match(
     new RegExp(`^OptiFine[_-](${game})[_-](?:HD[_-])?([\\w.+-]+)$`, 'i'),
   );
-  const neoPrefix = input.match(/^neoforge-((2[0-5])\.(\d+)\.[\w.+-]+)$/i);
+  const neoPrefix = input.match(/^neoforge-(\d{2}\.[\w.+-]+)$/i);
   const forgePrefix = input.match(new RegExp(`^forge-(${game})-(.+)$`, 'i'));
   const forge = input.match(
     new RegExp(`^(?:Minecraft )?(${game})-(neoforge|forge)-?([\\w.+-]+)?$`, 'i'),
@@ -78,7 +95,11 @@ export function parseWorldsVersion(raw: string): WorldsVersion | null {
     loader = 'optifine';
     loaderVersion = optifinePrefix[2];
   } else if (neoPrefix) {
-    version = `1.${neoPrefix[2]}.${neoPrefix[3]}`;
+    const detected = neoForgeGame(neoPrefix[1]);
+    if (!detected) {
+      return null;
+    }
+    version = detected;
     loader = 'neoforge';
     loaderVersion = neoPrefix[1];
   } else if (fabric) {
@@ -98,7 +119,7 @@ export function parseWorldsVersion(raw: string): WorldsVersion | null {
   } else {
     const label = input.match(
       new RegExp(
-        `^(?:(Minecraft|Vanilla|Legacy ?Fabric|Fabric|Quilt|NeoForge|Forge|OptiFine)[: -]+)?(${game})(?:[ -]+(Legacy ?Fabric|Fabric|Quilt|NeoForge|Forge|OptiFine))?(?: \\(([\\w.+_-]+)\\))?$`,
+        `^(?:(Minecraft|Vanilla|Legacy ?Fabric|Fabric|Quilt|Ornithe|NeoForge|Forge|OptiFine)[: -]+)?(${game})(?:[ -]+(Legacy ?Fabric|Fabric|Quilt|Ornithe|NeoForge|Forge|OptiFine))?(?: \\(([\\w.+_-]+)\\))?$`,
         'i',
       ),
     );
@@ -122,6 +143,13 @@ export function parseWorldsVersion(raw: string): WorldsVersion | null {
     .replace(/ rc ?/, '-rc');
   if (loader === 'forge' && loaderVersion && !loaderVersion.startsWith(version + '-')) {
     loaderVersion = version + '-' + loaderVersion;
+  }
+  if (loader === 'neoforge' && loaderVersion) {
+    const detected = neoForgeGame(loaderVersion);
+    // Older PC rooms advertised Minecraft 1.21 as 1.21.0 for NeoForge 21.0.x.
+    if (detected && version === detected + '.0') {
+      version = detected;
+    }
   }
   return {
     version,
@@ -151,6 +179,11 @@ export function matchesWorldsVersion(instance: InstanceSummary, target: WorldsVe
 
 /** IDs consumed by Mobile's VersionResolver and MinecraftDownloader, never display labels. */
 export function worldsVersionId(raw: string): string {
+  // The overlay sees the installed profile ID, while Battly Client sends the game ID.
+  const nativeClient = /^battly(?:-client)?[- ](\d+\.\d+(?:\.\d+)?)$/i.exec(raw);
+  if (nativeClient) {
+    return nativeClient[1];
+  }
   const v = parseWorldsVersion(raw);
   if (!v && isWorldsVersionId(raw)) {
     return raw;
@@ -167,10 +200,15 @@ export function worldsVersionId(raw: string): string {
     case 'fabric':
     case 'legacyfabric':
     case 'quilt':
+    case 'ornithe':
       return build ? `${v.loader}-loader-${build}-${v.version}` : `${v.version}-${v.loader}`;
     case 'forge':
       return `${v.version}-forge${build ? '-' + build.replace(v.version + '-', '') : ''}`;
     case 'neoforge':
+      // Only omit the explicit game ID when the receiver can recover it exactly.
+      if (build && neoForgeGame(build) === v.version) {
+        return `neoforge-${build}`;
+      }
       return `${v.version}-neoforge${build ? '-' + build : ''}`;
     case 'optifine':
       return `${v.version}-OptiFine${build ? '_HD_' + build : ''}`;

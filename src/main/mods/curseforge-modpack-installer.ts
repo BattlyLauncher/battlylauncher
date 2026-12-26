@@ -13,6 +13,11 @@ import type { ServerModpackTarget } from './server-modpack-target';
 import { normalizeInstanceDraft, type InstanceSummary } from '../../shared/minecraft/instance';
 import type { ModpackInstallProgressSink } from '../../shared/mods/modpack-install-contract';
 import { writeFileAtomically } from '../files/atomic-file';
+import {
+  rejectCurseForgeResponse,
+  retryCurseForgeStep,
+  withTransferDeadline,
+} from './modpack-transfer';
 
 const maximumArchiveBytes = 8 * 1024 ** 3;
 const maximumExtractedBytes = 16 * 1024 ** 3;
@@ -477,6 +482,7 @@ export class CurseForgeModpackInstaller {
       }
       signal?.throwIfAborted();
       await this.#downloadFiles(pack.files, staging, signal, onProgress);
+      signal?.throwIfAborted();
       await writeFileAtomically(
         join(staging, 'instance.json'),
         `${JSON.stringify(
@@ -502,6 +508,7 @@ export class CurseForgeModpackInstaller {
         item: 'instance.json',
         message: 'Guardando la instancia…',
       });
+      signal?.throwIfAborted();
       await rename(staging, target);
       onProgress?.({
         phase: 'complete',
@@ -549,108 +556,97 @@ export class CurseForgeModpackInstaller {
     signal?: AbortSignal,
     onProgress?: ModpackInstallProgressSink,
   ): Promise<void> {
-    const queue = [...files];
+    const stop = new AbortController();
+    const active = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
     let completed = 0;
+    let next = 0;
     const destinations = new Set<string>();
-    let firstError: unknown;
-    const workers = Array.from({ length: Math.min(8, Math.max(1, queue.length)) }, async () => {
-      while (queue.length && firstError === undefined) {
-        const reference = queue.shift();
-        if (!reference) {
-          return;
-        }
+    let firstError: Error | undefined;
+    // The catalog has eight transfer slots shared by all clients.
+    const workers = Array.from({ length: Math.min(3, files.length) }, async () => {
+      while (next < files.length && !active.aborted) {
+        const reference = files[next++];
+        const item = `${reference.projectId}/${reference.fileId}`;
+        const report = (name: string, message: string) => {
+          onProgress?.({
+            phase: 'downloading-files',
+            current: completed,
+            total: files.length,
+            item: name,
+            message,
+          });
+        };
         try {
-          let metadata: CurseForgeDownload | undefined;
-          let metadataError: unknown;
-          for (let attempt = 0; attempt < 3 && !metadata; attempt += 1) {
-            try {
-              metadata = await this.#fileMetadata(reference, signal);
-            } catch (error) {
-              metadataError = error;
-              if (error instanceof TypeError || signal?.aborted) {
-                break;
-              }
-              if (attempt < 2) {
-                await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
-              }
-            }
-          }
-          if (!metadata) {
-            throw metadataError instanceof Error
-              ? metadataError
-              : new Error('Sin metadatos de CurseForge');
-          }
+          const metadata = await retryCurseForgeStep(
+            active,
+            {
+              timeout: `Se agotó el tiempo de espera al consultar el archivo ${reference.fileId} del proyecto ${reference.projectId} en CurseForge. Vuelve a intentarlo.`,
+              interrupted: `Se interrumpió la conexión al consultar el archivo ${reference.fileId} del proyecto ${reference.projectId} en CurseForge. Vuelve a intentarlo.`,
+              http: (status) =>
+                `No se pudo consultar el archivo ${reference.fileId} del proyecto ${reference.projectId} en CurseForge (HTTP ${status}). Vuelve a intentarlo en unos minutos.`,
+            },
+            () =>
+              withTransferDeadline(active, 75_000, (attempt) => this.#fileMetadata(reference, attempt)),
+            (attempt) =>
+              report(item, `Consultando de nuevo el archivo ${item} en CurseForge (${attempt}/3)`),
+          );
+          active.throwIfAborted();
           const destination = safeDestination(root, `mods/${metadata.filename}`);
           const key = metadata.filename.toLowerCase();
           if (destinations.has(key)) {
             throw new Error('Duplicate CurseForge destination');
           }
           destinations.add(key);
-          let downloadError: unknown;
-          let downloaded = false;
-          for (let attempt = 0; attempt < 3 && !downloaded; attempt += 1) {
-            try {
-              await this.#download(metadata, destination, signal);
-              downloaded = true;
-            } catch (error) {
-              downloadError = error;
-              if (error instanceof TypeError || signal?.aborted) {
-                break;
-              }
-              if (attempt < 2) {
-                onProgress?.({
-                  phase: 'downloading-files',
-                  current: completed,
-                  total: Math.max(1, files.length),
-                  item: metadata.filename,
-                  message: `Reintentando ${metadata.filename} (${attempt + 2}/3)`,
-                });
-                await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
-              }
-            }
-          }
-          if (!downloaded) {
-            throw downloadError instanceof Error
-              ? downloadError
-              : new Error(`No se pudo descargar ${metadata.filename}`);
-          }
-          completed += 1;
-          onProgress?.({
-            phase: 'downloading-files',
-            current: completed,
-            total: Math.max(1, files.length),
-            item: metadata.filename,
-            message: `Descargando ${metadata.filename}`,
-          });
+          const name = metadata.filename;
+          const displayName = name.slice(0, 210);
+          report(name, `Descargando ${name}`);
+          await retryCurseForgeStep(
+            active,
+            {
+              timeout: `Se agotó el tiempo de espera al descargar «${displayName}» de CurseForge. Vuelve a intentarlo.`,
+              interrupted: `Se interrumpió la conexión al descargar «${displayName}» de CurseForge. Vuelve a intentarlo.`,
+              http: (status) =>
+                `No se pudo descargar «${displayName}» de CurseForge (HTTP ${status}). Vuelve a intentarlo en unos minutos.`,
+            },
+            () =>
+              withTransferDeadline(active, 120_000, (attempt, progress) =>
+                this.#download(metadata, destination, attempt, progress),
+              ),
+            (attempt) => report(name, `Reintentando ${name} (${attempt}/3)`),
+          );
+          completed++;
+          report(name, `Descargado ${name}`);
         } catch (error) {
-          firstError ??= error;
+          firstError ??=
+            error instanceof Error ? error : new Error('No se pudo descargar un archivo del ModPack');
+          stop.abort();
         }
       }
     });
     await Promise.all(workers);
-    if (firstError !== undefined) {
-      throw firstError instanceof Error
-        ? firstError
-        : new Error('No se pudo descargar un archivo del ModPack');
+    signal?.throwIfAborted();
+    if (firstError) {
+      throw firstError;
     }
   }
 
   async #fileMetadata(
     reference: CurseForgeFileReference,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<CurseForgeDownload> {
     const response = await this.#fetch(
       new URL(`mod/${reference.projectId}/file/${reference.fileId}`, this.#apiBase),
       {
         headers: { accept: 'application/json' },
         redirect: 'error',
-        signal: signal
-          ? AbortSignal.any([signal, AbortSignal.timeout(75_000)])
-          : AbortSignal.timeout(75_000),
+        signal,
       },
     );
     if (!response.ok) {
-      throw new Error(`CurseForge metadata failed (${response.status})`);
+      return rejectCurseForgeResponse(
+        response,
+        `CurseForge metadata failed (${response.status}): ${reference.projectId}/${reference.fileId}`,
+      );
     }
     const envelope = objectValue(await responseJson(response), 'metadata response');
     const wrapped = objectValue(own(envelope, 'data'), 'metadata data');
@@ -690,16 +686,18 @@ export class CurseForgeModpackInstaller {
   async #download(
     metadata: CurseForgeDownload,
     destination: string,
-    signal?: AbortSignal,
+    signal: AbortSignal,
+    progress: () => void,
   ): Promise<void> {
     const response = await this.#fetch(safeDownloadUrl(metadata.url), {
       redirect: 'error',
-      signal: signal
-        ? AbortSignal.any([signal, AbortSignal.timeout(120_000)])
-        : AbortSignal.timeout(120_000),
+      signal,
     });
     if (!response.ok || !response.body) {
-      throw new Error(`CurseForge download failed (${response.status}): ${metadata.filename}`);
+      return rejectCurseForgeResponse(
+        response,
+        `CurseForge download failed (${response.status}): ${metadata.filename}`,
+      );
     }
     const length = response.headers.get('content-length');
     if (length !== null && Number(length) !== metadata.size) {
@@ -717,6 +715,9 @@ export class CurseForgeModpackInstaller {
         const { done, value } = await reader.read();
         if (done) {
           break;
+        }
+        if (value.byteLength) {
+          progress();
         }
         bytes += value.byteLength;
         if (bytes > metadata.size) {

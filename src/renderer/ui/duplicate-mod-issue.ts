@@ -1,87 +1,88 @@
 import type {
   MinecraftCrashIssue,
+  MinecraftCrashMod,
   MinecraftCrashRepair,
 } from '../../shared/minecraft/crash-report-contract';
-import { setUiText } from '../i18n/dialog-text';
-import { setUserText } from '../i18n/ui-translator';
+import { button, el, icon, literal } from './crash-components';
+import { translateUiText } from '../i18n/dialog-text';
 
-export function duplicateModIssue(
-  issue: MinecraftCrashIssue,
-  repairButton: (repair: MinecraftCrashRepair) => HTMLButtonElement,
-  technicalDetails: HTMLElement,
-): HTMLElement {
-  const article = document.createElement('article');
-  article.className = 'crash-issue crash-duplicate-issue is-' + issue.severity;
-  const header = document.createElement('header');
-  const title = document.createElement('h3');
-  setUiText(title, 'Hay mods repetidos');
-  header.append(title);
-  const explanation = document.createElement('p');
-  setUiText(
-    explanation,
-    'Minecraft solo puede usar una copia de cada mod. Desactiva las que no quieras usar.',
-  );
-  const list = document.createElement('div');
-  list.className = 'crash-duplicate-copies';
-  const advanced = document.createElement('details');
-  advanced.className = 'crash-duplicate-advanced';
-  const summary = document.createElement('summary');
-  setUiText(summary, 'Información avanzada');
-  const originalTitle = document.createElement('h4');
-  setUiText(originalTitle, issue.title);
-  const files = document.createElement('dl');
-  files.className = 'crash-duplicate-files';
-  issue.repairs
-    .filter((repair) => repair.kind === 'disable-mod')
-    .forEach((repair, index) => {
-      const row = document.createElement('div');
-      row.className = 'crash-mod-row';
-      const identity = document.createElement('div');
-      identity.className = 'crash-duplicate-copy';
-      identity.id = 'crash-duplicate-copy-' + repair.id;
-      const name = document.createElement('strong');
-      if (repair.mod) {
-        setUserText(name, repair.mod.name);
-      } else {
-        setUiText(name, 'Copia del mod');
-      }
-      const version = document.createElement('span');
-      if (repair.mod?.version) {
-        setUserText(version, repair.mod.version);
-      } else {
-        setUiText(version, 'Versión desconocida');
-      }
-      const minecraft = document.createElement('span');
-      if (repair.mod?.gameVersion) {
-        setUserText(minecraft, 'Minecraft ' + repair.mod.gameVersion);
-      }
-      const copy = document.createElement('small');
-      setUiText(copy, 'Copia {0}'.replace('{0}', String(index + 1)));
-      identity.append(name, version, minecraft, copy);
-      const button = repairButton({
-        ...repair,
-        description: 'Se desactivará esta copia del mod. Puedes deshacer el cambio.',
-      });
-      setUiText(button, 'Desactivar esta copia');
-      button.setAttribute('aria-describedby', identity.id);
-      row.append(identity, button);
-      list.append(row);
-      const label = document.createElement('dt');
-      setUiText(label, 'Copia {0}'.replace('{0}', String(index + 1)));
-      const file = document.createElement('dd');
-      setUserText(file, repair.label.replace(/^Desactivar\s+/u, ''));
-      files.append(label, file);
-    });
-  technicalDetails.querySelector('summary')?.remove();
-  advanced.append(summary, originalTitle, files, ...Array.from(technicalDetails.childNodes));
-  const note = document.createElement('p');
-  note.className = 'crash-duplicate-note';
-  setUiText(note, 'Puedes deshacer los cambios si lo necesitas.');
-  if (!list.childElementCount) {
-    setUiText(explanation, 'Abre la información avanzada para revisar qué mod está repetido.');
-    article.append(header, explanation, advanced);
+function modRow(
+  mod: MinecraftCrashMod,
+  repair: MinecraftCrashRepair | undefined,
+  duplicate: boolean,
+  select: (repair: MinecraftCrashRepair) => void,
+) {
+  const row = el('div', 'cr-row cr-mod');
+  const copy = el('div');
+  if (mod.icon) {
+    const image = el('img', 'cr-mod-icon');
+    image.alt = '';
+    image.onerror = () => image.replaceWith(icon('cube'));
+    image.src = mod.icon;
+    row.append(image);
   } else {
-    article.append(header, explanation, list, note, advanced);
+    row.append(icon('cube'));
   }
-  return article;
+  const name = el('h2');
+  name.append(literal(mod.name));
+  if (mod.version) {
+    name.append(' ', literal(mod.version));
+  }
+  const game = repair?.mod?.gameVersion;
+  const detail = el('p');
+  if (mod.missing) {
+    detail.append(el('span', '', 'Falta este mod'));
+  }
+  const note = [mod.file, game ? 'Minecraft ' + game : ''].filter(Boolean).join(' · ');
+  if (note) {
+    detail.append(literal(note));
+  }
+  copy.append(name);
+  if (detail.childElementCount) {
+    copy.append(detail);
+  }
+  row.append(copy);
+  if (repair) {
+    const action = button(duplicate ? 'Desactivar esta copia' : 'Desactivar', () => select(repair));
+    action.setAttribute('aria-label', translateUiText(repair.label));
+    action.dataset.crashRepair = repair.id;
+    row.append(action);
+  }
+  return row;
+}
+
+export function affectedMods(
+  issue: MinecraftCrashIssue,
+  select: (repair: MinecraftCrashRepair) => void,
+) {
+  const list = el('div', 'cr-mods');
+  const duplicate = issue.id === 'duplicate-mods';
+  const remaining = new Map(
+    issue.repairs.filter((r) => r.kind === 'disable-mod').map((r) => [r.id, r]),
+  );
+  for (const mod of issue.mods ?? []) {
+    const repair = mod.repairId ? remaining.get(mod.repairId) : undefined;
+    list.append(modRow(mod, repair, duplicate, select));
+    if (repair) {
+      remaining.delete(repair.id);
+    }
+  }
+  // Old reports can have valid per-file actions without any parsed JAR metadata.
+  for (const repair of remaining.values()) {
+    const file = repair.label.replace(/^Desactivar\s+/u, '');
+    list.append(
+      modRow(
+        {
+          id: repair.id,
+          name: repair.mod?.name || file,
+          version: repair.mod?.version ?? undefined,
+          file: repair.mod?.name ? file : undefined,
+        },
+        repair,
+        duplicate,
+        select,
+      ),
+    );
+  }
+  return list;
 }

@@ -233,12 +233,9 @@ for (const entry of sourceTranslations.entries)
 for (const language of languages.filter((language) => language !== 'es')) {
   for (const [key, target] of Object.entries(packs[language])) {
     const source = packs.es[key];
-    const sharedTechnical = [
-      'custom.maxSize',
-      'modalFallback.text1620',
-      'runtimeCopy.text713',
-      'sourceCopy.text203',
-    ].includes(key);
+    const sharedTechnical =
+      ['custom.maxSize', 'modalFallback.text1620', 'sourceCopy.text203'].includes(key) ||
+      source === 'BATTLY PACK · INSTALACIÓN';
     if (
       language !== 'en' &&
       !sharedTechnical &&
@@ -256,7 +253,7 @@ for (const language of languages.filter((language) => language !== 'es')) {
     if (language === 'en' && mixedEnglish.test(target))
       quality.push({ language, key, source, target, reason: 'Spanish fragments in English' });
     else if (
-      ['de', 'fr', 'it', 'ru', 'ja', 'ar', 'zh'].includes(language) &&
+      language !== 'pt' &&
       /\b(?:Guardar|Cargando versiones|Ver amigos|Ajustes de Java)\b/.test(target)
     )
       quality.push({ language, key, source, target, reason: 'Untranslated Spanish label' });

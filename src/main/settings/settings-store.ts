@@ -300,21 +300,29 @@ export class SettingsStore {
             ...(patch.windowHeight !== undefined ? { height: String(patch.windowHeight) } : {}),
           } });
       }
-      if (patch.hideLauncherOnGameStart !== undefined || patch.minimizeWhilePreparing !== undefined ||
-          patch.downloadConcurrency !== undefined) {
+      const launcherChanged = patch.hideLauncherOnGameStart !== undefined || patch.minimizeWhilePreparing !== undefined ||
+        patch.downloadConcurrency !== undefined || patch.simpleMode !== undefined || patch.showMusicOnGameStart !== undefined;
+      if (launcherChanged) {
         const launcher = databaseValue(values, 'launcher');
         stores.launcher = storeEntry(stores, 'launcher', { ...launcher, uuid: launcher.uuid ?? '1234',
           launcher: { ...jsonObject(launcher.launcher),
             ...(patch.hideLauncherOnGameStart !== undefined ? { close: patch.hideLauncherOnGameStart ? 'close-launcher' : 'open-launcher' } : {}),
             ...(patch.minimizeWhilePreparing !== undefined ? { minimizeWhilePreparing: patch.minimizeWhilePreparing } : {}),
+            ...(patch.simpleMode !== undefined ? { simpleMode: patch.simpleMode } : {}),
+            ...(patch.showMusicOnGameStart !== undefined ? { closeMusic: patch.showMusicOnGameStart ? 'open-music' : 'close-music' } : {}),
             ...(patch.downloadConcurrency !== undefined ? { downloadFileMultiple: patch.downloadConcurrency } : {}),
           } });
       }
       const next = { ...values,
         ...(patch.windowFullscreen !== undefined || patch.windowWidth !== undefined || patch.windowHeight !== undefined ||
-          patch.ramMinGb !== undefined || patch.ramMaxGb !== undefined || patch.hideLauncherOnGameStart !== undefined ||
-          patch.minimizeWhilePreparing !== undefined || patch.downloadConcurrency !== undefined ? { dbStores: stores } : {}),
+          patch.ramMinGb !== undefined || patch.ramMaxGb !== undefined || launcherChanged ? { dbStores: stores } : {}),
         ...(patch.autoRamEnabled !== undefined ? { 'b-auto-ram-enabled': String(patch.autoRamEnabled) } : {}),
+        ...(patch.clickSounds !== undefined ? { 'sound-click': String(patch.clickSounds) } : {}),
+        ...(patch.clickSoundVolume !== undefined ? { 'sound-click-volume': patch.clickSoundVolume } : {}),
+        ...(patch.ogIntroEnabled !== undefined ? { 'og-intro-enabled': patch.ogIntroEnabled } : {}),
+        ...(patch.backupSharedWorlds !== undefined ? { 'backup-shared-worlds': patch.backupSharedWorlds } : {}),
+        ...(patch.backupInstances !== undefined ? { 'backup-instances': patch.backupInstances } : {}),
+        ...(patch.backupIntervalMinutes !== undefined ? { 'backup-interval-minutes': patch.backupIntervalMinutes } : {}),
         ...(patch.startupSoundEnabled !== undefined ? { 'startup-sound-enabled': patch.startupSoundEnabled } : {}),
         ...(patch.launchBoostEnabled !== undefined ? { launchboost: patch.launchBoostEnabled } : {}),
       };

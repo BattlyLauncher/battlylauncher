@@ -19,7 +19,9 @@ export function mountOnboardingPanel({ navigate, applyLanguage }: OnboardingPane
   if (video) {
     const languagePanel = video.closest('[data-panel-view]');
     languagePanel?.addEventListener('battly:panel-enter', () => {
-      if (!video.hasAttribute('src')) {video.src = languageVideoUrl;}
+      if (!video.hasAttribute('src')) {
+        video.src = languageVideoUrl;
+      }
     });
     languagePanel?.addEventListener('battly:panel-exit', () => {
       video.pause();
@@ -39,8 +41,13 @@ export function mountOnboardingPanel({ navigate, applyLanguage }: OnboardingPane
   const legacyLanguageOptions = document.querySelector<HTMLElement>('.button-divs');
   if (legacyLanguageOptions) {
     legacyLanguageOptions.classList.add('onboarding-language-grid');
+    legacyLanguageOptions.translate = false;
     for (const language of supportedLanguages) {
-      if (legacyLanguageOptions.querySelector(`[data-initial-language="${language}"]`)) {
+      const existing = legacyLanguageOptions.querySelector<HTMLElement>(
+        `[data-initial-language="${language}"]`,
+      );
+      if (existing) {
+        existing.lang = language;
         continue;
       }
       const button = document.createElement('button');

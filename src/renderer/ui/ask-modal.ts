@@ -38,6 +38,9 @@ export function askBattly(options: BattlyAskOptions): Promise<boolean> {
     if (options.note) {
       const note = document.createElement('span');
       setUiText(note, options.note);
+      if (options.note.includes('\n')) {
+        note.style.whiteSpace = 'pre-line';
+      }
       text.append(document.createElement('br'), document.createElement('br'), note);
     }
     const footer = document.createElement('footer');

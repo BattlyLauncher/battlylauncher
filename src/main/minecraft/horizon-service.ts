@@ -75,7 +75,9 @@ interface HorizonOfflinePlayer {
 export async function horizonSession(
   account: Readonly<Record<string, unknown>>,
   signal: AbortSignal,
+  renew?: () => Promise<Readonly<Record<string, unknown>>>,
 ): Promise<HorizonSession | HorizonOfflinePlayer> {
+  signal.throwIfAborted();
   const { name: localName, uuid, access_token } = account;
   if (account.type === 'offline' || account.type === 'battly') {
     if (typeof localName !== 'string' || !playerName.test(localName)) {
@@ -103,6 +105,16 @@ export async function horizonSession(
     fetch('https://api.minecraftservices.com/minecraft/profile', options),
   ]);
   if ([license.status, profile.status].includes(401)) {
+    await Promise.all([license.body?.cancel(), profile.body?.cancel()]).catch(() => undefined);
+    signal.throwIfAborted();
+    if (renew) {
+      const current = await renew();
+      if (current.type !== 'microsoft' || current.uuid !== uuid) {
+        throw new Error('La cuenta de lanzamiento ha cambiado');
+      }
+      // Recheck both the entitlement and the profile exactly once with the new token.
+      return horizonSession(current, signal);
+    }
     throw new Error(
       'La sesión de Microsoft ha caducado. Vuelve a iniciar sesión para jugar a Horizon.',
     );

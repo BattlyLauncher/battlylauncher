@@ -5,7 +5,12 @@ import type { MinecraftLaunchOptions } from '../minecraft/launcher-adapter';
 export type ClientOwner = Pick<MinecraftLaunchOptions['authorization'], 'uuid' | 'name' | 'type'>;
 export interface ClientBackend {
   session(owner: ClientOwner): Promise<{ username: string; premium: boolean } | null>;
-  dispatch(owner: ClientOwner, operation: string, body: Record<string, unknown>): Promise<unknown>;
+  dispatch(
+    owner: ClientOwner,
+    operation: string,
+    body: Record<string, unknown>,
+    pid: number,
+  ): Promise<unknown>;
   native(pid: number, enabled: boolean): void;
 }
 interface Lease {
@@ -199,7 +204,7 @@ export class ClientBridge {
       if (!lease.claimed || !account) {
         return fail(403, 'Inicia Minecraft con tu cuenta de Battly para usar estos servicios');
       }
-      const data = await this.backend.dispatch(lease.owner, operation, body);
+      const data = await this.backend.dispatch(lease.owner, operation, body, lease.pid);
       if (lease.revoked) {
         return fail(401, 'Sesión del launcher caducada');
       }

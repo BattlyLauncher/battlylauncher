@@ -1,4 +1,6 @@
 import type { AccountSummary } from '../../shared/accounts/account';
+import { battlyServiceAccount } from '../../shared/accounts/account';
+import { bindCosmeticShop, setCosmeticAccount } from '../cosmetics/entry';
 import type {
   CapeLibrarySnapshot,
   CapeActionResult,
@@ -49,6 +51,13 @@ export function setSkinCustomizerAccount(
 ): void {
   selectedAccount = account;
   availableAccounts = accounts;
+  setCosmeticAccount(
+    account?.type === 'battly'
+      ? account
+      : account?.type === 'microsoft'
+        ? battlyServiceAccount(accounts)
+        : undefined,
+  );
   if (activeAccount?.uuid !== account?.uuid) {
     accountRevision += 1;
     clearSkinPreview();
@@ -859,6 +868,7 @@ export function bindSkinCustomizer(
     return;
   }
   bound = true;
+  bindCosmeticShop(() => activeAccount?.uuid);
   const dialog = document.querySelector<HTMLElement>('[data-skin-dialog]');
   const community = dialog?.querySelector<HTMLElement>('[data-skin-community]');
   const openCommunity = community && bindCommunitySkins(community);

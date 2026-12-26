@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { withModInstallLock } from '../mods/mod-install-lock';
 import { PrivateDataDecryptionError } from '../storage/protected-data';
 import { setTimeout as delay } from 'node:timers/promises';
 import { copyFile, lstat, mkdir, readdir, realpath, rename, rm } from 'node:fs/promises';
@@ -253,9 +254,9 @@ export class InstanceStore {
     return this.#instanceDirectory(id);
   }
 
-  create(value: unknown): Promise<InstanceSummary> {
+  create(value: unknown, populate?: (staging: string) => Promise<void>): Promise<InstanceSummary> {
     const draft = normalizeInstanceDraft(value);
-    return this.#enqueue(() => this.#create(draft));
+    return this.#enqueue(() => this.#create(draft, populate));
   }
 
   duplicate(
@@ -364,28 +365,30 @@ export class InstanceStore {
   archive(id: string): Promise<string> {
     return this.#enqueue(async () => {
       const directory = await this.#instanceDirectory(id);
-      await mkdir(this.#archiveRoot, { recursive: true });
-      await assertRealDirectory(this.#archiveRoot);
-      const archivedPath = join(this.#archiveRoot, `${id}-${this.#clock()}`);
-      if (await pathExists(archivedPath)) {
-        throw new Error('Instance archive target already exists');
-      }
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await rename(directory, archivedPath);
-          break;
-        } catch (error) {
-          if (
-            process.platform !== 'win32' ||
-            attempt >= 20 ||
-            !['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')
-          ) {
-            throw error;
-          }
-          await delay(250);
+      return withModInstallLock(directory, async () => {
+        await mkdir(this.#archiveRoot, { recursive: true });
+        await assertRealDirectory(this.#archiveRoot);
+        const archivedPath = join(this.#archiveRoot, `${id}-${this.#clock()}`);
+        if (await pathExists(archivedPath)) {
+          throw new Error('Instance archive target already exists');
         }
-      }
-      return archivedPath;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            await rename(directory, archivedPath);
+            break;
+          } catch (error) {
+            if (
+              process.platform !== 'win32' ||
+              attempt >= 20 ||
+              !['EPERM', 'EACCES', 'EBUSY'].includes((error as NodeJS.ErrnoException).code ?? '')
+            ) {
+              throw error;
+            }
+            await delay(250);
+          }
+        }
+        return archivedPath;
+      });
     });
   }
 

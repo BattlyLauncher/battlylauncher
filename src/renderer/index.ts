@@ -7,7 +7,9 @@ import { CoalescedRefresh } from '../shared/coalesced-refresh';
 import { accentForeground } from './ui/accent-foreground';
 import { DownloadPanelTransition } from './ui/download-panel-transition';
 import { LoaderCatalogCache } from './minecraft/loader-catalog-cache';
-import { duplicateModIssue } from './ui/duplicate-mod-issue';
+import { openCrashReport, type CrashLaunch } from './ui/crash-report';
+import { updateLaunchSteps } from './ui/launch-steps';
+import { renderDownloadRetry } from './ui/launch-guidance';
 import { emptyState, thinkingSteveImage } from './ui/empty-state';
 import { bindFriendsDragScroll } from './ui/friends-drag-scroll';
 import { modBasket } from './ui/mod-basket';
@@ -62,10 +64,9 @@ import {
 import { mountWorldsSettings, setWorldsSettings, readWorldsSettings } from './ui/worlds-settings';
 import { worldsShortcutConflict } from '../shared/social/worlds-shortcuts';
 import { bindErrorReporter } from './ui/error-reporter';
-import { mountProfileEditor } from './ui/profile-editor';
+import { mountProfileEditor, profileFeedback } from './ui/profile-editor';
 import { mountSettingsSubsections } from './ui/settings-subsections';
 import { mountSettingsLogReader } from './ui/settings-log-reader';
-import { shareMinecraftLog } from './ui/share-minecraft-log';
 import { MarketplaceMedia } from './ui/marketplace-media';
 import { fitDownloadVersionLabels } from './ui/download-version-labels';
 import { mountUpdates } from './ui/updates';
@@ -77,6 +78,7 @@ import { refreshRangeControls } from './ui/range-controls';
 import { mountModVersionFilter } from './ui/mod-version-filter';
 import { applyPremiumPresentation } from './ui/premium-presentation';
 import { mountBattlyAds, placeModsAd } from './ui/battly-ads';
+import { replaceInstanceContent } from './ui/instance-ad';
 import { setLaunchBoostPreference } from './ui/launch-boost-presentation';
 import { commitStartupFrame } from './ui/startup-frame';
 import './styles/premium.css';
@@ -85,6 +87,11 @@ import { bindBattlyWorlds } from './social/battly-worlds-panel';
 import Notify from 'simple-notify';
 import 'simple-notify/dist/simple-notify.css';
 import { userErrorMessage } from './ui/user-error';
+import {
+  modpackFailure,
+  showModpackRecovery,
+  type ModpackCatalogAttempt,
+} from './ui/modpack-recovery';
 import { authorizeGoogleDrive } from './ui/google-drive-auth';
 import './styles/main.css';
 import './styles/scrollbars.css';
@@ -112,6 +119,7 @@ import {
   type ChatDeliveryState,
 } from './social/chat-presentation';
 import { mountChatSkinPreview } from './social/chat-skin-preview';
+import { SocialProfileRequests } from './social/profile-requests';
 
 import legacyHomeMarkup from './legacy/panels/home.html?raw';
 import legacyFriendsMarkup from './legacy/panels/friends.html?raw';
@@ -137,12 +145,7 @@ import legacySpanishStrings from './legacy/assets/langs/strings.es.json';
 import bundledEnglishStrings from './i18n/locales/en.json';
 import bundledSpanishStrings from './i18n/locales/es.json';
 import { UiTranslator, setUserText } from './i18n/ui-translator';
-import {
-  setUiText,
-  plainLocaleText,
-  translateUiText,
-  catalogParagraphParts,
-} from './i18n/dialog-text';
+import { setUiText, plainLocaleText, translateUiText } from './i18n/dialog-text';
 import battlyIconUrl from './assets/icon.png?url';
 import defaultChatFaceUrl from './legacy/assets/images/default/setve.png?url';
 import fabricInstanceBannerUrl from './assets/instance-banners/fabric.png?url';
@@ -175,10 +178,10 @@ import { mountGuidedTutorial, waitForTutorialElement } from './tutorial/guided-t
 import { tutorialSession } from './tutorial/tutorial-session';
 import { askBattly } from './ui/ask-modal';
 import { chooseLabyUpdate, chooseBattlyClientUpdate } from './ui/laby-update-dialog';
-import { showCrashRepairProgress } from './ui/crash-repair-progress';
 import { formatCrashLog } from './crash-log-format';
 import { Log4jLogDecoder } from '../shared/minecraft/log4j-log';
-import { LanguageService, supportedLanguages, type LanguageStrings } from './i18n/language-service';
+import { languageNames, supportedLanguages } from '../shared/languages';
+import { LanguageService, type LanguageStrings } from './i18n/language-service';
 
 const startupVisualParameters = new URLSearchParams(window.location.search);
 const startupColor = (name: string, fallback: string): string => {
@@ -319,11 +322,7 @@ import { battlyServiceAccount, type AccountCollection } from '../shared/accounts
 import type { AuthOutcome, AuthRequest } from '../shared/auth/auth-contract';
 import type { InstanceDraft, InstanceSummary } from '../shared/minecraft/instance';
 import { type MinecraftLaunchEvent } from '../shared/minecraft/launch-contract';
-import type {
-  MinecraftCrashIssue,
-  MinecraftCrashReport,
-  MinecraftCrashRepair,
-} from '../shared/minecraft/crash-report-contract';
+import type { MinecraftCrashReport } from '../shared/minecraft/crash-report-contract';
 import type {
   InstalledPlayVersion,
   PlayRecentVersion,
@@ -345,7 +344,11 @@ import type {
   ModSearchRequest,
 } from '../shared/mods/mod-contract';
 import type { ModpackInstallProgress } from '../shared/mods/modpack-install-contract';
-import { curseForgeProjectId } from '../shared/mods/mod-contract';
+import {
+  curseForgeMissingDownload,
+  curseForgeProjectId,
+  curseForgeRestricted,
+} from '../shared/mods/mod-contract';
 import { catalogImageUrl } from './ui/catalog-image';
 import modrinthMark from './assets/modrinth-mark.svg';
 import curseforgeMark from './assets/curseforge-mark.svg';
@@ -977,7 +980,12 @@ function mountLegacySettingsPanel(): void {
     const status = document.createElement('span');
     status.dataset.profileCustomizationStatus = '';
     status.setAttribute('role', 'status');
-    form.append(background, status);
+    form.append(background);
+    (form.querySelector('footer') ?? form).prepend(status);
+    status.hidden = true;
+    form.addEventListener('input', () => {
+      if (form.dataset.feedback !== 'busy') {profileFeedback(form, 'idle');}
+    });
     form.querySelectorAll<HTMLButtonElement>('button').forEach((button) => {
       button.type = button.id === 'save-customization-btn' ? 'submit' : 'button';
     });
@@ -1036,23 +1044,13 @@ function mountLegacySettingsPanel(): void {
   );
   const languageSelect = panel.querySelector<HTMLSelectElement>('#language-selector');
   if (languageSelect) {
-    const labels: Record<string, string> = {
-      ar: 'العربية',
-      de: 'Deutsch',
-      en: 'English',
-      es: 'Español',
-      fr: 'Français',
-      it: 'Italiano',
-      ja: '日本語',
-      pt: 'Português',
-      ru: 'Русский',
-      zh: '简体中文',
-    };
+    languageSelect.translate = false;
     languageSelect.replaceChildren(
       ...supportedLanguages.map((language) => {
         const option = document.createElement('option');
         option.value = language;
-        option.textContent = labels[language];
+        option.lang = language;
+        option.textContent = languageNames[language];
         return option;
       }),
     );
@@ -3967,7 +3965,7 @@ function renderProfilePreview(): void {
   if (skin) {
     const skinUrl = profile?.skinUrl ?? battlyIconUrl;
     if (skin instanceof HTMLImageElement) {
-      skin.src = skinUrl;
+      if (skin.getAttribute('src') !== skinUrl) {skin.src = skinUrl;}
       skin.alt = profile ? `Skin de ${profile.username}` : '';
     } else {
       skin.style.backgroundImage = `url(${JSON.stringify(skinUrl)})`;
@@ -3991,7 +3989,11 @@ function renderProfilePreview(): void {
     currentBackground.style.display = hasBackground ? 'flex' : 'none';
   }
   if (currentBackgroundImage) {
-    currentBackgroundImage.src = profileBackgroundPreviewUrl ?? '';
+    if (!profileBackgroundPreviewUrl) {
+      currentBackgroundImage.removeAttribute('src');
+    } else if (currentBackgroundImage.getAttribute('src') !== profileBackgroundPreviewUrl) {
+      currentBackgroundImage.src = profileBackgroundPreviewUrl;
+    }
   }
   const remove = document.querySelector<HTMLButtonElement>('[data-profile-background-remove]');
   if (remove) {
@@ -4012,7 +4014,7 @@ function renderOwnSocialProfile(profile: SocialProfile): void {
     setUiText(
       note,
       profile.premium
-        ? 'Battly+ activo: puedes usar fondos PNG, JPG o GIF de hasta 5 MB.'
+        ? 'PNG, JPG, GIF o WebP de hasta 5 MB.'
         : 'Las imágenes animadas o personalizadas requieren Battly+.',
     );
   }
@@ -4100,50 +4102,22 @@ function loadOwnSocialProfile(): void {
   setProfileCustomizationForm(defaultProfileCustomization);
   renderProfilePreview();
   const form = profileCustomizationForm();
-  const save = form?.querySelector<HTMLButtonElement>('[type="submit"]');
-  if (save) {
-    save.disabled = true;
-  }
-  form?.querySelectorAll('fieldset').forEach((field) => {
-    field.disabled = true;
-  });
-  const status = document.querySelector<HTMLElement>('[data-profile-customization-status]');
-  if (status) {
-    status.textContent = 'Cargando tu perfil…';
-  }
+  if (!form) {return;}
+  profileFeedback(form, 'busy', 'Cargando tu perfil…');
   void window.battly
-    .getOwnSocialProfile(editableProfileUuid ?? undefined)
+    .getOwnSocialProfile(editableProfileUuid)
     .then((profile) => {
-      if (generation !== profileLoadGeneration) {
-        return;
-      }
+      if (generation !== profileLoadGeneration) {return;}
       renderOwnSocialProfile(profile);
-      if (status) {
-        status.textContent = '';
-      }
+      profileFeedback(form, 'idle');
     })
-    .catch(() => {
-      if (generation !== profileLoadGeneration) {
-        return;
+    .catch((error: unknown) => {
+      if (generation !== profileLoadGeneration) {return;}
+      profileFeedback(form, 'error', userErrorMessage(error, 'No se pudo cargar el perfil'));
+      form.querySelectorAll('fieldset').forEach((field) => {field.inert = true;});
+      for (const action of form.querySelectorAll<HTMLButtonElement>('footer button')) {
+        action.disabled = true;
       }
-      ownSocialProfile = null;
-      profileBackgroundPreviewUrl = null;
-      setProfileCustomizationForm(defaultProfileCustomization);
-      renderProfilePreview();
-      if (status) {
-        status.textContent = 'Selecciona una cuenta Battly para editar el perfil';
-      }
-    })
-    .finally(() => {
-      if (generation !== profileLoadGeneration) {
-        return;
-      }
-      if (save) {
-        save.disabled = !ownSocialProfile;
-      }
-      form?.querySelectorAll('fieldset').forEach((field) => {
-        field.disabled = !ownSocialProfile;
-      });
     });
 }
 
@@ -4692,6 +4666,7 @@ function bindLegacySettingsControls(): void {
     editableProfileUuid = account.uuid;
     profileModal?.classList.add('is-active');
     profileModal?.setAttribute('aria-hidden', 'false');
+    profileModal?.querySelector('.profile-editor-body')?.scrollTo(0, 0);
     loadOwnSocialProfile();
   };
   const closeProfileCustomization = (): void => {
@@ -4783,6 +4758,8 @@ function bindLegacySettingsControls(): void {
   document
     .querySelector<HTMLButtonElement>('#reset-customization-btn')
     ?.addEventListener('click', () => {
+      const form = profileCustomizationForm();
+      if (form) {profileFeedback(form, 'idle');}
       setProfileCustomizationForm(defaultProfileCustomization);
       profileBackgroundPreviewUrl = null;
       renderProfilePreview();
@@ -5308,56 +5285,37 @@ function bindSettings(): void {
     ?.addEventListener('submit', (event) => {
       event.preventDefault();
       const form = profileCustomizationForm();
-      const status = document.querySelector<HTMLElement>('[data-profile-customization-status]');
-      const save = form?.querySelector<HTMLButtonElement>('[type="submit"]');
-      if (!form || !save || save.disabled || !editableProfileUuid) {
+      const profile = ownSocialProfile;
+      if (!form || !profile || form.dataset.feedback === 'busy' || !editableProfileUuid) {
         return;
       }
       const generation = profileLoadGeneration;
       const accountUuid = editableProfileUuid;
       const draft = profileCustomizationDraft();
-      save.disabled = true;
-      if (status) {
-        status.textContent = 'Guardando cambios…';
-      }
+      profileFeedback(form, 'busy', 'Guardando cambios…');
       void window.battly
         .updateSocialProfile(draft, accountUuid)
-        .then(() => window.battly.getOwnSocialProfile(accountUuid))
-        .then((profile) => {
-          if (generation !== profileLoadGeneration) {
+        .then(async (saved) => {
+          socialProfiles.clear();
+          if (generation !== profileLoadGeneration) {return;}
+          // Current servers send the stored profile in the PUT response.
+          const stored = saved ?? (await window.battly.getOwnSocialProfile(accountUuid)).customization;
+          if (generation !== profileLoadGeneration) {return;}
+          if (Object.entries(draft).some(
+            ([key, value]) => stored[key as keyof ProfileCustomization] !== value,
+          )) {
+            profileFeedback(form, 'error',
+              'El servidor no ha conservado todos los cambios. Tu selección sigue aquí para reintentarlo.');
             return;
           }
-          const stored = profile.customization;
-          if (
-            Object.entries(draft).some(
-              ([key, value]) => stored[key as keyof ProfileCustomization] !== value,
-            )
-          ) {
-            throw new Error(
-              'El servidor no ha conservado todos los cambios. Tu selección sigue aquí para reintentarlo.',
-            );
-          }
-          ownSocialProfile = profile;
-          if (status) {
-            status.textContent = 'Cambios guardados';
-          }
+          ownSocialProfile = { ...profile, customization: stored, backgroundImageUrl: profileBackgroundPreviewUrl };
+          profileFeedback(form, 'saved');
           renderProfilePreview();
         })
-        .catch((error) => {
-          if (generation !== profileLoadGeneration) {
-            return;
-          }
-          if (status) {
-            status.textContent =
-              error instanceof Error
-                ? error.message.replace(/^Error invoking remote method '[^']+':\s*/, '')
-                : 'No se pudieron guardar los cambios. Inténtalo de nuevo.';
-          }
-        })
-        .finally(() => {
-          if (generation === profileLoadGeneration) {
-            save.disabled = false;
-          }
+        .catch((error: unknown) => {
+          if (generation !== profileLoadGeneration) {return;}
+          profileFeedback(form, 'error', userErrorMessage(error,
+            'No se pudieron guardar los cambios. Inténtalo de nuevo.'));
         });
     });
   profileCustomizationForm()
@@ -5376,98 +5334,44 @@ function bindSettings(): void {
       renderProfilePreview();
     });
   });
-  document
-    .querySelector<HTMLButtonElement>('[data-profile-background-select]')
-    ?.addEventListener('click', () => {
-      if (!editableProfileUuid) {
+  async function changeProfileImage(remove: boolean): Promise<void> {
+    const form = profileCustomizationForm();
+    const profile = ownSocialProfile;
+    const generation = profileLoadGeneration;
+    const uuid = editableProfileUuid;
+    if (!form || !profile || !uuid || form.dataset.feedback === 'busy') {return;}
+    profileFeedback(form, 'busy', remove ? 'Quitando imagen…' : 'Subiendo imagen…');
+    try {
+      const selection = remove
+        ? await window.battly.removeSocialProfileBackground(uuid).then(() => null)
+        : await window.battly.selectSocialProfileBackground(uuid);
+      if (selection || remove) {socialProfiles.clear();}
+      if (generation !== profileLoadGeneration) {return;}
+      if (!selection && !remove) {
+        profileFeedback(form, 'idle');
         return;
       }
-      const generation = profileLoadGeneration;
-      const status = document.querySelector<HTMLElement>('[data-profile-customization-status]');
-      if (status) {
-        status.textContent = 'Selecciona una imagen de hasta 5 MB…';
-      }
-      void window.battly
-        .selectSocialProfileBackground(editableProfileUuid ?? undefined)
-        .then((selection) => {
-          if (generation !== profileLoadGeneration) {
-            return;
-          }
-          if (!selection) {
-            if (status) {
-              status.textContent = 'Selección cancelada';
-            }
-            return;
-          }
-          const input = profileCustomizationForm()?.elements.namedItem('backgroundImage');
-          if (input instanceof HTMLInputElement) {
-            input.value = selection.value;
-          } else {
-            const legacyInput = document.querySelector<HTMLInputElement>(
-              '[data-profile-background-value]',
-            );
-            if (legacyInput) {
-              legacyInput.value = selection.value;
-            }
-          }
-          profileBackgroundPreviewUrl = selection.previewUrl;
-          renderProfilePreview();
-          if (status) {
-            status.textContent = 'Imagen subida. Guarda el perfil para aplicarla.';
-          }
-        })
-        .catch(() => {
-          if (generation !== profileLoadGeneration) {
-            return;
-          }
-          if (status) {
-            status.textContent = 'No se pudo subir la imagen de perfil';
-          }
-        });
-    });
-  document
-    .querySelector<HTMLButtonElement>('[data-profile-background-remove]')
-    ?.addEventListener('click', () => {
-      if (!editableProfileUuid) {
-        return;
-      }
-      const generation = profileLoadGeneration;
-      const status = document.querySelector<HTMLElement>('[data-profile-customization-status]');
-      if (status) {
-        status.textContent = 'Quitando imagen…';
-      }
-      void window.battly
-        .removeSocialProfileBackground(editableProfileUuid ?? undefined)
-        .then(() => {
-          if (generation !== profileLoadGeneration) {
-            return;
-          }
-          const input = profileCustomizationForm()?.elements.namedItem('backgroundImage');
-          if (input instanceof HTMLInputElement) {
-            input.value = '';
-          } else {
-            const legacyInput = document.querySelector<HTMLInputElement>(
-              '[data-profile-background-value]',
-            );
-            if (legacyInput) {
-              legacyInput.value = '';
-            }
-          }
-          profileBackgroundPreviewUrl = null;
-          renderProfilePreview();
-          if (status) {
-            status.textContent = 'Imagen eliminada';
-          }
-        })
-        .catch(() => {
-          if (generation !== profileLoadGeneration) {
-            return;
-          }
-          if (status) {
-            status.textContent = 'No se pudo quitar la imagen';
-          }
-        });
-    });
+      const input = form.elements.namedItem('backgroundImage');
+      if (input instanceof HTMLInputElement) {input.value = selection?.value ?? '';}
+      profileBackgroundPreviewUrl = selection?.previewUrl ?? null;
+      ownSocialProfile = {
+        ...profile,
+        customization: { ...profile.customization, backgroundImage: selection?.value ?? null },
+        backgroundImageUrl: profileBackgroundPreviewUrl,
+      };
+      renderProfilePreview();
+      profileFeedback(form, 'success', remove ? 'Imagen eliminada' : 'Imagen subida correctamente');
+    } catch (error) {
+      if (generation !== profileLoadGeneration) {return;}
+      profileFeedback(form, 'error', userErrorMessage(error, remove
+        ? 'No se pudo quitar la imagen'
+        : 'No se pudo subir la imagen. Inténtalo de nuevo más tarde.'));
+    }
+  }
+  document.querySelector('[data-profile-background-select]')
+    ?.addEventListener('click', () => void changeProfileImage(false));
+  document.querySelector('[data-profile-background-remove]')
+    ?.addEventListener('click', () => void changeProfileImage(true));
   document.querySelector<HTMLButtonElement>('[data-drive-sync]')?.addEventListener('click', () => {
     void (async () => {
       const status = document.querySelector<HTMLElement>('[data-drive-status]');
@@ -5646,6 +5550,8 @@ function renderAccountCollection(collection: AccountCollection): void {
 
   const nextEditableUuid = serviceAccount?.uuid ?? null;
   if (editableProfileUuid !== nextEditableUuid) {
+    socialProfiles.clear();
+    document.querySelector<HTMLDialogElement>('[data-social-profile-dialog]')?.close();
     profileLoadGeneration += 1;
     ownSocialProfile = null;
     const profileDialog = document.querySelector<HTMLElement>('[data-profile-customization-modal]');
@@ -7261,7 +7167,7 @@ function instanceLoaderBanner(loader: string | null): string {
 function renderInstances(instances: readonly InstanceSummary[]): void {
   knownInstances = instances;
   const list = document.querySelector<HTMLElement>('[data-instances-list]');
-  list?.replaceChildren();
+  const cards = document.createDocumentFragment();
   const loaderFilter = document.querySelector<HTMLSelectElement>('[data-instances-loader-filter]');
   const versionFilter = document.querySelector<HTMLSelectElement>(
     '[data-instances-version-filter]',
@@ -7605,12 +7511,15 @@ function renderInstances(instances: readonly InstanceSummary[]): void {
     );
     metadata.append(author, downloads);
     card.append(cover, header, summary, metadata, content, actions);
-    list?.append(card);
+    cards.append(card);
   }
   if (visible.length === 0 && list) {
     const empty = emptyState(instances.length ? 'No hay resultados' : 'Todavía no hay instancias');
     empty.classList.add('instances-empty');
-    list.append(empty);
+    cards.append(empty);
+  }
+  if (list) {
+    replaceInstanceContent(list, cards);
   }
 }
 
@@ -7656,11 +7565,7 @@ let lastLaunchProgressLog = '';
 let currentLaunchPhase = 'preparing';
 let activeLaunchSurface: 'instance' | 'play' | 'worlds' | null = null;
 let worldsLaunchProgress: ((event: MinecraftLaunchEvent) => void) | undefined;
-let crashRepairBusy = false;
-let crashLaunchAgain: {
-  instanceId: string | null;
-  start: (allowDuplicateMods?: boolean) => void;
-} | null = null;
+let crashLaunchAgain: CrashLaunch | null = null;
 let instanceLaunchTelemetry = {
   filesStarted: 0,
   filesCompleted: 0,
@@ -7693,282 +7598,10 @@ function formatLaunchEta(seconds: number): string {
   return `${minutes}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 }
 
-function setDiagnosticCopy(element: HTMLElement, source: string): void {
-  element.replaceChildren();
-  const sentences = catalogParagraphParts(source);
-  sentences.forEach((sentence, index) => {
-    if (index) {
-      element.append(document.createTextNode(' '));
-    }
-    const text = document.createElement('span');
-    setUiText(text, sentence);
-    element.append(text);
-  });
-}
-
-function crashIssueElement(report: MinecraftCrashReport, issue: MinecraftCrashIssue): HTMLElement {
-  const article = document.createElement('article');
-  article.className = `crash-issue is-${issue.severity}`;
-  const header = document.createElement('header');
-  const title = document.createElement('h3');
-  const modIssue = issue.repairs.some((repair) =>
-    ['resolve-mod-conflict', 'install-mod-dependency', 'disable-mod'].includes(repair.kind),
-  );
-  if (modIssue && !['duplicate-mods', 'sodium-lwjgl-conflict'].includes(issue.id)) {
-    setUiText(title, 'Algunos mods impiden abrir Minecraft');
-  } else {
-    setUiText(title, issue.title);
-  }
-  const confidence = document.createElement('span');
-  confidence.textContent = issue.confidence === 'high' ? 'Coincidencia alta' : 'Revisar';
-  header.append(title);
-  const description = document.createElement('p');
-  description.className = 'crash-description';
-  setDiagnosticCopy(description, issue.description);
-  article.append(header);
-  const evidenceDetails = document.createElement('details');
-  evidenceDetails.className = 'crash-evidence-details';
-  const evidenceSummary = document.createElement('summary');
-  setUiText(evidenceSummary, 'Detalles técnicos');
-  evidenceDetails.append(evidenceSummary);
-  evidenceDetails.append(confidence);
-  evidenceDetails.append(description);
-  issue.evidence.slice(0, 4).forEach((entry) => {
-    const source = document.createElement('div');
-    source.className = 'crash-evidence-source';
-    const filename = document.createElement('span');
-    setUserText(filename, entry.file);
-    const evidence = document.createElement('pre');
-    evidence.className = 'crash-evidence';
-    evidence.textContent = formatCrashLog(entry.line);
-    source.append(filename, evidence);
-    evidenceDetails.append(source);
-  });
-  if (issue.id === 'duplicate-mods') {
-    return duplicateModIssue(
-      issue,
-      (repair) => crashRepairButton(report, repair, true),
-      evidenceDetails,
-    );
-  }
-  if (issue.repairs.length) {
-    const actions = document.createElement('div');
-    actions.className = 'crash-repair-actions';
-    if (
-      issue.repairs.some(
-        (repair) =>
-          repair.kind === 'resolve-mod-conflict' || repair.kind === 'install-mod-dependency',
-      )
-    ) {
-      const assistant = document.createElement('div');
-      assistant.className = 'crash-mod-assistant';
-      const assistantTitle = document.createElement('strong');
-      assistantTitle.textContent = 'Asistente de compatibilidad';
-      const assistantCopy = document.createElement('span');
-      setUiText(assistantCopy, 'Battly guardará una copia para que puedas deshacer el cambio.');
-      assistant.append(assistantTitle, assistantCopy);
-      actions.append(assistant);
-    }
-    const individual = document.createElement('div');
-    individual.className = 'crash-mod-list';
-    const advanced = document.createElement('details');
-    advanced.className = 'crash-advanced-options';
-    const advancedSummary = document.createElement('summary');
-    setUiText(advancedSummary, 'Opciones avanzadas');
-    advanced.append(advancedSummary);
-    const recommended =
-      issue.repairs.find((repair) => repair.kind === 'install-mod-dependency') ??
-      issue.repairs.find((repair) => repair.kind === 'resolve-mod-conflict') ??
-      issue.repairs.find((repair) => repair.kind !== 'disable-mod') ??
-      issue.repairs[0];
-    issue.repairs.forEach((repair) => {
-      const button = crashRepairButton(report, repair, repair === recommended);
-      if (repair === recommended) {
-        button.classList.add('crash-recommended-repair');
-        const label = document.createElement('span');
-        setUiText(
-          label,
-          crashLaunchAgain && crashLaunchAgain.instanceId === report.instanceId
-            ? 'Reparar e iniciar'
-            : 'Reparar con Battly',
-        );
-        const wand = document.createElement('i');
-        wand.className = 'fa-solid fa-wand-magic-sparkles';
-        wand.setAttribute('aria-hidden', 'true');
-        button.replaceChildren(wand, document.createTextNode(' '), label);
-        actions.append(button);
-        // Keep the same action available in the per-file list when relevant.
-        if (repair.kind !== 'disable-mod') {
-          return;
-        }
-      }
-      if (repair.kind !== 'disable-mod') {
-        advanced.append(button);
-        return;
-      }
-      const row = document.createElement('div');
-      row.className = 'crash-mod-row';
-      const name = document.createElement('span');
-      setUserText(name, repair.label.replace(/^Desactivar\s+/u, ''));
-      name.title = name.textContent ?? '';
-      const manual = repair === recommended ? crashRepairButton(report, repair) : button;
-      setUiText(manual, 'Desactivar');
-      manual.setAttribute('aria-label', repair.label);
-      manual.classList.add('crash-mod-action');
-      row.append(name, manual);
-      individual.append(row);
-    });
-    article.append(actions);
-    if (individual.childElementCount) {
-      advanced.append(individual);
-    }
-    if (advanced.childElementCount > 1) {
-      article.append(advanced);
-    }
-  } else {
-    article.append(description);
-  }
-  article.append(evidenceDetails);
-  return article;
-}
-
-function crashRepairButton(
-  report: MinecraftCrashReport,
-  repair: MinecraftCrashRepair,
-  restartAfterRepair = false,
-): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'button crash-repair-button';
-  button.textContent = repair.label;
-  if (repair.kind === 'resolve-mod-conflict') {
-    const wand = document.createElement('i');
-    wand.className = 'fa-solid fa-wand-magic-sparkles';
-    wand.setAttribute('aria-hidden', 'true');
-    button.prepend(wand, document.createTextNode(' '));
-  }
-  button.title = repair.description;
-  button.addEventListener('click', () => {
-    const originalLabel = [...button.childNodes].map((node) => node.cloneNode(true));
-    const launchAgain =
-      crashLaunchAgain && crashLaunchAgain.instanceId === report.instanceId
-        ? crashLaunchAgain
-        : null;
-    void askBattly({
-      title: 'Battly ha encontrado una solución',
-      text: repair.description,
-      note: /copia|backup|reversible/i.test(repair.description)
-        ? undefined
-        : 'Battly guardará una copia para que puedas deshacer el cambio.',
-      confirmText: restartAfterRepair && launchAgain ? 'Reparar e iniciar' : 'Aplicar solución',
-      cancelText: 'Cancelar',
-      danger: false,
-    }).then(async (accepted) => {
-      if (!accepted || crashRepairBusy) {
-        return;
-      }
-      crashRepairBusy = true;
-      const status = document.querySelector<HTMLElement>('[data-crash-report-status]');
-      button.disabled = true;
-      const closeProgress = showCrashRepairProgress(
-        report.id,
-        repair.id,
-        repair.kind === 'install-mod-dependency',
-      );
-      if (status) {
-        status.textContent = 'Aplicando la solución y creando una copia de seguridad…';
-      }
-      try {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        const result = await window.battly.applyCrashRepair(report.id, repair.id);
-        await closeProgress();
-        if (!result.ok) {
-          if (status) {
-            status.textContent = result.message;
-          }
-          button.disabled = false;
-          return;
-        }
-        setUiText(button, 'Solución aplicada');
-        const article = button.closest<HTMLElement>('.crash-issue');
-        article?.classList.add('is-repaired');
-        article?.querySelector('.crash-mod-assistant')?.remove();
-        const summary = document.querySelector<HTMLElement>('[data-crash-report-summary]');
-        if (summary) {
-          setUiText(summary, 'Solución aplicada');
-        }
-        if (status) {
-          setUiText(status, result.message);
-        }
-        if (result.repairId) {
-          const undo = document.createElement('button');
-          undo.type = 'button';
-          undo.textContent = 'Deshacer';
-          undo.addEventListener('click', () => {
-            undo.disabled = true;
-            void window.battly
-              .rollbackCrashRepair(result.repairId as string)
-              .then((rollback) => {
-                if (status) {
-                  status.textContent = rollback.message;
-                }
-                if (rollback.ok) {
-                  undo.remove();
-                  article?.classList.remove('is-repaired');
-                  article?.querySelector('[data-crash-retry]')?.remove();
-                  button.disabled = false;
-                  delete button.dataset.uiSource;
-                  button.replaceChildren(...originalLabel.map((node) => node.cloneNode(true)));
-                } else {
-                  undo.disabled = false;
-                }
-              })
-              .catch(() => {
-                if (status) {
-                  status.textContent = 'No se pudo deshacer la reparación.';
-                }
-                undo.disabled = false;
-              });
-          });
-          button.parentElement?.append(undo);
-        }
-        if (launchAgain) {
-          const retry = document.createElement('button');
-          retry.type = 'button';
-          retry.dataset.crashRetry = '';
-          setUiText(retry, 'Iniciar Minecraft');
-          retry.onclick = () => {
-            if (crashRepairBusy) {
-              return;
-            }
-            retry.disabled = true;
-            document.querySelector<HTMLDialogElement>('[data-crash-report-dialog]')?.close();
-            launchAgain.start();
-          };
-          button.parentElement?.append(retry);
-          if (restartAfterRepair) {
-            crashRepairBusy = false;
-            retry.click();
-          }
-        }
-      } catch {
-        if (status) {
-          status.textContent = 'No se pudo aplicar la solución de forma segura.';
-        }
-        button.disabled = false;
-      } finally {
-        await closeProgress();
-        crashRepairBusy = false;
-      }
-    });
-  });
-  return button;
-}
-
 function showCrashReport(report: MinecraftCrashReport): void {
   closeMinecraftProgress('failed');
   if (report.launchRequest && !report.instanceId) {
-    const request = { ...report.launchRequest, installOnly: false };
+    const request = { ...report.launchRequest };
     const label = formatPlayVersion(
       request.installedVersionId ||
         request.customVersion ||
@@ -7976,95 +7609,18 @@ function showCrashReport(report: MinecraftCrashReport): void {
     );
     crashLaunchAgain = {
       instanceId: null,
+      profile: request,
       start: (allowDuplicateMods = false) =>
-        startPlayVersion({ ...request, allowDuplicateMods }, label),
+        startPlayVersion({ ...request, allowDuplicateMods }, label, request.installOnly),
     };
   }
-  const dialog = document.querySelector<HTMLDialogElement>('[data-crash-report-dialog]');
-  const summary = document.querySelector<HTMLElement>('[data-crash-report-summary]');
-  const issues = document.querySelector<HTMLElement>('[data-crash-report-issues]');
-  const log = document.querySelector<HTMLElement>('[data-crash-report-log]');
-  const status = document.querySelector<HTMLElement>('[data-crash-report-status]');
-  if (!dialog || !issues || !log) {
-    return;
-  }
-  dialog
-    .querySelector<HTMLElement>('.crash-report-log-card')
-    ?.toggleAttribute('hidden', report.stage === 'preflight');
-  const heading = dialog.querySelector<HTMLElement>('[data-crash-report-title]');
-  if (heading) {
-    setUiText(
-      heading,
-      report.stage === 'preflight'
-        ? 'Revisa los mods antes de iniciar'
-        : 'Error al abrir Minecraft',
-    );
-  }
-  if (summary) {
-    if (report.stage === 'preflight') {
-      setUiText(
-        summary,
-        'Hay mods con el mismo identificador. Puedes revisarlos o intentar iniciar sin cambiar los archivos.',
-      );
-    } else if (report.issues.length) {
-      summary.replaceChildren();
-      setUiText(
-        summary,
-        report.issues.some((issue) => issue.repairs.length)
-          ? 'Minecraft no pudo abrirse. Hemos encontrado una posible solución; empieza por el botón de reparar.'
-          : 'Minecraft no pudo abrirse. Guarda los registros y compártelos en Discord para que podamos ayudarte.',
-      );
-    } else {
-      setUiText(summary, report.summary);
-    }
-  }
-  if (status) {
-    status.textContent = '';
-  }
-  let forceLaunch = dialog.querySelector<HTMLButtonElement>('[data-crash-force-launch]');
-  if (!forceLaunch) {
-    forceLaunch = document.createElement('button');
-    forceLaunch.type = 'button';
-    forceLaunch.className = 'button is-warning';
-    forceLaunch.dataset.crashForceLaunch = '';
-    setUiText(forceLaunch, 'Iniciar de todos modos');
-    dialog.querySelector('.modal-card-foot')?.prepend(forceLaunch);
-  }
   const retry = crashLaunchAgain?.instanceId === report.instanceId ? crashLaunchAgain : null;
-  forceLaunch.hidden = report.stage !== 'preflight' || !retry;
-  forceLaunch.onclick = () => {
-    if (!retry || report.stage !== 'preflight' || crashRepairBusy) {
-      return;
-    }
-    forceLaunch.disabled = true;
-    dialog.close();
-    retry.start(true);
-  };
-  forceLaunch.disabled = false;
-  const rawLog = formatCrashLog(report.rawLog);
-  const share = dialog.querySelector<HTMLButtonElement>('[data-crash-share-logs]');
-  if (share && status) {
-    share.hidden = report.stage === 'preflight' || !rawLog.trim();
-    share.disabled = share.hidden || share.hasAttribute('aria-busy');
-    share.onclick = () => void shareMinecraftLog(share, status, () => rawLog, () => !share.hidden);
-  }
-  renderLogLines(log, rawLog || 'No hay registros disponibles.');
-  issues.replaceChildren();
-  issues.closest('.crash-report-solutions')?.toggleAttribute('hidden', !report.issues.length);
-  report.issues.forEach((entry) => issues.append(crashIssueElement(report, entry)));
-  const logContent = dialog.querySelector<HTMLElement>('[data-crash-log-content]');
-  const logToggle = dialog.querySelector<HTMLButtonElement>('[data-crash-log-toggle]');
-  if (logContent) {
-    logContent.hidden = true;
-  }
-  logToggle?.setAttribute('aria-expanded', 'false');
-  logToggle?.querySelector('i')?.classList.remove('fa-angle-up');
-  logToggle?.querySelector('i')?.classList.add('fa-angle-down');
-  if (!dialog.open) {
-    dialog.showModal();
-  }
-  dialog.querySelector<HTMLElement>('.crash-report-body')?.scrollTo(0, 0);
-  dialog.querySelector<HTMLButtonElement>('[data-crash-report-close]')?.focus();
+  openCrashReport(report, retry, (page) => {
+    loadSettings();
+    void activatePanel('settings').then(() => {
+      document.querySelector<HTMLButtonElement>(`[data-settings-tab="${page}"]`)?.click();
+    });
+  });
 }
 
 function appendLaunchLog(message: string, flush = false): void {
@@ -8119,7 +7675,7 @@ function readableLaunchPhase(value: string): string {
     loader: 'Preparando loader',
     'loader-install': 'Instalando loader',
     preparing: 'Preparando Minecraft',
-    ready: 'Iniciando Minecraft',
+    ready: 'Archivos preparados',
     runtime: 'Preparando Java',
     'version-json': 'Comprobando versión',
   };
@@ -8155,7 +7711,9 @@ function launchProgressMessage(phase: string, fallback: string): string {
 }
 
 function launchProgressPercent(current: number, total: number): number | null {
-  return total > 0 ? Math.floor(Math.max(0, Math.min(100, (current / total) * 100))) : null;
+  return Number.isFinite(current) && Number.isFinite(total) && total > 0
+    ? Math.floor(Math.max(0, Math.min(100, (current / total) * 100)))
+    : null;
 }
 
 function launchCounterPhase(event: 'progress' | 'check'): string {
@@ -8176,7 +7734,6 @@ function renderInstanceLaunchEvent(event: MinecraftLaunchEvent): void {
   const transferred = document.querySelector<HTMLElement>('[data-instance-launch-transferred]');
   const speed = document.querySelector<HTMLElement>('[data-instance-launch-speed]');
   const eta = document.querySelector<HTMLElement>('[data-instance-launch-eta]');
-  const spinner = document.querySelector<HTMLElement>('[data-instance-launch-spinner]');
   const cancel = document.querySelector<HTMLButtonElement>('[data-instance-launch-cancel]');
   if (event.type === 'log') {
     appendLaunchLog(event.message);
@@ -8195,11 +7752,31 @@ function renderInstanceLaunchEvent(event: MinecraftLaunchEvent): void {
   if (dialog && !dialog.open) {
     dialog.showModal();
   }
+  if (event.type === 'download-retry') {
+    if (message && !cancel?.disabled) {
+      renderDownloadRetry(message, event);
+    }
+    instanceLaunchTelemetry.sample = null;
+    instanceLaunchTelemetry.bytesPerSecond = 0;
+    instanceLaunchTelemetry.lastSpeedEventAt = performance.now();
+    if (speed) {
+      speed.hidden = true;
+      speed.textContent = 'Velocidad: calculando';
+    }
+    if (eta) {
+      eta.hidden = true;
+      eta.textContent = 'ETA: calculando';
+    }
+    return;
+  }
   if (event.type === 'phase') {
-    currentLaunchPhase = event.phase;
+    currentLaunchPhase = event.phase.toLowerCase();
+    for (const row of [file, files, transferred]) {
+      if (row) {row.hidden = false;}
+    }
     const readable = readableLaunchPhase(event.phase);
     if (message) {
-      message.textContent = readable;
+      setUiText(message, readable);
     }
     if (phase) {
       setUiText(phase, readableLaunchPhase(event.phase));
@@ -8218,7 +7795,7 @@ function renderInstanceLaunchEvent(event: MinecraftLaunchEvent): void {
     }
     if (phase) {setUiText(phase, readable);}
     if (file) {
-      file.textContent = `Archivo: ${event.item.split(/[\\/]/).at(-1) ?? event.item}`;
+      setUiText(file, `Archivo: ${event.item.split(/[\\/]/).at(-1) ?? event.item}`);
     }
     const looksLikeBytes =
       event.type === 'progress' &&
@@ -8287,54 +7864,22 @@ function renderInstanceLaunchEvent(event: MinecraftLaunchEvent): void {
     }
   }
   if (event.type === 'client-ready') {
-    if (message) {
-      message.textContent = 'Minecraft iniciado';
-    }
-    if (progress) {
-      progress.max = 100;
-      progress.value = 100;
-    }
-    if (percent) {
-      percent.textContent = '100.00%';
-    }
+    if (message) {setUiText(message, 'Minecraft iniciado');}
+    renderLaunchMeter(progress, percent, 100);
     document.body.dataset.launchState = 'ready';
+    minecraftLaunchPreparing = false;
     activeLaunchSurface = null;
     dialog?.close();
   }
   if (event.type === 'state') {
     document.body.dataset.launchState = event.state;
-    if (event.state === 'running' && message) {
-      message.textContent = 'Iniciando Minecraft';
-    }
     if (event.state === 'running') {
-      if (phase) {
-        phase.textContent = 'Iniciando Minecraft';
+      if (message) {setUiText(message, 'Iniciando Minecraft');}
+      if (phase) {setUiText(phase, 'Archivos preparados');}
+      for (const row of [file, files, transferred, speed, eta]) {
+        if (row) {row.hidden = true;}
       }
-      if (file) {
-        file.textContent = '';
-      }
-      if (progress) {
-        progress.max = 100;
-        progress.value = 100;
-      }
-      if (percent) {
-        percent.textContent = '100%';
-      }
-    }
-    if (event.state === 'failed') {
-      if (message) {
-        message.textContent = 'No se pudo iniciar la instancia';
-      }
-      spinner?.classList.remove('fa-spinner', 'fa-spin-pulse');
-      spinner?.classList.add('fa-triangle-exclamation');
-      if (cancel) {
-        cancel.disabled = false;
-        cancel.textContent = 'Cerrar';
-      }
-    }
-    if (event.state === 'exited') {
-      activeLaunchSurface = null;
-      dialog?.close();
+      renderLaunchMeter(progress, percent, null);
     }
   }
 }
@@ -8344,7 +7889,7 @@ function launchStatusElement(): HTMLElement | null {
     .querySelector('[data-launch-dialog]')
     ?.classList.contains('is-installing');
   return document.querySelector<HTMLElement>(
-    downloading ? '[data-launch-download-status]' : '[data-launch-status]',
+    downloading ? '[data-launch-phase]' : '[data-launch-files]',
   );
 }
 
@@ -8412,11 +7957,14 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
   }
   if (event.type === 'state') {
     minecraftLaunchPreparing = event.state === 'preparing';
+    if (minecraftLaunchPreparing) {currentLaunchPhase = 'preparing';}
   }
   // Late progress from a parallel download must not replace the game startup state.
   if (
-    ['running', 'ready'].includes(document.body.dataset.launchState ?? '') &&
-    ['phase', 'progress', 'check', 'file-start', 'file-complete'].includes(event.type)
+    (['running', 'ready'].includes(document.body.dataset.launchState ?? '') || currentLaunchPhase === 'ready') &&
+    ['phase', 'progress', 'check', 'file-start', 'file-complete', 'download-retry', 'speed'].includes(
+      event.type,
+    )
   ) {
     return;
   }
@@ -8440,34 +7988,31 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
     return;
   }
   const dialog = document.querySelector<HTMLDialogElement>('[data-launch-dialog]');
-  const phase = document.querySelector<HTMLElement>('[data-launch-phase]');
   const status = launchStatusElement();
   const progress = document.querySelector<HTMLProgressElement>('[data-launch-progress]');
   const percent = document.querySelector<HTMLElement>('[data-launch-percent]');
-  const files = document.querySelector<HTMLElement>('[data-launch-files]');
-  const filesIcon = document.querySelector<HTMLElement>('[data-launch-files-icon]');
-  const gameIcon = document.querySelector<HTMLElement>('[data-launch-game-icon]');
   const cancel = document.querySelector<HTMLButtonElement>('[data-launch-cancel]');
-  const close = document.querySelector<HTMLButtonElement>('[data-launch-close]');
   if (!dialog?.open && activeLaunchSurface === 'play') {
     dialog?.showModal();
   }
+  if (event.type === 'download-retry') {
+    if (status && !cancel?.disabled) {
+      renderDownloadRetry(status, event);
+      renderLaunchMeter(progress, percent, null);
+    }
+    return;
+  }
   if (event.type === 'phase') {
-    currentLaunchPhase = event.phase;
+    currentLaunchPhase = event.phase.toLowerCase();
     const readable = readableLaunchPhase(event.phase);
-    if (phase) {
-      phase.textContent = readable;
-      phase.removeAttribute('title');
-    }
-    if (files) {
-      files.textContent = readable;
-      files.removeAttribute('title');
-    }
+    if (currentLaunchPhase === 'ready' && dialog) {updateLaunchSteps(dialog, 'files-ready');}
     if (status) {
-      setUiText(status, launchProgressMessage(event.phase, readable));
+      status.removeAttribute('title');
+      setUiText(status, dialog?.classList.contains('is-installing')
+        ? readable : launchProgressMessage(event.phase, readable));
     }
     lastLaunchProgressLog = '';
-    renderLaunchMeter(progress, percent, event.phase.toLowerCase() === 'ready' ? 100 : null);
+    renderLaunchMeter(progress, percent, currentLaunchPhase === 'ready' && dialog?.classList.contains('is-installing') ? 100 : null);
     appendLaunchLog(`[fase] ${readable}`);
   }
   if (event.type === 'progress' || event.type === 'check') {
@@ -8475,16 +8020,10 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
     renderLaunchMeter(progress, percent, progressPercent);
     const readable =
       currentLaunchPhase === 'labymod' ? event.item : readableLaunchPhase(launchCounterPhase(event.type));
-    if (phase) {
-      phase.textContent = readable;
-      phase.title = event.item;
-    }
-    if (files) {
-      files.textContent = readable;
-      files.title = event.item;
-    }
     if (status) {
-      setUiText(status, launchProgressMessage(launchCounterPhase(event.type), readable));
+      status.title = event.item;
+      setUiText(status, dialog?.classList.contains('is-installing')
+        ? readable : launchProgressMessage(launchCounterPhase(event.type), readable));
     }
     const unit = event.type === 'progress' ? event.unit : 'files';
     const bytes = unit === 'bytes' || (unit === undefined && event.total >= 1_048_576);
@@ -8504,86 +8043,29 @@ function renderLaunchEvent(event: MinecraftLaunchEvent): void {
     appendLaunchLog(event.message);
   }
   if (event.type === 'client-ready') {
-    if (status) {
-      status.textContent = 'Minecraft iniciado';
-    }
     renderLaunchMeter(progress, percent, 100);
-    gameIcon?.classList.remove('fa-sync', 'fa-spin');
-    gameIcon?.classList.add('fa-check');
+    if (dialog) {updateLaunchSteps(dialog, 'ready');}
     document.body.dataset.launchState = 'ready';
+    minecraftLaunchPreparing = false;
     activeLaunchSurface = null;
     dialog?.close();
-  }
-  if (event.type === 'exit') {
-    appendLaunchLog(
-      `[salida] código=${event.code === null ? 'desconocido' : String(event.code)} señal=${event.signal ?? 'ninguna'}`,
-    );
   }
   if (event.type === 'state') {
     appendLaunchLog(`[estado] ${event.state}`);
     document.body.dataset.launchState = event.state;
-    if (status) {
-      status.textContent =
-        event.state === 'preparing'
-          ? 'Preparando…'
-          : event.state === 'running'
-            ? 'Iniciando Minecraft'
-            : event.state === 'exited'
-              ? 'Minecraft cerrado'
-              : 'No se pudo iniciar Minecraft';
-    }
-    const finished = event.state === 'exited' || event.state === 'failed';
-    if (event.state === 'running') {
-      // Keep the originating download layout through startup and terminal states.
-      if (dialog?.classList.contains('is-installing')) {
-        const downloadTitle = document.querySelector<HTMLElement>('[data-launch-download-title]');
-        if (downloadTitle) {
-          downloadTitle.textContent = 'Iniciando Minecraft';
-        }
+    if (event.state === 'preparing' || event.state === 'running') {
+      const running = event.state === 'running';
+      const installing = dialog?.classList.contains('is-installing');
+      if (dialog) {updateLaunchSteps(dialog, event.state);}
+      if (installing && status) {
+        setUiText(status, running ? 'Esperando a que Minecraft termine de iniciar…' : 'Preparando…');
       }
-      if (phase) {
-        phase.textContent = 'Iniciando Minecraft';
-      }
-      if (files) {
-        setUiText(files, 'Archivos preparados');
-      }
-      const title = document.querySelector<HTMLElement>('#launch-title');
-      if (title) {
-        title.textContent = 'Iniciando Minecraft';
+      if (running && installing) {
+        const title = dialog?.querySelector<HTMLElement>('[data-launch-download-title]');
+        if (title) {setUiText(title, 'Iniciando Minecraft');}
       }
       renderLaunchMeter(progress, percent, null);
-      filesIcon?.classList.remove('fa-sync', 'fa-spin');
-      filesIcon?.classList.add('fa-check');
-      gameIcon?.classList.remove('fa-check', 'fa-xmark');
-      gameIcon?.classList.add('fa-sync', 'fa-spin');
-    }
-    if (event.state === 'failed') {
-      if (dialog?.classList.contains('is-installing')) {
-        const heading = document.querySelector<HTMLElement>('[data-launch-download-title]');
-        if (heading) {
-          heading.textContent = 'Instalación interrumpida';
-        }
-      }
-      gameIcon?.classList.remove('fa-sync', 'fa-spin');
-      gameIcon?.classList.add('fa-xmark');
-      showToast(
-        'No se pudo iniciar Minecraft',
-        'Abre los detalles del launcher para ver el fallo.',
-        'error',
-        7_000,
-      );
-    }
-    if (cancel) {
-      cancel.hidden = finished;
-    }
-    if (close) {
-      close.hidden = !finished;
-    }
-    if (event.state === 'exited') {
-      activeLaunchSurface = null;
-      if (!dialog?.classList.contains('is-installing')) {
-        dialog?.close();
-      }
+      if (cancel) {cancel.hidden = running && !installing;}
     }
   }
 }
@@ -8615,6 +8097,7 @@ function startInstance(
     return;
   }
   crashLaunchAgain = {
+    profile: instance,
     instanceId: instance.id,
     start: (allowDuplicateMods = false) =>
       startInstance(instance, safeMode, directConnect, javaPath, allowDuplicateMods),
@@ -8625,6 +8108,7 @@ function startInstance(
   const playDialog = document.querySelector<HTMLElement>('[data-play-dialog]');
   const launchDialog = document.querySelector<HTMLDialogElement>('[data-instance-launch-dialog]');
   activeLaunchSurface = 'instance';
+  currentLaunchPhase = 'preparing';
   setInstallArtwork(
     document.querySelector('[data-instance-launch-dialog]'),
     instance.name,
@@ -8664,14 +8148,12 @@ function startInstance(
   const speed = document.querySelector<HTMLElement>('[data-instance-launch-speed]');
   const eta = document.querySelector<HTMLElement>('[data-instance-launch-eta]');
   const phase = document.querySelector<HTMLElement>('[data-instance-launch-phase]');
-  if (progress) {
-    progress.value = 0;
-  }
-  if (percent) {
-    percent.textContent = '0.00%';
+  renderLaunchMeter(progress, percent, null);
+  for (const row of [file, files, transferred]) {
+    if (row) {row.hidden = false;}
   }
   if (file) {
-    file.textContent = 'Archivo: esperando al core';
+    setUiText(file, 'Archivo: esperando al core');
   }
   if (files) {
     files.textContent = 'Archivos: preparando';
@@ -8703,14 +8185,14 @@ function startInstance(
   if (cancel) {
     cancel.hidden = false;
     cancel.disabled = false;
-    cancel.textContent = 'Cancelar';
+    setUiText(cancel, 'Cancelar');
   }
   spinner?.classList.remove('fa-triangle-exclamation');
   spinner?.classList.add('fa-spinner', 'fa-spin-pulse');
   if (status) {
-    status.textContent = safeMode
+    setUiText(status, safeMode
       ? `Aislando temporalmente las personalizaciones de ${instance.name}…`
-      : `Preparando ${instance.name}…`;
+      : `Preparando ${instance.name}…`);
   }
   void window.battly
     .startInstance(instance.id, {
@@ -8725,9 +8207,9 @@ function startInstance(
       }
       if (!outcome.ok) {
         if (outcome.code === 'cancelled') {
-          renderLaunchEvent({ type: 'state', state: 'exited' });
-          activeLaunchSurface = null;
-          launchDialog?.close();
+          if (document.body.dataset.launchState !== 'exited') {
+            renderLaunchEvent({ type: 'state', state: 'exited' });
+          }
           return;
         }
         if (outcome.code === 'busy') {
@@ -8777,6 +8259,7 @@ function startPlayVersion(
   playSelectorRevision += 1;
   if (!installMode) {
     crashLaunchAgain = {
+      profile: request,
       instanceId: null,
       start: (allowDuplicateMods = false) =>
         startPlayVersion({ ...request, allowDuplicateMods }, label),
@@ -8794,16 +8277,13 @@ function startPlayVersion(
   }
   document.body.dataset.launchState = 'preparing';
   const status = launchStatusElement();
-  const files = document.querySelector<HTMLElement>('[data-launch-files]');
   const progress = document.querySelector<HTMLProgressElement>('[data-launch-progress]');
   const percent = document.querySelector<HTMLElement>('[data-launch-percent]');
   const detailsToggle = document.querySelector<HTMLButtonElement>('[data-launch-details-toggle]');
   const log = document.querySelector<HTMLElement>('[data-launch-log]');
   const cancel = document.querySelector<HTMLButtonElement>('[data-launch-cancel]');
   const close = document.querySelector<HTMLButtonElement>('[data-launch-close]');
-  if (files) {
-    files.textContent = 'Comprobando archivos...';
-  }
+  if (launchDialog) {updateLaunchSteps(launchDialog, 'preparing');}
   renderLaunchMeter(progress, percent, null);
   launchLogLines = [];
   launchLogDecoder = new Log4jLogDecoder();
@@ -8820,17 +8300,19 @@ function startPlayVersion(
     log.hidden = !installMode;
   }
   if (cancel) {
+    // The installation and play panels are mutually exclusive. Keep the same
+    // cancellation handler available in the visible panel during preparation.
+    if (installMode) {
+      launchDialog?.querySelector('.launch-log-actions')?.prepend(cancel);
+    } else if (!inlineProgress) {
+      launchDialog?.querySelector('.launching-state-panel')?.append(cancel);
+    }
     cancel.hidden = false;
     cancel.disabled = false;
-    cancel.textContent = 'Cancelar';
+    setUiText(cancel, 'Cancelar');
   }
   if (close) {
     close.hidden = true;
-  }
-  for (const selector of ['[data-launch-files-icon]', '[data-launch-game-icon]']) {
-    const icon = document.querySelector<HTMLElement>(selector);
-    icon?.classList.remove('fa-check', 'fa-xmark');
-    icon?.classList.add('fa-sync', 'fa-spin');
   }
   const launchTitle = document.querySelector<HTMLElement>('#launch-title');
   const downloadTitle = document.querySelector<HTMLElement>('[data-launch-download-title]');
@@ -8846,19 +8328,20 @@ function startPlayVersion(
       '';
   }
   if (launchTitle) {
-    launchTitle.textContent = installMode
-      ? 'Descargando versión...'
-      : request.safeMode
-        ? 'Minecraft está iniciando en modo seguro...'
-        : 'Minecraft está iniciando...';
+    if (!installMode && !request.safeMode && label) {
+      setUserText(launchTitle, label);
+    } else {
+      setUiText(launchTitle, installMode ? 'Descargando versión...' :
+        request.safeMode ? 'Minecraft está iniciando en modo seguro...' : 'Minecraft está iniciando...');
+    }
   }
   if (downloadTitle) {
-    downloadTitle.textContent = `Descargando ${label}...`;
+    setUiText(downloadTitle, `Descargando ${label}...`);
   }
   if (status) {
-    status.textContent = request.safeMode
+    setUiText(status, request.safeMode
       ? `Aislando temporalmente las personalizaciones de ${label}…`
-      : `Preparando ${label}…`;
+      : `Preparando ${label}…`);
   }
   void window.battly
     .startPlayVersion(request)
@@ -8868,9 +8351,9 @@ function startPlayVersion(
       }
       if (!outcome.ok) {
         if (outcome.code === 'cancelled') {
-          renderLaunchEvent({ type: 'state', state: 'exited' });
-          activeLaunchSurface = null;
-          launchDialog?.close();
+          if (document.body.dataset.launchState !== 'exited') {
+            renderLaunchEvent({ type: 'state', state: 'exited' });
+          }
           return;
         }
         if (outcome.code === 'busy') {
@@ -9750,7 +9233,13 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     }
     const launchTitle = document.querySelector<HTMLElement>('#launch-title');
     const launchStatus = launchStatusElement();
-    const launchFiles = document.querySelector<HTMLElement>('[data-launch-files]');
+    const cancel = launchDialog?.querySelector<HTMLButtonElement>('[data-launch-cancel]');
+    if (cancel) {
+      launchDialog?.querySelector('.launch-log-actions')?.prepend(cancel);
+      cancel.disabled = false;
+      cancel.hidden = selectedLoader === 'clients';
+      setUiText(cancel, 'Cancelar');
+    }
     const launchProgress = document.querySelector<HTMLProgressElement>('[data-launch-progress]');
     const launchPercent = document.querySelector<HTMLElement>('[data-launch-percent]');
     const launchLog = document.querySelector<HTMLElement>('[data-launch-log]');
@@ -9761,10 +9250,6 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     launchLogDecoder = new Log4jLogDecoder();
     lastLaunchProgressLog = '';
     currentLaunchPhase = selectedLabyMod ? 'labymod' : 'preparing';
-    const launchPhase = document.querySelector<HTMLElement>('[data-launch-phase]');
-    if (launchPhase) {
-      launchPhase.textContent = 'Preparando instalación…';
-    }
     if (launchLog) {
       launchLog.textContent = '';
     }
@@ -9775,22 +9260,23 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
       launchDetails.hidden = false;
     }
     if (launchTitle) {
-      launchTitle.textContent = 'Minecraft está instalándose...';
+      setUiText(launchTitle, 'Minecraft está instalándose...');
     }
     const downloadTitle = document.querySelector<HTMLElement>('[data-launch-download-title]');
     if (downloadTitle) {
-      downloadTitle.textContent = `Descargando ${label}...`;
+      setUiText(downloadTitle, `Descargando ${label}...`);
     }
     if (launchStatus) {
-      launchStatus.textContent = `Preparando ${label}…`;
-    }
-    if (launchFiles) {
-      launchFiles.textContent = 'Comprobando archivos...';
+      setUiText(launchStatus, `Preparando ${label}…`);
     }
     renderLaunchMeter(launchProgress, launchPercent, null);
     const operation =
       selectedLoader === 'battly-client'
         ? window.battly.installBattlyClient(selectedVersion).then((installed) => {
+            if (!installed) {
+              closeMinecraftProgress('exited');
+              return;
+            }
             startPlayVersion(
               {
                 version: installed.minecraftVersion,
@@ -9807,6 +9293,10 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
           })
         : selectedLabyMod
           ? window.battly.installLabyMod(selectedVersion).then((installed) => {
+              if (!installed) {
+                closeMinecraftProgress('exited');
+                return;
+              }
               startPlayVersion(
                 {
                   version: installed.minecraftVersion,
@@ -9827,7 +9317,11 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
                 if (!client) {
                   throw new Error('Cliente no disponible');
                 }
-                await window.battly.installPlayClient(client.id);
+                if (cancel) {cancel.hidden = false;}
+                if ((await window.battly.installPlayClient(client.id)) === null) {
+                  closeMinecraftProgress('exited');
+                  return;
+                }
                 startPlayVersion(
                   {
                     version: client.folderName,
@@ -9864,7 +9358,7 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     void operation
       .then(() => showTypes())
       .catch((error: unknown) => {
-        launchDialog?.close();
+        closeMinecraftProgress('failed');
         showLegacyModal(dialog);
         create.textContent = 'Error al descargar';
         showToast(
@@ -10068,8 +9562,11 @@ function bindInstances(loaderCatalog: LoaderCatalogCache): void {
     const instanceList = document.querySelector<HTMLElement>('[data-instances-list]');
     if (instanceList) {
       instanceList.setAttribute('aria-busy', 'true');
-      instanceList.innerHTML =
-        '<div class="instance-loading" aria-label="Cargando instancias"><span></span><span></span><span></span></div>';
+      const loading = document.createElement('div');
+      loading.className = 'instance-loading';
+      loading.setAttribute('aria-label', 'Cargando instancias…');
+      loading.innerHTML = '<span></span><span></span><span></span>';
+      replaceInstanceContent(instanceList, loading);
     }
     void window.battly
       .getInstances()
@@ -10088,7 +9585,9 @@ function bindInstances(loaderCatalog: LoaderCatalogCache): void {
               : 'No se pudieron cargar las instancias',
           );
         }
-        instanceList?.replaceChildren();
+        if (instanceList) {
+          replaceInstanceContent(instanceList);
+        }
       })
       .finally(() => {
         instanceList?.setAttribute('aria-busy', 'false');
@@ -10531,74 +10030,35 @@ function bindLaunchLifecycle(): void {
         }
       });
   });
-  document
-    .querySelector<HTMLButtonElement>('[data-launch-cancel]')
-    ?.addEventListener('click', (event) => {
-      const button = event.currentTarget as HTMLButtonElement;
-      const status = launchStatusElement();
+  for (const button of document.querySelectorAll<HTMLButtonElement>(
+    '[data-launch-cancel], [data-instance-launch-cancel]',
+  )) {
+    button.addEventListener('click', () => {
+      const sequence = launchUiSequence;
+      const dialog = button.closest('dialog');
+      const status = button.hasAttribute('data-instance-launch-cancel')
+        ? dialog?.querySelector<HTMLElement>('[data-instance-launch-message]')
+        : launchStatusElement();
       button.disabled = true;
-      button.textContent = 'Cancelando…';
-      void window.battly
-        .cancelLaunch()
-        .then((accepted) => {
-          if (accepted) {
-            if (status) {
-              status.textContent = 'Cancelación solicitada. Esperando al core…';
-            }
-            appendLaunchLog('[Battly] Cancelación solicitada');
-            return;
-          }
-          if (status) {
-            status.textContent = 'Este core no permite cancelar en este momento';
-          }
-          appendLaunchLog('[Battly] El core rechazó la cancelación');
-          button.disabled = false;
-          button.textContent = 'Cancelar';
-        })
-        .catch(() => {
-          if (status) {
-            status.textContent = 'No se pudo solicitar la cancelación';
-          }
-          button.disabled = false;
-          button.textContent = 'Cancelar';
-        });
+      setUiText(button, 'Cancelando…');
+      const current = () => sequence === launchUiSequence && dialog?.open && button.disabled;
+      const rejected = (message: string) => {
+        if (!current()) {return;}
+        if (status) {setUiText(status, message);}
+        button.disabled = false;
+        setUiText(button, 'Cancelar');
+      };
+      void window.battly.cancelLaunch().then((accepted) => {
+        if (!accepted) {
+          rejected('Este core no permite cancelar en este momento');
+          return;
+        }
+        if (!current()) {return;}
+        if (status) {setUiText(status, 'Cancelando…');}
+        appendLaunchLog('[Battly] Cancelación solicitada');
+      }).catch(() => rejected('No se pudo solicitar la cancelación'));
     });
-  document
-    .querySelector<HTMLButtonElement>('[data-instance-launch-cancel]')
-    ?.addEventListener('click', (event) => {
-      const button = event.currentTarget as HTMLButtonElement;
-      const dialog = document.querySelector<HTMLDialogElement>('[data-instance-launch-dialog]');
-      const status = document.querySelector<HTMLElement>('[data-instance-launch-message]');
-      if (document.body.dataset.launchState === 'failed') {
-        activeLaunchSurface = null;
-        dialog?.close();
-        return;
-      }
-      button.disabled = true;
-      button.textContent = 'Cancelando…';
-      void window.battly
-        .cancelLaunch()
-        .then((accepted) => {
-          if (accepted) {
-            if (status) {
-              status.textContent = 'Cancelación solicitada. Esperando al core…';
-            }
-            return;
-          }
-          if (status) {
-            status.textContent = 'Este core no permite cancelar en este momento';
-          }
-          button.disabled = false;
-          button.textContent = 'Cancelar';
-        })
-        .catch(() => {
-          if (status) {
-            status.textContent = 'No se pudo solicitar la cancelación';
-          }
-          button.disabled = false;
-          button.textContent = 'Cancelar';
-        });
-    });
+  }
   document
     .querySelector<HTMLButtonElement>('[data-launch-details-toggle]')
     ?.addEventListener('click', (event) => {
@@ -10623,59 +10083,6 @@ function bindLaunchLifecycle(): void {
       void window.battly.openLaunchLogs().catch(() => {
         if (status) {
           status.textContent = 'No se pudo abrir la carpeta de registros';
-        }
-      });
-    });
-  document.querySelectorAll<HTMLButtonElement>('[data-crash-report-close]').forEach((button) => {
-    button.addEventListener('click', () => {
-      document.querySelector<HTMLDialogElement>('[data-crash-report-dialog]')?.close();
-    });
-  });
-  document
-    .querySelector<HTMLButtonElement>('[data-crash-log-toggle]')
-    ?.addEventListener('click', (event) => {
-      const button = event.currentTarget as HTMLButtonElement;
-      const content = document.querySelector<HTMLElement>('[data-crash-log-content]');
-      if (!content) {
-        return;
-      }
-      content.hidden = !content.hidden;
-      button.setAttribute('aria-expanded', String(!content.hidden));
-      const icon = button.querySelector('i');
-      icon?.classList.toggle('fa-angle-down', content.hidden);
-      icon?.classList.toggle('fa-angle-up', !content.hidden);
-    });
-  document
-    .querySelector<HTMLButtonElement>('[data-crash-focus-solutions]')
-    ?.addEventListener('click', () => {
-      document
-        .querySelector<HTMLElement>('.crash-report-solutions')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  document
-    .querySelector<HTMLButtonElement>('[data-crash-save-logs]')
-    ?.addEventListener('click', () => {
-      const status = document.querySelector<HTMLElement>('[data-crash-report-status]');
-      void window.battly
-        .openLaunchLogs()
-        .then(() => {
-          if (status) {
-            status.textContent = 'Los registros están guardados en la carpeta de Battly.';
-          }
-        })
-        .catch(() => {
-          if (status) {
-            status.textContent = 'No se pudo abrir la carpeta de registros.';
-          }
-        });
-    });
-  document
-    .querySelector<HTMLButtonElement>('[data-crash-discord]')
-    ?.addEventListener('click', () => {
-      const status = document.querySelector<HTMLElement>('[data-crash-report-status]');
-      void window.battly.openDiscord().catch(() => {
-        if (status) {
-          status.textContent = 'No se pudo abrir Discord.';
         }
       });
     });
@@ -10770,6 +10177,7 @@ function installModProject(
   const status = document.querySelector<HTMLElement>('[data-mod-status]');
   const detailStatus = document.querySelector<HTMLElement>('[data-mod-detail-status]');
   const downloadStatus = document.querySelector<HTMLElement>('[data-mod-download-status]');
+  const projectLink = document.querySelector<HTMLButtonElement>('[data-mod-download-project]');
   const setStatus = (value: string): void => {
     if (status) {
       status.textContent = value;
@@ -10779,6 +10187,9 @@ function installModProject(
     }
     if (downloadStatus && activeModProject?.id === project.id) {
       downloadStatus.textContent = value;
+      if (projectLink) {
+        projectLink.hidden = true;
+      }
     }
   };
   const installRequest = selectedRequest ?? modInstallRequest(project);
@@ -10853,15 +10264,37 @@ function installModProject(
     .catch((error: unknown) => {
       const message =
         error instanceof Error ? error.message : `No se pudo instalar ${project.title}`;
-      setStatus(translateUiText(userErrorMessage(message)));
       if (installingModpack) {
-        finishModpackInstallModal(message, false);
+        const description = finishModpackInstallModal(message, false, {
+          request: installRequest,
+          retry: () => installModProject(project, button, installRequest),
+        });
+        setStatus(translateUiText(description));
+      } else {
+        const description =
+          message === 'Verified download failed (404)'
+            ? `La descarga de ${project.title} ya no está disponible en el servidor (HTTP 404).`
+            : userErrorMessage(message, `No se pudo instalar ${project.title}`);
+        setStatus(translateUiText(description));
+        if (projectLink && activeModProject?.id === project.id) {
+          projectLink.hidden = !(
+            /^Verified download failed \(\d{3}\)$/.test(message) ||
+            message === curseForgeRestricted ||
+            message === curseForgeMissingDownload
+          );
+          if (button.hasAttribute('data-mod-download-confirm')) {
+            button.textContent = translateUiText('Reintentar');
+          }
+        }
       }
       button.disabled = false;
     })
     .finally(() => {
       if (!installingModpack && installingSurface) {
         installingSurface.hidden = true;
+        if (downloadStatus?.textContent && activeModProject?.id === project.id) {
+          downloadStatus.scrollIntoView({ block: 'nearest' });
+        }
       }
       if (cancel) {
         cancel.disabled = false;
@@ -11279,6 +10712,8 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
   const versions = document.querySelector<HTMLSelectElement>('[data-mod-download-version]');
   const confirm = document.querySelector<HTMLButtonElement>('[data-mod-download-confirm]');
   const status = document.querySelector<HTMLElement>('[data-mod-download-status]');
+  const projectLink = dialog?.querySelector<HTMLButtonElement>('[data-mod-download-project]');
+  const loaderSection = dialog?.querySelector<HTMLElement>('[data-mod-loader-section]');
   const title = document.querySelector<HTMLElement>('[data-mod-download-title]');
   const destinationSection = document.querySelector<HTMLElement>(
     '[data-mod-download-destination-section]',
@@ -11295,8 +10730,36 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
   if (title) {
     title.textContent = `Descargar ${project.title}`;
   }
-  if (status) {
-    status.textContent = '';
+  const clearFeedback = (): void => {
+    confirm.textContent = translateUiText('Descargar');
+    if (status) {
+      status.textContent = '';
+    }
+    if (projectLink) {
+      projectLink.hidden = true;
+    }
+  };
+  clearFeedback();
+  if (projectLink) {
+    setUiText(projectLink, curseForge ? 'Abrir en CurseForge' : 'Abrir en Modrinth');
+    projectLink.disabled = false;
+    projectLink.onclick = async () => {
+      projectLink.disabled = true;
+      try {
+        await window.battly.openModrinthProject(project.id, project.projectType);
+      } catch (error) {
+        if (revision === modDownloadRevision && status && dialog.open) {
+          status.textContent = translateUiText(userErrorMessage(error));
+        }
+      } finally {
+        if (revision === modDownloadRevision) {
+          projectLink.disabled = false;
+        }
+      }
+    };
+  }
+  if (loaderSection) {
+    loaderSection.hidden = true;
   }
   const needsWorld = project.projectType === 'datapack';
   if (worldsSection) {
@@ -11415,6 +10878,9 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
   if (!supportedLoaders.length) {
     supportedLoaders.push('minecraft');
   }
+  if (loaderSection) {
+    loaderSection.hidden = supportedLoaders.length === 1 && supportedLoaders[0] === 'minecraft';
+  }
   loaders.replaceChildren();
   supportedLoaders.forEach((loader, index) => {
     const label = document.createElement('label');
@@ -11430,12 +10896,14 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
     label.append(input, name);
     loaders.append(label);
   });
-  versions.replaceChildren(new Option('Elige la versión del mod', ''));
+  const filePrompt = translateUiText('Selecciona un archivo');
+  versions.replaceChildren(new Option(filePrompt, ''));
   confirm.disabled = true;
   const selectedLoader = (): string =>
     loaders.querySelector<HTMLInputElement>('input:checked')?.value ?? supportedLoaders[0];
   let versionRevision = 0;
   const buildGameOptions = (): void => {
+    clearFeedback();
     versionRevision++;
     game.replaceChildren(new Option('Elige la versión de Minecraft', ''));
     [
@@ -11449,23 +10917,21 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
     ]
       .sort((left, right) => right.localeCompare(left, undefined, { numeric: true }))
       .forEach((version) => game.add(new Option(version, version)));
-    versions.replaceChildren(new Option('Elige la versión del mod', ''));
+    versions.replaceChildren(new Option(filePrompt, ''));
     confirm.disabled = true;
   };
   buildGameOptions();
   const loadVersions = (): void => {
     const current = ++versionRevision;
+    clearFeedback();
     confirm.disabled = true;
     const gameVersion = game.value;
     if (!gameVersion) {
-      versions.replaceChildren(new Option('Elige la versión del mod', ''));
+      versions.replaceChildren(new Option(filePrompt, ''));
       confirm.disabled = true;
       return;
     }
     versions.replaceChildren(new Option('Cargando versiones…', ''));
-    if (status) {
-      status.textContent = '';
-    }
     void window.battly
       .getModProjectDetails({
         projectId: project.id,
@@ -11477,7 +10943,7 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
         if (current !== versionRevision || revision !== modDownloadRevision || !dialog.open) {
           return;
         }
-        versions.replaceChildren(new Option('Elige la versión del mod', ''));
+        versions.replaceChildren(new Option(filePrompt, ''));
         detail.versions.forEach((version, index) =>
           versions.add(
             new Option(
@@ -11552,7 +11018,8 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
         }
       }
       if (destinationWarning) {
-        destinationWarning.style.display = destination.value ? 'block' : 'none';
+        destinationWarning.style.display =
+          destination.value && !(instance && project.projectType === 'shader') ? 'block' : 'none';
         destinationWarning.textContent = server
           ? project.projectType === 'modpack'
             ? 'Detén el servidor. Se instalará la versión que pide el modpack.'
@@ -11567,7 +11034,11 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
             ? server.version
             : (server.software.gameVersion ?? server.version)
           : (instance?.version ?? '');
-        loadVersions();
+        if (!game.value && status) {
+          status.textContent = 'No hay versiones compatibles';
+        } else {
+          loadVersions();
+        }
       }
     };
   }
@@ -11589,6 +11060,7 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
     };
   });
   const updateConfirm = () => {
+    clearFeedback();
     confirm.disabled = !versions.value || (needsWorld && !world?.value);
   };
   versions.onchange = updateConfirm;
@@ -12562,6 +12034,7 @@ function openModpackInstallModal(name: string, project?: ModProjectSummary): voi
   );
   dialog?.removeAttribute('data-failed');
   dialog?.removeAttribute('data-launch-ad-active');
+  dialog?.querySelector('[data-modpack-recovery]')?.replaceChildren();
   const heading = document.querySelector<HTMLElement>('#modpack-install-title');
   if (heading) {
     heading.textContent = 'Instalando ModPack, esto puede tardar';
@@ -12571,12 +12044,16 @@ function openModpackInstallModal(name: string, project?: ModProjectSummary): voi
     progress.hidden = false;
   }
   lastModpackProgressLog = '';
-  modpackProgressLines = [`Preparando ${name}`, 'Leyendo el manifiesto del ModPack...'];
+  modpackProgressLines = [
+    translateUiText(`Preparando ${name}`),
+    translateUiText('Leyendo el manifiesto del ModPack...'),
+  ];
   if (status) {
-    status.textContent = 'Preparando instalación…';
+    setUiText(status, 'Preparando instalación…');
   }
   if (item) {
-    item.textContent = name;
+    setUserText(item, name);
+    item.removeAttribute('title');
   }
   if (percent) {
     percent.textContent = '0%';
@@ -12640,7 +12117,7 @@ function renderModpackInstallProgress(event: ModpackInstallProgress): void {
     setUiText(status, launchProgressMessage(event.phase, modpackPhaseLabel(event)));
   }
   if (item) {
-    item.textContent = event.item;
+    setUserText(item, event.item);
     item.title = event.item;
   }
   const value = modpackInstallPercent(event);
@@ -12654,18 +12131,28 @@ function renderModpackInstallProgress(event: ModpackInstallProgress): void {
   if (close) {
     close.hidden = true;
   }
-  const logKey = `${event.phase}|${event.item}|${value}`;
+  // A retry can have the same item and percentage as the previous attempt.
+  const logKey = `${event.phase}|${event.item}|${value}|${event.message}`;
   if (log && logKey !== lastModpackProgressLog) {
     lastModpackProgressLog = logKey;
-    modpackProgressLines.push(`[${value}%] ${event.message}`);
+    modpackProgressLines.push(`[${value}%] ${translateUiText(event.message)}`);
     modpackProgressLines = modpackProgressLines.slice(-120);
     log.value = modpackProgressLines.join('\n');
     log.scrollTop = log.scrollHeight;
   }
 }
 
-function finishModpackInstallModal(message: string, ok: boolean): void {
+function finishModpackInstallModal(
+  message: string,
+  ok: boolean,
+  catalog?: ModpackCatalogAttempt,
+): string {
   const dialog = document.querySelector<HTMLDialogElement>('[data-modpack-install-dialog]');
+  // A file can fail before the first progress event. Keep any progress already received.
+  if (!dialog?.open) {
+    openModpackInstallModal('ModPack');
+  }
+  const failure = ok ? null : modpackFailure(message);
   dialog?.toggleAttribute('data-failed', !ok);
   dialog?.removeAttribute('data-launch-ad-active');
   const heading = document.querySelector<HTMLElement>('#modpack-install-title');
@@ -12677,7 +12164,7 @@ function finishModpackInstallModal(message: string, ok: boolean): void {
   const log = document.querySelector<HTMLTextAreaElement>('[data-modpack-install-log]');
   const close = document.querySelector<HTMLButtonElement>('[data-modpack-install-close]');
   if (status) {
-    status.textContent = ok ? 'ModPack instalado correctamente' : 'No se pudo instalar el ModPack';
+    setUiText(status, ok ? 'ModPack instalado correctamente' : 'No se pudo instalar el ModPack');
   }
   if (progress) {
     progress.max = 1;
@@ -12686,7 +12173,8 @@ function finishModpackInstallModal(message: string, ok: boolean): void {
   const item = document.querySelector<HTMLElement>('[data-modpack-install-item]');
   const percent = document.querySelector<HTMLElement>('[data-modpack-install-percent]');
   if (item) {
-    item.textContent = ok ? message : userErrorMessage(message);
+    item.removeAttribute('title');
+    setUiText(item, failure?.description ?? message);
   }
   if (progress) {
     progress.hidden = !ok;
@@ -12695,7 +12183,11 @@ function finishModpackInstallModal(message: string, ok: boolean): void {
     percent.textContent = ok ? '100%' : 'Error';
   }
   if (log) {
-    modpackProgressLines.push(ok ? 'Instalación completada' : `Error: ${message}`);
+    modpackProgressLines.push(
+      failure
+        ? `${translateUiText('Error')}: ${translateUiText(failure.detail)}`
+        : translateUiText('Instalación completada'),
+    );
     modpackProgressLines = modpackProgressLines.slice(-120);
     log.value = modpackProgressLines.join('\n');
     log.scrollTop = log.scrollHeight;
@@ -12703,10 +12195,36 @@ function finishModpackInstallModal(message: string, ok: boolean): void {
   if (close) {
     close.hidden = ok;
   }
+  if (dialog && failure) {
+    showModpackRecovery(dialog, failure, () => void importModpackFile(), catalog);
+  }
   if (ok) {
     window.setTimeout(() => {
       document.querySelector<HTMLDialogElement>('[data-modpack-install-dialog]')?.close();
     }, 700);
+  }
+  return failure?.description ?? message;
+}
+
+async function importModpackFile(): Promise<void> {
+  const status = document.querySelector<HTMLElement>('[data-mod-status]');
+  try {
+    const instance = await window.battly.importMrpack();
+    if (status) {
+      status.textContent = instance ? `${instance.name} instalado` : 'Instalación cancelada';
+    }
+    if (instance) {
+      finishModpackInstallModal(`${instance.name} instalado`, true);
+      void offerOpenInstalledModpack(instance);
+    } else {
+      document.querySelector<HTMLDialogElement>('[data-modpack-install-dialog]')?.close();
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'No se pudo instalar el ModPack';
+    const description = finishModpackInstallModal(message, false);
+    if (status) {
+      status.textContent = description;
+    }
   }
 }
 
@@ -13006,8 +12524,7 @@ function bindMods(): void {
       })
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : 'No se pudo instalar el archivo';
-        showMrpackResult(userErrorMessage(message));
-        finishModpackInstallModal(message, false);
+        showMrpackResult(finishModpackInstallModal(message, false));
       });
   };
   modsPanel?.addEventListener('dragenter', (event) => {
@@ -13038,11 +12555,11 @@ function bindMods(): void {
   });
   window.battly.onMrpackImportEvent((event) => {
     void activatePanel('mods', false);
-    showMrpackResult(event.ok ? `${event.instance.name} instalado` : event.message);
-    openModpackInstallModal(event.ok ? event.instance.name : 'ModPack externo');
-    finishModpackInstallModal(
-      event.ok ? `${event.instance.name} instalado` : event.message,
-      event.ok,
+    showMrpackResult(
+      finishModpackInstallModal(
+        event.ok ? `${event.instance.name} instalado` : event.message,
+        event.ok,
+      ),
     );
     if (event.ok) {
       void offerOpenInstalledModpack(event.instance);
@@ -13213,30 +12730,7 @@ function bindMods(): void {
     });
   document
     .querySelector<HTMLButtonElement>('[data-mrpack-import]')
-    ?.addEventListener('click', () => {
-      const status = document.querySelector<HTMLElement>('[data-mod-status]');
-      void window.battly
-        .importMrpack()
-        .then((instance) => {
-          if (status) {
-            status.textContent = instance ? `${instance.name} instalado` : 'Instalación cancelada';
-          }
-          if (instance) {
-            finishModpackInstallModal(`${instance.name} instalado`, true);
-            void offerOpenInstalledModpack(instance);
-          } else {
-            document.querySelector<HTMLDialogElement>('[data-modpack-install-dialog]')?.close();
-          }
-        })
-        .catch((error: unknown) => {
-          const message = error instanceof Error ? error.message : 'No se pudo instalar el ModPack';
-          openModpackInstallModal('ModPack');
-          if (status) {
-            status.textContent = userErrorMessage(message);
-          }
-          finishModpackInstallModal(message, false);
-        });
-    });
+    ?.addEventListener('click', () => void importModpackFile());
   document
     .querySelector<HTMLButtonElement>('[data-modpack-install-close]')
     ?.addEventListener('click', () =>
@@ -13369,57 +12863,23 @@ function joinSocialFriend(friend: SocialFriend): void {
     });
 }
 
-const socialProfileCache = new Map<string, SocialProfile>();
-const socialProfileInFlight = new Map<string, Promise<SocialProfile>>();
-const socialProfileQueue: Array<{
-  readonly userId: string;
-  readonly resolve: (profile: SocialProfile) => void;
-  readonly reject: (error: unknown) => void;
-}> = [];
-let activeSocialProfileRequests = 0;
-const maximumConcurrentSocialProfiles = 6;
-
-function pumpSocialProfileQueue(): void {
-  while (
-    activeSocialProfileRequests < maximumConcurrentSocialProfiles &&
-    socialProfileQueue.length
-  ) {
-    const pending = socialProfileQueue.shift();
-    if (!pending) {
-      return;
+const socialProfiles = new SocialProfileRequests((userId) => window.battly.getSocialProfile(userId));
+const friendCardObserver = new IntersectionObserver((entries, observer) => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting || !target.isConnected || !(target instanceof HTMLElement)) {
+      continue;
     }
-    activeSocialProfileRequests += 1;
-    void window.battly
-      .getSocialProfile(pending.userId)
-      .then((profile) => {
-        socialProfileCache.set(pending.userId, profile);
-        pending.resolve(profile);
-      })
-      .catch(pending.reject)
-      .finally(() => {
-        activeSocialProfileRequests -= 1;
-        socialProfileInFlight.delete(pending.userId);
-        pumpSocialProfileQueue();
+    observer.unobserve(target);
+    const userId = target.dataset.profileId;
+    if (userId) {
+      socialProfiles.queueCard(userId, (profile) => {
+        if (target.isConnected) {
+          applySocialProfileCosmetics(target, profile);
+        }
       });
+    }
   }
-}
-
-function requestSocialProfile(userId: string): Promise<SocialProfile> {
-  const cached = socialProfileCache.get(userId);
-  if (cached) {
-    return Promise.resolve(cached);
-  }
-  const running = socialProfileInFlight.get(userId);
-  if (running) {
-    return running;
-  }
-  const request = new Promise<SocialProfile>((resolve, reject) => {
-    socialProfileQueue.push({ userId, resolve, reject });
-    pumpSocialProfileQueue();
-  });
-  socialProfileInFlight.set(userId, request);
-  return request;
-}
+}, { rootMargin: '120px' });
 
 function applySocialProfileCosmetics(container: HTMLElement, profile: SocialProfile): void {
   const customization = profile.customization;
@@ -13443,16 +12903,6 @@ function applySocialProfileCosmetics(container: HTMLElement, profile: SocialProf
     name.style.color = customization.nameColor;
     name.style.textShadow = `0 0 10px ${customization.nameColor}55`;
   }
-}
-
-function loadSocialProfileCosmetics(userId: string, card: HTMLElement): void {
-  void requestSocialProfile(userId)
-    .then((profile) => {
-      if (card.isConnected) {
-        applySocialProfileCosmetics(card, profile);
-      }
-    })
-    .catch(() => undefined);
 }
 
 function renderSocialFriend(friend: SocialFriend): HTMLElement {
@@ -13541,25 +12991,65 @@ function renderSocialFriend(friend: SocialFriend): HTMLElement {
       showSocialProfile(friend.userId);
     }
   });
-  loadSocialProfileCosmetics(friend.userId, card);
+  card.dataset.profileId = friend.userId;
+  friendCardObserver.observe(card);
   return card;
 }
 
-let socialProfileSkinViewer: SkinViewer | null = null;
+let disposeProfileSkin: (() => void) | null = null;
 let activeSocialProfile: SocialProfile | null = null;
 let socialProfileDialogRequest = 0;
 
-function renderSocialProfileSkin(canvas: HTMLCanvasElement, source: string): void {
-  socialProfileSkinViewer?.dispose();
-  socialProfileSkinViewer = new SkinViewer({
-    canvas,
-    width: 250,
-    height: 500,
-    skin: source,
-  });
-  socialProfileSkinViewer.animation = new WalkingAnimation();
-  socialProfileSkinViewer.playerObject.rotateY(0.3);
-  socialProfileSkinViewer.zoom = 0.8;
+function renderSocialProfileSkin(canvas: HTMLCanvasElement, profile: SocialProfile): void {
+  const avatar = canvas.parentElement?.querySelector<HTMLImageElement>('[data-social-profile-avatar]');
+  canvas.hidden = true;
+  const image = new Image();
+  image.crossOrigin = 'anonymous';
+  let viewer: SkinViewer | null = null;
+  function release(): void {
+    viewer?.composer.dispose();
+    viewer?.dispose();
+    viewer = null;
+  }
+  function fallback(): void {
+    canvas.hidden = true;
+    if (avatar) {
+      avatar.onerror = () => {
+        avatar.onerror = null;
+        avatar.src = battlyIconUrl;
+      };
+      avatar.src = window.battly.faceImageUrl(profile.username);
+      avatar.hidden = false;
+    }
+    release();
+  }
+  disposeProfileSkin = () => {
+    image.onload = image.onerror = null;
+    image.removeAttribute('src');
+    canvas.removeEventListener('webglcontextlost', fallback);
+    if (avatar) {
+      avatar.onerror = null;
+      avatar.hidden = true;
+      avatar.removeAttribute('src');
+    }
+    release();
+  };
+  image.onerror = fallback;
+  image.onload = () => {
+    try {
+      viewer = new SkinViewer({ canvas, width: 250, height: 500 });
+      viewer.loadSkin(image, { model: 'auto-detect' });
+      viewer.animation = new WalkingAnimation();
+      viewer.playerObject.rotateY(0.3);
+      viewer.zoom = 0.8;
+      canvas.hidden = false;
+      canvas.addEventListener('webglcontextlost', fallback, { once: true });
+    } catch {
+      // The profile is usable even on devices without WebGL or with a broken texture.
+      fallback();
+    }
+  };
+  image.src = profile.skinUrl ?? window.battly.skinImageUrl(profile.username);
 }
 
 function updateSocialProfilePresence(): void {
@@ -13619,9 +13109,8 @@ function renderSocialProfileDialog(profile: SocialProfile): void {
     bio.title = profile.bio || '';
   }
   if (skin) {
-    skin.hidden = false;
     skin.setAttribute('aria-label', `Skin de ${profile.username}`);
-    renderSocialProfileSkin(skin, profile.skinUrl ?? battlyIconUrl);
+    renderSocialProfileSkin(skin, profile);
   }
   if (profileUserId) {
     profileUserId.textContent =
@@ -13665,11 +13154,27 @@ function showSocialProfile(userId: string): void {
   if (!dialog) {
     return;
   }
-  const name = dialog?.querySelector<HTMLElement>('[data-social-profile-name]');
-  dialog?.showModal();
+  const name = dialog.querySelector<HTMLElement>('[data-social-profile-name]');
+  const feedback = dialog.querySelector<HTMLElement>('.social-profile-feedback');
+  const message = dialog.querySelector<HTMLElement>('[data-social-profile-feedback]');
+  const retry = dialog.querySelector<HTMLButtonElement>('[data-social-profile-retry]');
+  const icon = feedback?.querySelector('i');
+  if (!feedback || !message || !retry) {
+    return;
+  }
+  feedback.hidden = false;
+  retry.hidden = true;
+  retry.onclick = () => showSocialProfile(userId);
+  if (icon) {
+    icon.className = 'fa-solid fa-spinner fa-spin';
+  }
+  setUiText(message, 'Cargando perfil…');
+  if (!dialog.open) {
+    dialog.showModal();
+  }
   activeSocialProfile = null;
-  socialProfileSkinViewer?.dispose();
-  socialProfileSkinViewer = null;
+  disposeProfileSkin?.();
+  disposeProfileSkin = null;
   const skin = dialog.querySelector<HTMLElement>('[data-social-profile-skin]');
   if (skin) {
     skin.hidden = true;
@@ -13678,7 +13183,7 @@ function showSocialProfile(userId: string): void {
   dialog.querySelector<HTMLElement>('.social-modal-card')?.removeAttribute('style');
   name?.removeAttribute('style');
   if (name) {
-    name.textContent = 'Cargando perfil…';
+    name.textContent = '';
   }
   dialog
     ?.querySelectorAll<HTMLElement>(
@@ -13691,19 +13196,22 @@ function showSocialProfile(userId: string): void {
   if (chat) {
     chat.disabled = true;
   }
-  void requestSocialProfile(userId)
+  void socialProfiles.request(userId)
     .then((profile) => {
       if (request === socialProfileDialogRequest && dialog.open) {
         renderSocialProfileDialog(profile);
+        feedback.hidden = true;
       }
     })
     .catch(() => {
       if (request !== socialProfileDialogRequest || !dialog.open) {
         return;
       }
-      if (name) {
-        name.textContent = 'No se pudo cargar el perfil';
+      if (icon) {
+        icon.className = 'fa-solid fa-user-slash';
       }
+      setUiText(message, 'No se pudo cargar el perfil');
+      retry.hidden = false;
     });
 }
 
@@ -14198,7 +13706,7 @@ function openConversation(conversation: ChatConversation): void {
     openProfile.onclick = () => showSocialProfile(conversation.recipientId);
   }
   const selection = chatSelection;
-  void requestSocialProfile(conversation.recipientId)
+  void socialProfiles.request(conversation.recipientId)
     .then((profile) => {
       if (selection !== chatSelection || !chatDialog()?.open) {
         return;
@@ -14370,6 +13878,8 @@ function renderSocial(snapshot: SocialSnapshot): void {
     return statusDifference;
   });
   const grid = document.querySelector<HTMLElement>('[data-social-grid]');
+  friendCardObserver.disconnect();
+  socialProfiles.resetCards();
   grid?.replaceChildren(...filtered.map(renderSocialFriend));
   const loading = document.querySelector<HTMLElement>('#friends-loading');
   const empty = document.querySelector<HTMLElement>('#friends-empty');
@@ -14753,13 +14263,18 @@ function bindSocial(): void {
   document
     .querySelector<HTMLButtonElement>('[data-social-requests-close]')
     ?.addEventListener('click', () => requestsDialog?.close());
-  document
-    .querySelector<HTMLButtonElement>('[data-social-profile-close]')
-    ?.addEventListener('click', () => {
-      socialProfileSkinViewer?.dispose();
-      socialProfileSkinViewer = null;
-      document.querySelector<HTMLDialogElement>('[data-social-profile-dialog]')?.close();
-    });
+  const profileDialog = document.querySelector<HTMLDialogElement>('[data-social-profile-dialog]');
+  profileDialog?.querySelector('[data-social-profile-close]')?.addEventListener('click', () => {
+    profileDialog.close();
+  });
+  profileDialog?.addEventListener('close', () => {
+    if (!profileDialog.open) {
+      socialProfileDialogRequest++;
+      activeSocialProfile = null;
+      disposeProfileSkin?.();
+      disposeProfileSkin = null;
+    }
+  });
   document
     .querySelector<HTMLButtonElement>('[data-social-chat]')
     ?.addEventListener('click', () => void activatePanel('chat'));

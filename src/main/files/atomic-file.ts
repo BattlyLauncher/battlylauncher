@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { appendFile, lstat, mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import {
   decodePrivateData,
@@ -47,6 +48,23 @@ export async function writeExclusiveAndSync(
   }
 }
 
+// Windows can briefly lock a newly written file. Retry the rename only, keeping
+// the previous encrypted account or repair history in place until it succeeds.
+async function replaceProtectedFile(pending: string, target: string): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await rename(pending, target);
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (process.platform !== 'win32' || attempt >= 4 || (code !== 'EPERM' && code !== 'EBUSY')) {
+        throw error;
+      }
+      await delay(20 * 2 ** attempt);
+    }
+  }
+}
+
 export async function writeFileAtomically(
   targetPath: string,
   content: string | Uint8Array,
@@ -70,7 +88,7 @@ export async function writeFileAtomically(
   if (isProtectedDataPath(targetPath)) {
     // Replace directly: never leave a displaced plaintext copy during the first migration.
     try {
-      await rename(pendingPath, targetPath);
+      await replaceProtectedFile(pendingPath, targetPath);
     } catch (error) {
       await unlink(pendingPath).catch(() => undefined);
       throw error;

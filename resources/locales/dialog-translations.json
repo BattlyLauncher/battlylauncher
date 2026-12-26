@@ -1,5 +1,21 @@
 {
-  "languages": ["es", "en", "pt", "fr", "de", "it", "ru", "ja", "ar", "zh"],
+  "languages": [
+    "es",
+    "en",
+    "pt",
+    "fr",
+    "de",
+    "it",
+    "ru",
+    "ja",
+    "ar",
+    "zh",
+    "pl",
+    "tr",
+    "ko",
+    "nl",
+    "uk"
+  ],
   "rows": [
     [
       "Confirmar acción",
@@ -11,7 +27,12 @@
       "Подтвердить действие",
       "操作を確認",
       "تأكيد الإجراء",
-      "确认操作"
+      "确认操作",
+      "Potwierdź działanie",
+      "İşlemi onayla",
+      "작업 확인",
+      "Actie bevestigen",
+      "Підтвердження дії"
     ],
     [
       "¿Eliminar la cuenta {0} de Battly?",
@@ -23,7 +44,12 @@
       "Удалить аккаунт {0} из Battly?",
       "Battlyからアカウント{0}を削除しますか？",
       "هل تريد إزالة الحساب {0} من Battly؟",
-      "要从 Battly 移除账户 {0} 吗？"
+      "要从 Battly 移除账户 {0} 吗？",
+      "Usuń konto {0} z Battly?",
+      "Hesabı {0}'den Battly'ye çıkarın?",
+      "{0}에서 Battly 계정을 삭제합니다?",
+      "Verwijder de rekening {0} uit Battly?",
+      "Видалити рахунок {0} з Battly?"
     ],
     [
       "¿Eliminar la playlist {0}?",
@@ -35,7 +61,12 @@
       "Удалить плейлист {0}?",
       "プレイリスト{0}を削除しますか？",
       "هل تريد حذف قائمة التشغيل {0}؟",
-      "要删除播放列表 {0} 吗？"
+      "要删除播放列表 {0} 吗？",
+      "Usunąć playlistę {0}?",
+      "{0} çalma listesi silinsin mi?",
+      "재생목록 {0}을(를) 삭제하시겠어요?",
+      "Afspeellijst {0} verwijderen?",
+      "Видалити список відтворення {0}?"
     ],
     [
       "¿Archivar {0}?",
@@ -47,7 +78,12 @@
       "Архивировать {0}?",
       "{0}をアーカイブしますか？",
       "هل تريد أرشفة {0}؟",
-      "要归档 {0} 吗？"
+      "要归档 {0} 吗？",
+      "Archiwum {0}?",
+      "Arşiv {0}?",
+      "아카이브 {0}?",
+      "Archief {0}?",
+      "Архів {0}?"
     ],
     [
       "¿Crear un acceso directo de {0} en el escritorio?",
@@ -59,7 +95,12 @@
       "Создать ярлык {0} на рабочем столе?",
       "デスクトップに{0}のショートカットを作成しますか？",
       "هل تريد إنشاء اختصار لـ {0} على سطح المكتب؟",
-      "要为 {0} 创建桌面快捷方式吗？"
+      "要为 {0} 创建桌面快捷方式吗？",
+      "Utwórz skrót pulpitu dla {0}?",
+      "{0} için bir masaüstü kısaltma oluşturun?",
+      "{0}에 대한 데스크톱 짧은 짧은 만들기?",
+      "Een sneltoets voor {0} aanmaken?",
+      "Створення десктопного короткострокового для {0}?"
     ],
     [
       "Crear acceso directo",
@@ -71,9 +112,30 @@
       "Создать ярлык",
       "ショートカットを作成",
       "إنشاء اختصار",
-      "创建快捷方式"
+      "创建快捷方式",
+      "Utwórz skrót",
+      "Kısa kısım oluşturun",
+      "짧은 짧은 만들기",
+      "Sneltoets aanmaken",
+      "Створення Shortcut"
     ],
-    ["Crear", "Create", "Criar", "Créer", "Erstellen", "Crea", "Создать", "作成", "إنشاء", "创建"],
+    [
+      "Crear",
+      "Create",
+      "Criar",
+      "Créer",
+      "Erstellen",
+      "Crea",
+      "Создать",
+      "作成",
+      "إنشاء",
+      "创建",
+      "Utwórz",
+      "Oluştur",
+      "만들기",
+      "Maken",
+      "Створити"
+    ],
     [
       "Entendido",
       "Got it",
@@ -84,7 +146,12 @@
       "Понятно",
       "了解",
       "حسنًا",
-      "知道了"
+      "知道了",
+      "Mam",
+      "aldı",
+      "그것을 얻었다",
+      "Begrepen",
+      "Знайдіть"
     ],
     [
       "Ahora no",
@@ -96,7 +163,12 @@
       "Не сейчас",
       "後で",
       "ليس الآن",
-      "暂不"
+      "暂不",
+      "Nie teraz",
+      "Şimdi değil",
+      "지금은 아니",
+      "Niet nu",
+      "Не зараз"
     ],
     [
       "No, gracias",
@@ -108,7 +180,12 @@
       "Нет, спасибо",
       "いいえ",
       "لا، شكرًا",
-      "不，谢谢"
+      "不，谢谢",
+      "Nie, dzięki",
+      "Hayır teşekkürler",
+      "아니요 감사합니다",
+      "Nee, bedankt",
+      "Ні, дякую"
     ],
     [
       "Sí, abrir",
@@ -120,7 +197,12 @@
       "Да, открыть",
       "はい、開く",
       "نعم، افتح",
-      "是，打开"
+      "是，打开",
+      "Tak, otwarte",
+      "Evet Açık",
+      "예, 오픈",
+      "Ja, open",
+      "Так, відкрито"
     ],
     [
       "Ajustes guardados",
@@ -132,7 +214,12 @@
       "Настройки сохранены",
       "設定を保存しました",
       "تم حفظ الإعدادات",
-      "设置已保存"
+      "设置已保存",
+      "Zapisano ustawienia",
+      "Ayarlar kaydedildi",
+      "설정 저장됨",
+      "Instellingen opgeslagen",
+      "Налаштування збережено"
     ],
     [
       "Los cambios se aplicaron correctamente.",
@@ -144,7 +231,12 @@
       "Изменения успешно применены.",
       "変更を適用しました。",
       "تم تطبيق التغييرات بنجاح.",
-      "更改已成功应用。"
+      "更改已成功应用。",
+      "Zmiany zastosowane pomyślnie.",
+      "Değişiklikler başarıyla yapıldı.",
+      "변화가 성공적으로 이루어졌다.",
+      "Wijzigingen succesvol toegepast.",
+      "Зміни успішно реалізувалися."
     ],
     [
       "No se pudieron guardar los ajustes",
@@ -156,7 +248,12 @@
       "Не удалось сохранить настройки",
       "設定を保存できませんでした",
       "تعذر حفظ الإعدادات",
-      "无法保存设置"
+      "无法保存设置",
+      "Nie można zapisać ustawień",
+      "ayarları kurtaramaz",
+      "설정을 저장할 수 없을 것",
+      "Kon instellingen niet opslaan",
+      "Не можна врятувати налаштування"
     ],
     [
       "Revisa los valores e inténtalo de nuevo.",
@@ -168,7 +265,12 @@
       "Проверьте значения и повторите попытку.",
       "値を確認して再試行してください。",
       "تحقق من القيم وحاول مجددًا.",
-      "请检查数值并重试。"
+      "请检查数值并重试。",
+      "Zaznacz wartości i spróbuj ponownie.",
+      "Değerleri kontrol edin ve tekrar deneyin.",
+      "가치를 확인하고 다시 시도하십시오.",
+      "Controleer de waarden en probeer het opnieuw.",
+      "Перевірте ціни і спробуйте знову."
     ],
     [
       "Inténtalo de nuevo.",
@@ -180,7 +282,12 @@
       "Повторите попытку.",
       "再試行してください。",
       "حاول مجددًا.",
-      "请重试。"
+      "请重试。",
+      "Spróbuj ponownie.",
+      "Tekrar dene.",
+      "다시 시도.",
+      "Opnieuw proberen.",
+      "Спробувати ще раз."
     ],
     [
       "Enlace copiado",
@@ -192,7 +299,12 @@
       "Ссылка скопирована",
       "リンクをコピーしました",
       "تم نسخ الرابط",
-      "链接已复制"
+      "链接已复制",
+      "Link skopiowany",
+      "Link kopyalanmış",
+      "링크 복사",
+      "Koppeling gekopieerd",
+      "Копіювати посилання"
     ],
     [
       "El enlace de la playlist está en el portapapeles.",
@@ -204,7 +316,12 @@
       "Ссылка на плейлист в буфере обмена.",
       "プレイリストのリンクをクリップボードにコピーしました。",
       "رابط قائمة التشغيل موجود في الحافظة.",
-      "播放列表链接已复制到剪贴板。"
+      "播放列表链接已复制到剪贴板。",
+      "Link do listy odtwarzania znajduje się na schowku.",
+      "Playlist link clipboard'da yer almaktadır.",
+      "플레이리스트 링크는 클립보드에 있습니다.",
+      "De afspeellijstlink staat op het klembord.",
+      "Посилання на список є на кліпборді."
     ],
     [
       "Sesión iniciada",
@@ -216,7 +333,12 @@
       "Вход выполнен",
       "ログインしました",
       "تم تسجيل الدخول",
-      "已登录"
+      "已登录",
+      "Podpisano",
+      "İmza içinde",
+      "서명한 에",
+      "Ondertekend in",
+      "Підписано в"
     ],
     [
       "La cuenta de Battly se ha añadido correctamente.",
@@ -228,7 +350,12 @@
       "Аккаунт Battly успешно добавлен.",
       "Battlyアカウントを追加しました。",
       "تمت إضافة حساب Battly بنجاح.",
-      "Battly 账户已成功添加。"
+      "Battly 账户已成功添加。",
+      "Konto Battly zostało dodane pomyślnie.",
+      "Battly sayılı hesap başarıyla eklendi.",
+      "Battly 계정이 성공적으로 추가되었습니다.",
+      "De Battly account is succesvol toegevoegd.",
+      "Battly обліковий запис був успішно доданий."
     ],
     [
       "No se pudo iniciar sesión",
@@ -240,7 +367,12 @@
       "Не удалось войти",
       "ログインできませんでした",
       "تعذر تسجيل الدخول",
-      "无法登录"
+      "无法登录",
+      "Nie udało się zalogować",
+      "Giriş yapılamadı",
+      "로그인 실패",
+      "Inloggen mislukt",
+      "Не вдалося увійти"
     ],
     [
       "El enlace no es válido o ha caducado.",
@@ -252,7 +384,12 @@
       "Ссылка недействительна или устарела.",
       "リンクが無効か期限切れです。",
       "الرابط غير صالح أو منتهي الصلاحية.",
-      "链接无效或已过期。"
+      "链接无效或已过期。",
+      "Linka jest niepoprawna lub wygasła.",
+      "Bağlantı geçersiz veya sona erdi.",
+      "링크가 취소되거나 만료되었습니다.",
+      "De koppeling is ongeldig of verlopen.",
+      "Посилання недійсне або закінчилося."
     ],
     [
       "¿Eliminar esta capa propia?",
@@ -264,7 +401,12 @@
       "Удалить этот пользовательский плащ?",
       "このカスタムマントを削除しますか？",
       "هل تريد حذف هذا الرداء المخصص؟",
-      "要删除此自定义披风吗？"
+      "要删除此自定义披风吗？",
+      "Usuń tę niestandardową pelerynę?",
+      "Bu özel kapıları silin?",
+      "이 카드 카페를 삭제하세요?",
+      "Deze aangepaste cape verwijderen?",
+      "Видалити цей капелюх?"
     ],
     [
       "¿Estás seguro de eliminar esta skin?",
@@ -276,7 +418,12 @@
       "Вы уверены, что хотите удалить этот скин?",
       "このスキンを削除してもよろしいですか？",
       "هل أنت متأكد من حذف هذا المظهر؟",
-      "确定要删除此皮肤吗？"
+      "确定要删除此皮肤吗？",
+      "Czy na pewno chcesz usunąć tę skórę?",
+      "Bu kaplamanınizi silmek istediğinizden emin misiniz?",
+      "이 스킨를 닦고 싶으신지 확신이 있나요?",
+      "Weet u zeker dat u deze skin wilt verwijderen?",
+      "Чи впевнені ви, що ви хочете видалити цю скін?"
     ],
     [
       "¿Eliminar este tema de tu colección?",
@@ -288,7 +435,12 @@
       "Удалить эту тему из вашей коллекции?",
       "コレクションからこのテーマを削除しますか？",
       "هل تريد إزالة هذه السمة من مجموعتك؟",
-      "要从收藏中移除此主题吗？"
+      "要从收藏中移除此主题吗？",
+      "Usuń ten motyw z kolekcji?",
+      "Bu konuyu koleksiyonunuzdan çıkarın?",
+      "이 테마를 컬렉션에서 제거하세요?",
+      "Verwijder dit thema uit uw collectie?",
+      "Видалити цю тему з вашої колекції?"
     ],
     [
       "¿Seguro que quieres despublicar este tema?",
@@ -300,7 +452,12 @@
       "Вы уверены, что хотите снять эту тему с публикации?",
       "このテーマの公開を取り消しますか？",
       "هل أنت متأكد من إلغاء نشر هذه السمة؟",
-      "确定要取消发布此主题吗？"
+      "确定要取消发布此主题吗？",
+      "Czy na pewno chcesz to opublikować?",
+      "Bu konuyu yayınlamayı istemez misiniz?",
+      "이 주제를 공개하지 않으려는지 확신하십니까?",
+      "Weet u zeker dat u dit thema wilt uitpublishen?",
+      "Ви впевнені, що хочете не публікувати цю тему?"
     ],
     [
       "No se pudo completar la acción. Vuelve a intentarlo.",
@@ -312,7 +469,12 @@
       "Не удалось выполнить действие. Повторите попытку.",
       "操作を完了できませんでした。再試行してください。",
       "تعذر إكمال الإجراء. حاول مجددًا.",
-      "无法完成操作。请重试。"
+      "无法完成操作。请重试。",
+      "Nie można zakończyć działania. Spróbuj ponownie.",
+      "eylemi tamamlayamazdı. Tekrar dene.",
+      "행동을 완료할 수 없었다. 다시 시도.",
+      "Kon de actie niet voltooien. Opnieuw proberen.",
+      "Не змогли завершити дії. Спробувати ще раз."
     ],
     [
       "No se pudo conectar con el servidor. Comprueba tu conexión y vuelve a intentarlo.",
@@ -324,7 +486,12 @@
       "Не удалось подключиться к серверу. Проверьте соединение и повторите попытку.",
       "サーバーに接続できませんでした。接続を確認して再試行してください。",
       "تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مجددًا.",
-      "无法连接服务器。请检查网络连接并重试。"
+      "无法连接服务器。请检查网络连接并重试。",
+      "Nie można połączyć się z serwerem. Sprawdź połączenie i spróbuj ponownie.",
+      "Server'a bağlanamaz. Bağlantınızı kontrol edin ve tekrar deneyin.",
+      "서버에 연결할 수 없음. 연결을 확인하고 다시 시도하십시오.",
+      "Kon geen verbinding maken met de server. Controleer uw verbinding en probeer het opnieuw.",
+      "Не можна підключитися до сервера. Перевірте зв'язок і спробуйте знову."
     ],
     [
       "Nueva playlist",
@@ -336,7 +503,12 @@
       "Новый плейлист",
       "新しいプレイリスト",
       "قائمة تشغيل جديدة",
-      "新建播放列表"
+      "新建播放列表",
+      "Nowa lista odtwarzania",
+      "Yeni Playlist",
+      "새로운 플레이리스트",
+      "Nieuwe afspeellijst",
+      "Новий Playlist"
     ],
     [
       "Editar playlist",
@@ -348,7 +520,12 @@
       "Редактировать плейлист",
       "プレイリストを編集",
       "تعديل قائمة التشغيل",
-      "编辑播放列表"
+      "编辑播放列表",
+      "Edytuj listę odtwarzania",
+      "Edit çalma listesi",
+      "에디트 플레이리스트",
+      "Afspeellijst bewerken",
+      "Еддіт Playlist"
     ],
     [
       "Guardar cambios",
@@ -360,7 +537,12 @@
       "Сохранить изменения",
       "変更を保存",
       "حفظ التغييرات",
-      "保存更改"
+      "保存更改",
+      "Zapisz zmiany",
+      "Değişiklikleri kaydet",
+      "변경 사항 저장",
+      "Wijzigingen opslaan",
+      "Зберегти зміни"
     ],
     [
       "Crear con la cola",
@@ -372,7 +554,12 @@
       "Создать из очереди",
       "キューから作成",
       "إنشاء من قائمة الانتظار",
-      "从队列创建"
+      "从队列创建",
+      "Utwórz z kolejki",
+      "Queue tarafından oluşturulmuş",
+      "퀴즈에서 만들어진",
+      "Aanmaken uit wachtrij",
+      "Створено з кулі"
     ],
     [
       "Crear con {0} canciones",
@@ -384,7 +571,12 @@
       "Создать из {0} песен",
       "{0}曲で作成",
       "إنشاء باستخدام {0} أغنية",
-      "使用 {0} 首歌曲创建"
+      "使用 {0} 首歌曲创建",
+      "Tworzenie z {0} piosenek",
+      "{0} şarkı ile oluşturun",
+      "{0} 노래로 만들기",
+      "Aanmaken met {0} nummers",
+      "Створено {0} пісні"
     ],
     [
       "Compatibilidad de Minecraft en 32 bits",
@@ -396,7 +588,12 @@
       "Совместимость Minecraft с 32-битными системами",
       "32ビット環境でのMinecraftの互換性",
       "توافق Minecraft مع أنظمة 32 بت",
-      "Minecraft 在 32 位系统上的兼容性"
+      "Minecraft 在 32 位系统上的兼容性",
+      "Minecraft kompatybilność na 32-bitowych systemach",
+      "Minecraft 32 bit sistemlerde uyumluluk",
+      "Minecraft 32비트 시스템에 대한 호환성",
+      "Minecraft compatibiliteit op 32-bit systemen",
+      "Minecraft Сумісність на 32-бітних системах"
     ],
     [
       "Requiere un sistema de 64 bits",
@@ -408,7 +605,12 @@
       "Требуется 64-битная система",
       "64ビットシステムが必要です",
       "يتطلب نظام 64 بت",
-      "需要 64 位系统"
+      "需要 64 位系统",
+      "Wymaga 64-bitowego systemu",
+      "64 bit sistem gerektirir",
+      "64비트 시스템이 필요합니다",
+      "Vereist een 64-bit systeem",
+      "Потрібна 64-розрядна система"
     ],
     [
       "Proveedor de Java",
@@ -420,7 +622,12 @@
       "Поставщик Java",
       "Javaの提供元",
       "موفر Java",
-      "Java 提供商"
+      "Java 提供商",
+      "Java dostawca",
+      "Java Üretici",
+      "Java 공급자",
+      "Java leverancier",
+      "Java Провайдер"
     ],
     [
       "Mojang (predeterminado)",
@@ -432,7 +639,12 @@
       "Mojang (по умолчанию)",
       "Mojang（既定）",
       "Mojang (افتراضي)",
-      "Mojang（默认）"
+      "Mojang（默认）",
+      "Mojang (wartość domyślna)",
+      "Mojang (İçerilen)",
+      "Mojang (기본)",
+      "Mojang (standaard)",
+      "Mojang (за замовчуванням)"
     ],
     [
       "Tu sistema operativo es de 32 bits. Minecraft 1.20.5 y posteriores requieren un sistema de 64 bits (Java 21; desde 26.1, Java 25). También afecta a Forge, Fabric, Quilt, NeoForge y otros loaders. Puedes seguir descargando versiones hasta 1.20.4. Instalar otro Java no convierte tu sistema en uno de 64 bits: para jugar a versiones nuevas necesitas un sistema operativo de 64 bits y un procesador compatible.",
@@ -444,7 +656,12 @@
       "У вас 32-битная операционная система. Minecraft 1.20.5 и новее требуют 64-битную систему (Java 21; начиная с 26.1 — Java 25). Это также относится к Forge, Fabric, Quilt, NeoForge и другим загрузчикам. Можно скачивать версии до 1.20.4 включительно. Установка другой Java не делает систему 64-битной: нужны 64-битная ОС и совместимый процессор.",
       "お使いのOSは32ビットです。Minecraft 1.20.5以降には64ビット環境が必要です（Java 21、26.1以降はJava 25）。Forge、Fabric、Quilt、NeoForgeなどにも適用されます。1.20.4までのバージョンは引き続きダウンロードできます。別のJavaをインストールしても64ビットにはなりません。新しいバージョンには64ビットOSと対応するCPUが必要です。",
       "نظام التشغيل لديك 32 بت. يتطلب Minecraft 1.20.5 وما بعده نظام 64 بت (Java 21، وJava 25 بدءًا من 26.1). ينطبق ذلك أيضًا على Forge وFabric وQuilt وNeoForge وغيرها. يمكنك تنزيل الإصدارات حتى 1.20.4. تثبيت Java آخر لا يحوّل النظام إلى 64 بت: تحتاج إلى نظام تشغيل 64 بت ومعالج متوافق.",
-      "你的操作系统是32位。Minecraft 1.20.5及更高版本需要64位系统（Java 21；从26.1起需要Java 25）。这也适用于Forge、Fabric、Quilt、NeoForge及其他加载器。你仍可下载1.20.4及更早版本。安装其他Java不会将系统变为64位：新版本需要64位操作系统和兼容的处理器。"
+      "你的操作系统是32位。Minecraft 1.20.5及更高版本需要64位系统（Java 21；从26.1起需要Java 25）。这也适用于Forge、Fabric、Quilt、NeoForge及其他加载器。你仍可下载1.20.4及更早版本。安装其他Java不会将系统变为64位：新版本需要64位操作系统和兼容的处理器。",
+      "Twój system operacyjny to 32-bitowy. Minecraft 1.20.5, a później wymagają 64-bitowego systemu (Java 21; Java 25 z 26.1). Dotyczy to również Forge, Fabric, Quilt, NeoForge i innych ładowarek. Możesz pobrać wersje do 1.20.4. Instalacja kolejnego Java nie zmienia systemu w 64-bitowy: nowsze wersje wymagają 64-bitowego systemu operacyjnego i kompatybilnego procesora.",
+      "İşletim Sistemi 32 bit. Minecraft 1.20.5 ve sonraki 64 bit sistem gerektirir (Java 21; Java 25 26.1). Bu da Forge, Fabric, Quilt, NeoForge ve diğer yüklü cihazlar için geçerlidir. 1.204'e kadar sürümleri indirebilirsiniz. Bir başka Java yüklemek sisteminizi 64 bit birine dönüştürmez: daha yeni sürümler 64 bit işletim sistemi ve uyumlu bir işlemci gerektirir.",
+      "운영 체제는 32비트. Minecraft 1.20.5 및 이후 64비트 시스템 (Java 21; Java 25 의 26.1)이 필요합니다. 이것은 또한 Forge, Fabric, Quilt, NeoForge 및 기타 충전기에도 적용됩니다. 아직도 1.20.4까지 버전을 다운로드할 수 있습니다. 또 다른 Java을 설치하면 시스템을 64비트 하나로 변환하지 않습니다: 새 버전은 64비트 운영 체제와 호환되는 프로세서를 필요로합니다.",
+      "Uw besturingssysteem is 32-bits. Minecraft 1.20.5 en later een 64-bit systeem (Java 21; Java 25 van 26,1) nodig. Dit geldt ook voor Forge, Fabric, Quilt, NeoForge en andere laders. U kunt nog steeds versies tot 1.20.4 downloaden. Het installeren van een andere Java maakt van uw systeem geen 64-bits: nieuwere versies vereisen een 64-bit besturingssysteem en een compatibele processor.",
+      "Операційна система 32-бітна. Minecraft 1.20.5 і пізніше вимагає 64-бітної системи (Java 21; Java 25 з 26.1). Це стосується також Forge, Fabric, Quilt, NeoForge та інших зарядних пристроїв. Ви можете завантажити версії до 1,20.4. Інсталяція іншої Java не перетворює ваш систем на 64-бітну: новітні версії вимагають 64-бітної операційної системи та сумісного процесора."
     ],
     [
       "Instalado",
@@ -456,7 +673,12 @@
       "Установлено",
       "インストール済み",
       "مثبّت",
-      "已安装"
+      "已安装",
+      "Instalowane",
+      "kurulmuş",
+      "설치된",
+      "Geïnstalleerd",
+      "встановлено"
     ],
     [
       "En uso",
@@ -468,7 +690,12 @@
       "Используется",
       "使用中",
       "قيد الاستخدام",
-      "使用中"
+      "使用中",
+      "W użyciu",
+      "Kullanımında",
+      "사용에 대하여",
+      "In gebruik",
+      "В використанні"
     ],
     [
       "Proveedor",
@@ -480,7 +707,12 @@
       "Поставщик",
       "プロバイダー",
       "المزوّد",
-      "提供商"
+      "提供商",
+      "Dostawca",
+      "Tedarikçi",
+      "공급자",
+      "Aanbieder",
+      "Провайдер"
     ],
     [
       "Descargando Java {0}… {1}%",
@@ -492,7 +724,12 @@
       "Загрузка Java {0}… {1}%",
       "Java {0} をダウンロード中… {1}%",
       "جارٍ تنزيل Java {0}… {1}%",
-      "正在下载 Java {0}… {1}%"
+      "正在下载 Java {0}… {1}%",
+      "Pobieranie Java {0} {1}%",
+      "İndir Java {0}... {1}%",
+      "다운로드 Java {0}... {1}%",
+      "Downloaden Java {0}... {1}%",
+      "Завантажити Java {0}... {1}%"
     ],
     [
       "Extrayendo Java {0}…",
@@ -504,7 +741,12 @@
       "Распаковка Java {0}…",
       "Java {0} を展開中…",
       "جارٍ استخراج Java {0}…",
-      "正在解压 Java {0}…"
+      "正在解压 Java {0}…",
+      "Ekstrakcja Java {0}…",
+      "Çekim Java {0}…",
+      "첨부 Java {0}…",
+      "Extractie Java {0}…",
+      "Витяг Java {0}…"
     ],
     [
       "Preparando Java {0}…",
@@ -516,7 +758,12 @@
       "Подготовка Java {0}…",
       "Java {0} を準備中…",
       "جارٍ تجهيز Java {0}…",
-      "正在准备 Java {0}…"
+      "正在准备 Java {0}…",
+      "Przygotowanie Java {0}…",
+      "Hazırlık Java {0}…",
+      "준비 Java {0}…",
+      "Voorbereiding Java {0}…",
+      "Завантажити Java {0}…"
     ],
     [
       "Java {0} instalado correctamente",
@@ -528,7 +775,12 @@
       "Java {0} успешно установлена",
       "Java {0} のインストールが完了しました",
       "تم تثبيت Java {0} بنجاح",
-      "Java {0} 安装成功"
+      "Java {0} 安装成功",
+      "Java {0} zainstalowany pomyślnie",
+      "Java {0} başarıyla yüklendi",
+      "Java {0} 성공적으로 설치",
+      "Java {0} succesvol geïnstalleerd",
+      "Java {0} успішно встановлено"
     ],
     [
       "Configuración de Java",
@@ -540,7 +792,12 @@
       "Настройки Java",
       "Java 設定",
       "إعدادات Java",
-      "Java 设置"
+      "Java 设置",
+      "Ustawienia Javy",
+      "Java ayarları",
+      "Java 설정",
+      "Java-instellingen",
+      "Налаштування Java"
     ],
     [
       "Esta versión está incompleta. Conéctate a internet para terminar de instalarla antes de jugar sin conexión.",
@@ -552,7 +809,12 @@
       "Эта версия установлена не полностью. Подключитесь к интернету, чтобы завершить установку перед игрой без сети.",
       "このバージョンのインストールは未完了です。オフラインでプレイする前に、インターネットに接続してインストールを完了してください。",
       "تثبيت هذا الإصدار غير مكتمل. اتصل بالإنترنت لإكمال التثبيت قبل اللعب دون اتصال.",
-      "此版本尚未安装完整。请连接互联网完成安装，然后再离线游玩。"
+      "此版本尚未安装完整。请连接互联网完成安装，然后再离线游玩。",
+      "Ta wersja jest niekompletna. Podłącz się do internetu, aby zakończyć instalację przed graniem offline.",
+      "Bu versiyon eksik. İnternet'e bağlanın ve offline oynamadan önce yüklemeyi bitirin.",
+      "이 버전은 불완전하다. 인터넷에 연결하여 오프라인으로 플레이하기 전에 설치를 완료하십시오.",
+      "Deze versie is onvolledig. Verbind met het internet om het te installeren voordat u offline speelt.",
+      "Ця версія є неповною. Підключитися до Інтернету, щоб завершити його встановлення перед тим, як грати офлайн."
     ],
     [
       "Recomendado por Battly",
@@ -564,7 +826,12 @@
       "Рекомендовано Battly",
       "Battly おすすめ",
       "موصى به من Battly",
-      "Battly 推荐"
+      "Battly 推荐",
+      "Rekomendowane przez Battly",
+      "Battly tarafından önerilen",
+      "Battly에 의해 추천",
+      "Aanbevolen door Battly",
+      "Рекомендується Battly"
     ],
     [
       "No se pudo cargar el fondo animado.",
@@ -576,7 +843,12 @@
       "Не удалось загрузить анимированный фон.",
       "アニメーション背景を読み込めませんでした。",
       "تعذر تحميل الخلفية المتحركة.",
-      "无法加载动态背景。"
+      "无法加载动态背景。",
+      "Nie można wczytać animowanego tła.",
+      "Animasyon arka planı yüklemeyecek.",
+      "애니메이션 배경을 충전할 수 없었을 것입니다.",
+      "Kon de geanimeerde achtergrond niet laden.",
+      "Не можна завантажувати анімаційний фон."
     ],
     [
       "Buscando una solución compatible…",
@@ -588,7 +860,12 @@
       "Поиск совместимого решения…",
       "互換性のある解決策を探しています…",
       "جارٍ البحث عن حل متوافق…",
-      "正在寻找兼容的解决方案…"
+      "正在寻找兼容的解决方案…",
+      "Szukanie kompatybilnego rozwiązania…",
+      "Uyumlu bir çözüm arıyorum…",
+      "일치하는 해결책을 찾고 있다…",
+      "Op zoek naar een compatibele oplossing…",
+      "Пошук відповідного рішення…"
     ],
     [
       "Aplicando solución…",
@@ -600,7 +877,12 @@
       "Применение решения…",
       "解決策を適用しています…",
       "جارٍ تطبيق الحل…",
-      "正在应用解决方案…"
+      "正在应用解决方案…",
+      "Zastosowanie rozwiązania…",
+      "çözüm uygulama…",
+      "해결책을 적용하는 방법…",
+      "Oplossing voor toediening…",
+      "Використання рішення…"
     ],
     [
       "Instalando mod…",
@@ -612,7 +894,12 @@
       "Установка мода…",
       "Modをインストールしています…",
       "جارٍ تثبيت المود…",
-      "正在安装模组…"
+      "正在安装模组…",
+      "Instalacja mod…",
+      "Mod yükleme…",
+      "설치 모드…",
+      "Installeren van mod…",
+      "Завантажити mod…"
     ],
     [
       "¿Quieres iniciar Minecraft para comprobar la solución?",
@@ -624,7 +911,12 @@
       "Запустить Minecraft, чтобы проверить решение?",
       "Minecraftを起動して解決策を確認しますか？",
       "هل تريد تشغيل Minecraft للتحقق من الحل؟",
-      "是否启动 Minecraft 以验证解决方案？"
+      "是否启动 Minecraft 以验证解决方案？",
+      "Czy chciałbyś rozpocząć Minecraft, aby sprawdzić rozwiązanie?",
+      "Çözümünü kontrol etmek için Minecraft'i başlatmak istersiniz?",
+      "Minecraft을 시작하여 해결책을 확인하려면?",
+      "Wilt u Minecraft starten om de oplossing te controleren?",
+      "Ви хочете почати Minecraft для перевірки рішення?"
     ],
     [
       "Leer más",
@@ -636,9 +928,19 @@
       "Читать далее",
       "続きを読む",
       "اقرأ المزيد",
-      "阅读更多"
+      "阅读更多",
+      "Czytaj więcej",
+      "Daha fazlasını oku",
+      "더 읽기",
+      "Lees meer",
+      "Читати далі"
     ],
     [
+      "Minecraft · Mojang",
+      "Minecraft · Mojang",
+      "Minecraft · Mojang",
+      "Minecraft · Mojang",
+      "Minecraft · Mojang",
       "Minecraft · Mojang",
       "Minecraft · Mojang",
       "Minecraft · Mojang",
@@ -660,7 +962,12 @@
       "Некоторые моды мешают запуску Minecraft",
       "一部のModがMinecraftの起動を妨げています",
       "بعض التعديلات تمنع تشغيل Minecraft",
-      "部分模组阻止 Minecraft 启动"
+      "部分模组阻止 Minecraft 启动",
+      "Niektóre mody uniemożliwiają Minecraft otwarcie",
+      "Bazı modlar Minecraft'i açmayı engeller",
+      "일부 모드는 Minecraft을 열지 못하게합니다",
+      "Sommige mods verhinderen dat Minecraft opengaat",
+      "У деяких модах Minecraft відмовляється від відкриття"
     ],
     [
       "Reparar con Battly",
@@ -672,7 +979,12 @@
       "Исправить с Battly",
       "Battlyで修復",
       "الإصلاح باستخدام Battly",
-      "使用 Battly 修复"
+      "使用 Battly 修复",
+      "Naprawa z Battly",
+      "Battly ile düzeltme",
+      "Battly 개의 팁",
+      "Reparatie met Battly",
+      "Завантажити Battly"
     ],
     [
       "Opciones avanzadas",
@@ -684,7 +996,12 @@
       "Дополнительные параметры",
       "詳細オプション",
       "خيارات متقدمة",
-      "高级选项"
+      "高级选项",
+      "Opcje zaawansowane",
+      "Gelişmiş seçenekler",
+      "고급 옵션",
+      "Geavanceerde opties",
+      "Розширені варіанти"
     ],
     [
       "Pulsa «Reparar con Battly» para aplicar la solución propuesta. Battly guardará una copia del cambio para que puedas deshacerlo. Después podrás volver a abrir Minecraft y comprobar si funciona.",
@@ -696,7 +1013,12 @@
       "Нажми «Исправить с Battly», чтобы применить предложенное решение. Battly сохранит копию для отмены изменения. Затем можно снова запустить Minecraft и проверить результат.",
       "「Battlyで修復」を押すと提案された修正を適用します。変更を元に戻せるよう、Battlyがバックアップを保存します。その後Minecraftを再起動して動作を確認できます。",
       "اضغط على «الإصلاح باستخدام Battly» لتطبيق الحل المقترح. سيحفظ Battly نسخة احتياطية كي تتمكن من التراجع عن التغيير. يمكنك بعدها تشغيل Minecraft مجددًا للتحقق من النتيجة.",
-      "点击“使用 Battly 修复”以应用建议的解决方案。Battly 会保存备份，方便撤销更改。之后可以重新启动 Minecraft，检查是否正常。"
+      "点击“使用 Battly 修复”以应用建议的解决方案。Battly 会保存备份，方便撤销更改。之后可以重新启动 Minecraft，检查是否正常。",
+      "Kliknij przycisk \"Napraw z Battly\", aby zastosować proponowaną fix. Battly zapisze kopię zapasową, dzięki której możesz cofnąć zmianę. Następnie można otworzyć Minecraft ponownie, aby sprawdzić, czy działa.",
+      "\"Battly ile onarım\" tıklatın önerilen düzeltmeyi uygulamak için. Battly bir yedekleme kaydedecek, böylece değişiklikleri engelleyebilirsiniz. Daha sonra, Minecraft'i tekrar açabilir ve işe yaramadığını kontrol edebilirsiniz.",
+      "\"Battly으로 수리\"를 클릭하여 제안된 수리를 적용합니다. Battly 백업을 저장하여 변경 사항을 삭제할 수 있습니다. Minecraft을 다시 열고 작동하는지 확인할 수 있습니다.",
+      "Klik op \"Repair with Battly\" om de voorgestelde oplossing toe te passen. Battly zal een back-up opslaan zodat u de wijziging ongedaan kunt maken. Daarna kunt u opnieuw Minecraft openen om te controleren of het werkt.",
+      "Натисніть «Поправляти з Battly» для застосування запропонованого поправки. Battly збереже резервну копію, щоб ви могли відмовитися від зміни. Після цього можна знову відкрити Minecraft для перевірки, чи працює."
     ],
     [
       "Minecraft no pudo abrirse. Hemos encontrado una posible solución; empieza por el botón de reparar.",
@@ -708,7 +1030,12 @@
       "Minecraft не запустился. Найдено возможное решение; начни с кнопки исправления.",
       "Minecraftを起動できませんでした。修正案が見つかりました。まず修復ボタンを押してください。",
       "تعذر تشغيل Minecraft. وجدنا حلًا محتملًا؛ ابدأ بزر الإصلاح.",
-      "Minecraft 无法启动。我们找到了一个可能的解决方案，请先点击修复按钮。"
+      "Minecraft 无法启动。我们找到了一个可能的解决方案，请先点击修复按钮。",
+      "Minecraft nie mógł otworzyć. Znaleźliśmy możliwą naprawę; zacznij od przycisku naprawy.",
+      "Minecraft açılamaz. Bir düzeltme bulduk; onarım düğmesiyle başlayın.",
+      "Minecraft 개방할 수 없음. 우리는 가능한 수정을 발견했습니다; 수리 버튼으로 시작.",
+      "Minecraft kon niet openen. We vonden een mogelijke oplossing; begin met de reparatieknop.",
+      "Minecraft не відкривається. Ми знайшли можливу поправку; почати з кнопки відновлення."
     ],
     [
       "Minecraft no pudo abrirse. Guarda los registros y compártelos en Discord para que podamos ayudarte.",
@@ -720,7 +1047,12 @@
       "Minecraft не запустился. Сохрани журналы и отправь их в Discord, чтобы мы могли помочь.",
       "Minecraftを起動できませんでした。ログを保存してDiscordで共有すると、サポートを受けられます。",
       "تعذر تشغيل Minecraft. احفظ السجلات وشاركها على Discord كي نتمكن من مساعدتك.",
-      "Minecraft 无法启动。请保存日志并在 Discord 上分享，以便我们帮助你。"
+      "Minecraft 无法启动。请保存日志并在 Discord 上分享，以便我们帮助你。",
+      "Minecraft nie mógł otworzyć. Zapisz dzienniki i podzielić się nimi na Discord więc możemy pomóc.",
+      "Minecraft açılamaz. Discord'de kayıtları kaydedin ve paylaşın, bu yüzden size yardımcı olabiliriz.",
+      "Minecraft 개방할 수 없음. 로그를 저장하고 Discord에서 공유하여 도움을 줄 수 있습니다.",
+      "Minecraft kon niet openen. Sla de logs op en deel ze op Discord zodat we u kunnen helpen.",
+      "Minecraft не відкривається. Зареєструйте записи та поділіться ними на Discord так що ми можемо вам допомогти."
     ],
     [
       "Guarda los registros y compártelos en Discord para que podamos ayudarte.",
@@ -732,7 +1064,12 @@
       "Сохрани журналы и отправь их в Discord, чтобы мы могли помочь.",
       "ログを保存してDiscordで共有すると、サポートを受けられます。",
       "احفظ السجلات وشاركها على Discord كي نتمكن من مساعدتك.",
-      "请保存日志并在 Discord 上分享，以便我们帮助你。"
+      "请保存日志并在 Discord 上分享，以便我们帮助你。",
+      "Zapisz dzienniki i podzielić się nimi na Discord więc możemy pomóc.",
+      "Discord'de kayıtları kaydedin ve paylaşın, bu yüzden size yardımcı olabiliriz.",
+      "로그를 저장하고 Discord에서 공유하여 도움을 줄 수 있습니다.",
+      "Sla de logs op en deel ze op Discord zodat we u kunnen helpen.",
+      "Зареєструйте записи та поділіться ними на Discord так що ми можемо вам допомогти."
     ],
     [
       "Escuchando música",
@@ -744,7 +1081,12 @@
       "Слушает музыку",
       "音楽を聴いています",
       "يستمع إلى الموسيقى",
-      "正在听音乐"
+      "正在听音乐",
+      "Słuchanie muzyki",
+      "Müzik dinlemek",
+      "음악을 듣는 것",
+      "Naar muziek luisteren",
+      "Слухати музику"
     ],
     [
       "Cancelar inicio",
@@ -756,7 +1098,12 @@
       "Отменить запуск",
       "起動をキャンセル",
       "إلغاء التشغيل",
-      "取消启动"
+      "取消启动",
+      "Anuluj uruchomienie",
+      "Başlatma iptal",
+      "취소 시작",
+      "Starten annuleren",
+      "Відмінити запуск"
     ],
     [
       "Volver a comprobar",
@@ -768,7 +1115,12 @@
       "Проверить снова",
       "再確認",
       "التحقق مجدداً",
-      "重新检查"
+      "重新检查",
+      "Sprawdź ponownie",
+      "tekrar kontrol edin",
+      "다시 확인해 보세요",
+      "Controleer opnieuw",
+      "Перевірте знову"
     ],
     [
       "Opciones de Windows",
@@ -780,7 +1132,12 @@
       "Параметры Windows",
       "Windows の設定",
       "إعدادات Windows",
-      "Windows 设置"
+      "Windows 设置",
+      "Windows ustawień",
+      "Windows Yorumlar",
+      "Windows 개의 옵션",
+      "Windows instellingen",
+      "Windows об'єкти"
     ],
     [
       "Usar RAM recomendada",
@@ -792,7 +1149,12 @@
       "Использовать рекомендуемую память",
       "推奨メモリを使用",
       "استخدام الذاكرة المقترحة",
-      "使用推荐内存"
+      "使用推荐内存",
+      "Zalecane stosowanie RAM",
+      "Kullanım önerisi RAM",
+      "사용 권장 RAM",
+      "Aanbevolen gebruik RAM",
+      "Рекомендовано RAM"
     ],
     [
       "Continuar sin comprobar",
@@ -804,7 +1166,12 @@
       "Продолжить без проверки",
       "確認せずに続行",
       "المتابعة دون تحقق",
-      "不检查并继续"
+      "不检查并继续",
+      "Kontynuuj bez sprawdzania",
+      "kontrol olmadan devam et",
+      "체크 없이 계속",
+      "Doorgaan zonder te controleren",
+      "Продовжуйте без перевірки"
     ],
     [
       "Battly · Comprobación de memoria",
@@ -816,7 +1183,12 @@
       "Battly · Проверка памяти",
       "Battly · メモリの確認",
       "Battly · فحص الذاكرة",
-      "Battly · 内存检查"
+      "Battly · 内存检查",
+      "Battly · Kontrola pamięci",
+      "Battly · Hafıza kontrolü",
+      "Battly · 메모리 체크",
+      "Battly · Geheugencontrole",
+      "Battly · Пам'ять перевірка"
     ],
     [
       "No hay margen suficiente para iniciar Minecraft",
@@ -828,7 +1200,12 @@
       "Недостаточно свободного лимита памяти для запуска Minecraft",
       "Minecraft の起動に必要なメモリ余裕がありません",
       "لا توجد سعة ذاكرة كافية لتشغيل Minecraft",
-      "可用内存余量不足，无法启动 Minecraft"
+      "可用内存余量不足，无法启动 Minecraft",
+      "Za mało pamięci, by uruchomić Minecraft",
+      "Minecraft'i başlatmak için yeterli hafıza başlık yok",
+      "Minecraft을 시작하기에 충분한 메모리 헤드룸이 없습니다",
+      "Niet genoeg geheugenhoofdruimte om Minecraft te starten",
+      "Не вистачає пам'яті для запуску Minecraft"
     ],
     [
       "No se pudo comprobar la memoria",
@@ -840,7 +1217,12 @@
       "Не удалось проверить память",
       "メモリを確認できませんでした",
       "تعذر فحص الذاكرة",
-      "无法检查内存"
+      "无法检查内存",
+      "Nie można sprawdzić pamięci",
+      "Hafıza kontrol edemiyorum",
+      "기억을 확인할 수 없음",
+      "Kan geheugen niet controleren",
+      "Не можна перевірити пам'ять"
     ],
     [
       "Revisa la memoria antes de jugar",
@@ -852,7 +1234,12 @@
       "Проверьте память перед игрой",
       "プレイ前にメモリを確認してください",
       "تحقق من الذاكرة قبل اللعب",
-      "请在游戏前检查内存"
+      "请在游戏前检查内存",
+      "Sprawdź swoją pamięć przed grą",
+      "Oyun oynamadan önce hafızanızı kontrol edin",
+      "게임을 하기 전에 기억을 확인하십시오",
+      "Controleer uw geheugen voordat u afspeelt",
+      "Перевірте пам'ять перед тим, як грати"
     ],
     [
       "Margen de memoria comprometida",
@@ -864,7 +1251,12 @@
       "Доступный запас выделяемой памяти",
       "コミット可能なメモリ余裕",
       "المساحة المتاحة ضمن حد الذاكرة الملتزم بها",
-      "可用提交内存余量"
+      "可用提交内存余量",
+      "Dostępne urządzenie do obsługi",
+      "Kullanılabilir kompozisyon odası",
+      "사용 가능한 커밋 헤드룸",
+      "Beschikbare commit-headroom",
+      "Доступна комбінована головна кімната"
     ],
     [
       "RAM física disponible",
@@ -876,7 +1268,12 @@
       "Доступная физическая память",
       "利用可能な物理メモリ",
       "ذاكرة RAM الفعلية المتاحة",
-      "可用物理内存"
+      "可用物理内存",
+      "Dostępne fizyczne RAM",
+      "Fiziksel RAM",
+      "이용 가능 물리적 RAM",
+      "Beschikbare fysieke RAM",
+      "Доступно фізично RAM"
     ],
     [
       "Máximo de Minecraft",
@@ -888,7 +1285,12 @@
       "Максимум для Minecraft",
       "Minecraft の上限",
       "الحد الأقصى لـ Minecraft",
-      "Minecraft 内存上限"
+      "Minecraft 内存上限",
+      "Maksymalnie Minecraft",
+      "Minecraft maksimum",
+      "Minecraft 최대",
+      "maximaal Minecraft",
+      "Minecraft Максимальна"
     ],
     [
       "Máximo recomendado para este inicio",
@@ -900,7 +1302,12 @@
       "Рекомендуемый максимум для этого запуска",
       "今回の起動に推奨する上限",
       "الحد الأقصى المقترح لهذا التشغيل",
-      "本次启动的推荐上限"
+      "本次启动的推荐上限",
+      "Zalecane maksimum dla tego uruchomienia",
+      "Bu başlatma için önerilen maksimum",
+      "이 발사에 대한 권장 최대",
+      "Aanbevolen maximum voor deze lancering",
+      "Максимальна кількість для цього запуску"
     ],
     [
       "Los ajustes guardados no cambiarán.",
@@ -912,7 +1319,12 @@
       "Сохранённые настройки не изменятся.",
       "保存済みの設定は変更されません。",
       "لن تتغير الإعدادات المحفوظة.",
-      "不会更改已保存的设置。"
+      "不会更改已保存的设置。",
+      "Twoje zapisane ustawienia nie zmienią się.",
+      "Kurtarılan ayarlarınız değişmeyecek.",
+      "당신의 저장된 설정은 변경되지 않습니다.",
+      "Uw opgeslagen instellingen zullen niet veranderen.",
+      "Ваші збережені налаштування не змінюються."
     ],
     [
       "No se pudo consultar la memoria comprometida de Windows. Battly no puede confirmar si hay margen para iniciar Minecraft.",
@@ -924,7 +1336,12 @@
       "Не удалось прочитать данные о выделяемой памяти Windows. Battly не может подтвердить наличие запаса для запуска Minecraft.",
       "Windows のコミットメモリを取得できませんでした。Battly は Minecraft の起動に必要な余裕を確認できません。",
       "تعذرت قراءة الذاكرة الملتزم بها في Windows. لا يستطيع Battly تأكيد وجود مساحة كافية لتشغيل Minecraft.",
-      "无法读取 Windows 的提交内存。Battly 无法确认是否有足够余量启动 Minecraft。"
+      "无法读取 Windows 的提交内存。Battly 无法确认是否有足够余量启动 Minecraft。",
+      "Pamięć commit Windows nie mogła być odczytana. Battly nie może potwierdzić, czy jest wystarczająco dużo miejsca na start Minecraft.",
+      "Windows kompozisyon hafızası okunamaz. Battly başlatmak için yeterli başlık olup olmadığını doğrulamıyor Minecraft.",
+      "Windows 컴파일 메모리가 읽을 수 없음. Battly은 Minecraft을 시작하기에 충분한 헤드룸이 있는지 확인할 수 없습니다.",
+      "Windows commit geheugen kon niet gelezen worden. Battly kan niet bevestigen of er genoeg hoofdruimte is om Minecraft te lanceren.",
+      "Windows заповнена пам'ять не може бути прочитана. Battly не може підтвердити, чи є достатньо головного простору для запуску Minecraft."
     ],
     [
       "Windows está cerca de su límite de memoria comprometida. Minecraft no se iniciará hasta que haya margen suficiente, aunque quede RAM física libre.",
@@ -936,7 +1353,12 @@
       "Windows почти исчерпала лимит выделяемой памяти. Minecraft не запустится без достаточного запаса, даже если физическая память свободна.",
       "Windows のコミット上限に近づいています。物理メモリが空いていても、十分な余裕ができるまで Minecraft は起動しません。",
       "اقترب Windows من حد الذاكرة الملتزم بها. لن يبدأ Minecraft حتى تتوفر مساحة كافية، حتى لو كانت هناك RAM فعلية خالية.",
-      "Windows 已接近提交内存上限。即使物理内存仍有空闲，也必须有足够余量才能启动 Minecraft。"
+      "Windows 已接近提交内存上限。即使物理内存仍有空闲，也必须有足够余量才能启动 Minecraft。",
+      "Windows jest blisko limitu commit. Minecraft nie uruchomi dopóki nie będzie wystarczająco dużo zagłówków, nawet jeśli fizyczny RAM jest nadal wolny.",
+      "Windows'in sınırına yakındır. Minecraft yeterli ana odası mevcut olana kadar başlatılmayacak, fiziksel RAM hala ücretsiz olsa bile.",
+      "Windows은 약속의 한계에 가까워졌다. Minecraft은 충분한 헤드룸이 사용할 수 없을 때까지 출발하지 않을 것입니다, 심지어 물리적 RAM은 여전히 무료입니다.",
+      "Windows is dicht bij de commit limiet. Minecraft zal niet starten totdat er voldoende hoofdruimte beschikbaar is, zelfs als fysieke RAM is nog vrij.",
+      "Windows - наближається до межі його зобов'язання. Minecraft не буде запущено до тих пір, поки не буде достатньо головного приміщення, навіть якщо фізичний RAM все ще безкоштовний."
     ],
     [
       "La RAM máxima configurada supera el margen actual o queda muy poca RAM física libre. Ese máximo no está usado todavía, pero Minecraft podría fallar al crecer.",
@@ -948,7 +1370,12 @@
       "Максимум памяти превышает доступный запас или свободной физической памяти очень мало. Этот максимум ещё не используется, но Minecraft может завершиться при росте потребления.",
       "設定されたメモリ上限が現在の余裕を超えているか、空き物理メモリが非常に少なくなっています。上限分が使用済みという意味ではありませんが、使用量が増えると Minecraft が終了する可能性があります。",
       "يتجاوز الحد الأقصى لذاكرة RAM المساحة المتاحة حالياً، أو أن RAM الفعلية الخالية قليلة جداً. لم يُستخدم هذا الحد بعد، لكن Minecraft قد يتعطل مع زيادة الاستهلاك.",
-      "配置的内存上限超过当前余量，或空闲物理内存过少。目前并未用满该上限，但 Minecraft 在内存用量增长时可能崩溃。"
+      "配置的内存上限超过当前余量，或空闲物理内存过少。目前并未用满该上限，但 Minecraft 在内存用量增长时可能崩溃。",
+      "Konfigurowane maksimum RAM przekracza obecny zagłówek, lub bardzo mało fizycznego RAM jest za darmo. Maksimum nie jest jeszcze używane, ale Minecraft może zawieść, gdy rośnie.",
+      "Yapılandırılmış maksimum RAM mevcut ana odayı aşar, ya da çok az fiziksel RAM ücretsizdir. Bu maksimum henüz kullanılmıyor, ancak büyümeye devam ederken Minecraft başarısız olabilir.",
+      "설정된 최대 RAM은 현재 헤드룸을 초과하거나 매우 작은 물리적 RAM은 무료입니다. 이 최대는 아직 사용되지 않았지만 Minecraft이 성장함에 따라 실패할 수 있습니다.",
+      "Het geconfigureerde maximum van RAM overschrijdt de huidige hoofdruimte, of zeer weinig fysieke RAM is gratis. Dat maximum is nog niet in gebruik, maar Minecraft kan falen als het groeit.",
+      "Конфігурований максимум RAM перевищує поточну головну кімнату, або дуже мало фізичних RAM безкоштовно. Цей максимум ще не в використанні, але Minecraft може провалитися, оскільки він зростає."
     ],
     [
       "Cierra aplicaciones o Minecrafts que no uses y vuelve a comprobar. En Windows: Rendimiento → Configuración → Opciones avanzadas → Memoria virtual; selecciona un tamaño administrado por el sistema.",
@@ -960,7 +1387,12 @@
       "Закройте ненужные приложения или сеансы Minecraft и повторите проверку. В Windows: Быстродействие → Параметры → Дополнительно → Виртуальная память; выберите размер по выбору системы.",
       "使っていないアプリや Minecraft を閉じて再確認してください。Windows で「パフォーマンス」→「設定」→「詳細設定」→「仮想メモリ」を開き、システム管理サイズを選択してください。",
       "أغلق التطبيقات أو جلسات Minecraft غير المستخدمة وتحقق مجدداً. في Windows: الأداء ← الإعدادات ← خيارات متقدمة ← الذاكرة الظاهرية؛ اختر حجماً يديره النظام.",
-      "关闭不用的应用或 Minecraft 会话后重新检查。在 Windows 中打开：性能 → 设置 → 高级 → 虚拟内存；选择系统管理的大小。"
+      "关闭不用的应用或 Minecraft 会话后重新检查。在 Windows 中打开：性能 → 设置 → 高级 → 虚拟内存；选择系统管理的大小。",
+      "Zamknij nieużywane aplikacje lub Minecraft sesji i sprawdź ponownie. W Windows: Wydajność → Ustawienia → Zaawansowane → Pamięć wirtualna; wybrać rozmiar zarządzany systemem.",
+      "Kullanılmamış uygulamaları veya Minecraft oturumları kapatın ve tekrar kontrol edin. Windows: Performans → Ayarlar → Gelişmiş → Sanal hafıza; sistem tarafından yönetilen bir boyut seçin.",
+      "사용하지 않은 앱 또는 Minecraft 세션을 닫고 다시 확인하세요. Windows: 성능 → 설정 → 고급 → 가상 메모리; 시스템 관리 크기를 선택.",
+      "Sluit ongebruikte apps of Minecraft sessies en controleer opnieuw. In Windows: Performance → Instellingen → Geavanceerd → Virtueel geheugen; kies een systeem-beheerde grootte.",
+      "Залишити невикористані додатки або Minecraft сесії і перевірити знову. Windows: Виконання → Налаштування → Наступна → Віртуальна пам'ять; виберіть розмір, що керується системою."
     ]
   ]
 }

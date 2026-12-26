@@ -107,12 +107,13 @@ export class StructuredLogger {
     return files;
   }
 
-  async supportTail(id: unknown, sensitiveValue: string) {
+  async supportTail(id: unknown, sensitiveValue: string, before?: unknown) {
     if (id !== 'current' && id !== 'previous') {throw new TypeError('remote_log_invalid');}
     await this.#queue;
     await this.#checkSupportDirectory();
     const file = id === 'current' ? this.#path : this.#path + '.previous';
-    const window = await readPrivateFileWindow(file, 48_000, true);
+    if (before !== undefined && typeof before !== 'number') {throw new TypeError('remote_log_invalid');}
+    const window = await readPrivateFileWindow(file, 64_000, true, true, typeof before === 'number' ? { before } : {});
     const entries = [];
     for (const raw of window.content.toString('utf8').split('\n')) {
       try {
@@ -131,7 +132,7 @@ export class StructuredLogger {
         }));
       } catch { /* Skip partial or malformed records. */ }
     }
-    return { logs: entries.join('\n'), truncated: window.truncated };
+    return { logs: entries.join('\n'), truncated: window.truncated, before: window.before };
   }
 
   async #checkSupportDirectory() {

@@ -67,10 +67,16 @@ export class LauncherService {
     this.#latest = launchId;
     let terminalState: 'exited' | 'failed' | undefined;
     const forward: MinecraftLaunchEventSink = (event) => {
+      if (active.cancelRequested && !['exit', 'log', 'state'].includes(event.type)) {
+        return;
+      }
       if (event.type === 'state') {
         if (event.state === 'exited' || event.state === 'failed') {
           terminalState = event.state;
           active.state = 'finishing';
+          return;
+        }
+        if (active.cancelRequested) {
           return;
         }
         active.state = event.state;
@@ -87,12 +93,10 @@ export class LauncherService {
         await settled?.(exit, error);
       } finally {
         this.#active.delete(launchId);
-        emit({
-          type: 'state',
-          state:
-            terminalState ??
-            (error && !(error instanceof LaunchMemoryCancelledError) ? 'failed' : 'exited'),
-        });
+        // Some cores emit "failed" or reject completion when their worker is stopped.
+        // Only an accepted cancellation takes precedence over that terminal result.
+        const cancelled = active.cancelRequested || error instanceof LaunchMemoryCancelledError;
+        emit({ type: 'state', state: cancelled ? 'exited' : terminalState ?? (error ? 'failed' : 'exited') });
       }
     };
     try {
@@ -112,7 +116,13 @@ export class LauncherService {
       if (this.prepare) {
         options = await this.prepare(options, forward);
       }
+      if (active.cancelRequested) {
+        throw new LaunchMemoryCancelledError();
+      }
       await prepareLegacyGameOptions(options, forward);
+      if (active.cancelRequested) {
+        throw new LaunchMemoryCancelledError();
+      }
       const handle = await adapter.launch(options, forward);
       active.handle = handle;
       if (active.cancelRequested) {
@@ -132,10 +142,10 @@ export class LauncherService {
 
   cancel(launchId = this.#latest): boolean {
     const active = launchId && this.#active.get(launchId);
-    if (!active) {
+    if (!active || active.cancelRequested || active.state === 'finishing') {
       return false;
     }
-    active.cancelRequested = true;
-    return active.handle ? active.handle.cancel() : true;
+    active.cancelRequested = active.handle ? active.handle.cancel() : true;
+    return active.cancelRequested;
   }
 }

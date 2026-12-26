@@ -7,18 +7,14 @@ import { battlyTunnelCAHash, europeTunnelCA } from './battly-tunnel-integrity';
 import { tunnelReleaseClient } from './battly-tunnel-release';
 import { serverRegionEndpoints } from '../../shared/servers/server-regions';
 
-/** Explicit rollout: never connect our protocol to a legacy FRP listener. */
 export function battlyTunnelRuntimeOptions(
   resourceRoot?: string,
   cacheRoot?: string,
-): Partial<ServerSharingOptions> {
-  if (process.env.BATTLY_TUNNEL_TRANSPORT === 'frp') {
-    return {};
-  }
-  const bundled = resourceRoot !== undefined && process.env.BATTLY_TUNNEL_TRANSPORT === undefined;
-  if (!bundled && process.env.BATTLY_TUNNEL_TRANSPORT !== 'battly') {
-    return {};
-  }
+): Pick<
+  ServerSharingOptions,
+  'battlyTransport' | 'europeTransport' | 'tunnelClientPath' | 'prepareTunnel'
+> {
+  const bundled = resourceRoot !== undefined;
   const target = `${process.platform}-${process.arch}`;
   if (bundled && !cacheRoot) {
     throw new Error('Battly Tunnel requires a private release cache');
@@ -79,11 +75,8 @@ export function battlyTunnelRuntimeOptions(
   return {
     battlyTransport: { serverAddr, serverPort, ...(caFile ? { caFile } : {}) },
     ...(europe ? { europeTransport: europe } : {}),
-    frpcPath: path,
-    frpcSha256: sha256,
-    // No shared OIDC secret is needed by the Battly transport.
-    oidcClientSecret: 'unused-by-battly-tunnel',
-    prepareFrpc: async (region) => {
+    tunnelClientPath: path,
+    prepareTunnel: async (region) => {
       if (!release) {
         const bytes = await readBoundedRegularFile(path, 128 * 1024 * 1024);
         if (createHash('sha256').update(bytes).digest('hex') !== sha256.toLowerCase()) {

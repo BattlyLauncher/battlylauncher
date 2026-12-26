@@ -58,6 +58,8 @@ export interface MinecraftLaunchOptions {
 export interface MinecraftLaunchExit {
   readonly code: number | null;
   readonly signal: string | null;
+  /** The final OpenGL startup attempt failed despite a zero process exit code. */
+  readonly openGlStartupFailure?: true;
 }
 
 export interface MinecraftLaunchHandle {

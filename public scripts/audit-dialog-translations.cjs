@@ -1,8 +1,7 @@
 const fs = require('fs'),
   path = require('path'),
   ts = require('typescript');
-const es = require('../src/renderer/i18n/locales/es.json'),
-  en = require('../src/renderer/i18n/locales/en.json');
+const { languages } = require('../resources/locales/interface-translations.json');
 function flatten(tree, prefix = '', result = {}) {
   for (const [key, value] of Object.entries(tree)) {
     const id = prefix ? `${prefix}.${key}` : key;
@@ -11,22 +10,20 @@ function flatten(tree, prefix = '', result = {}) {
   }
   return result;
 }
-const source = flatten(es),
-  target = flatten(en),
+const packs = languages.map((code) =>
+  flatten(require(`../src/renderer/i18n/locales/${code}.json`)),
+);
+const source = packs[languages.indexOf('es')],
   available = new Set(
     Object.entries(source)
-      .filter(([key]) => target[key])
+      .filter(([key]) => packs.every((pack) => pack[key]?.trim()))
       .map(([, value]) => value),
   );
 const ignored = new Set([
-  'error',
-  'success',
-  'warning',
-  'info',
   'Battly Music',
+  'MyBattly',
   'Battly AutoFix',
   'Battly × Google Drive',
-  '{0}',
   '{0} × {1} px',
 ]);
 const missing = new Map();
@@ -40,6 +37,16 @@ function scan(file) {
   );
   function phrase(node) {
     let text;
+    if (ts.isConditionalExpression(node)) {
+      // Only the two results are visible. The condition often compares internal enum values.
+      phrase(node.whenTrue);
+      phrase(node.whenFalse);
+      return;
+    }
+    if (ts.isCallExpression(node) && node.expression.getText(ast) === 'serverSlotText') {
+      // The argument is a key into the servers catalogue, covered by the pack audit.
+      return;
+    }
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) text = node.text;
     else if (ts.isTemplateExpression(node))
       text =
@@ -48,18 +55,22 @@ function scan(file) {
       ts.forEachChild(node, phrase);
       return;
     }
-    if (!text || ignored.has(text)) return;
+    if (!text || ignored.has(text) || !/\p{L}/u.test(text)) return;
     checked++;
     if (!available.has(text)) missing.set(text, file);
   }
   function visit(node) {
     if (ts.isCallExpression(node) && /^(askBattly|showToast)$/.test(node.expression.getText(ast))) {
-      node.arguments.forEach((arg) => {
+      const args =
+        node.expression.getText(ast) === 'showToast' ? node.arguments.slice(0, 2) : node.arguments;
+      args.forEach((arg) => {
         if (ts.isObjectLiteralExpression(arg))
           arg.properties.forEach((prop) => {
             if (
               ts.isPropertyAssignment(prop) &&
-              ['title', 'text', 'confirmText', 'cancelText'].includes(prop.name.getText(ast))
+              ['title', 'text', 'note', 'confirmText', 'cancelText'].includes(
+                prop.name.getText(ast),
+              )
             )
               phrase(prop.initializer);
           });
@@ -80,6 +91,6 @@ function walk(dir) {
 walk(path.resolve(__dirname, '../src/renderer'));
 for (const [text, file] of missing) console.error(`${path.relative(process.cwd(), file)}: ${text}`);
 console.log(
-  `${checked} alert/confirmation literals checked; ${missing.size} missing from English fallback.`,
+  `Checked ${checked} alert and confirmation strings in ${languages.length} languages. Missing: ${missing.size}.`,
 );
 if (missing.size) process.exitCode = 1;

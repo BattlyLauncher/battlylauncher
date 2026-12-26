@@ -47,7 +47,8 @@ export async function streamLauncher(
     if (viewKey !== visibleView) {
       visibleView = viewKey;
       revision++;
-      publish({ clearImage: true });
+      // A shared-to-shared transition invalidates input, but can keep the last safe image.
+      if (!view) {publish({ clearImage: true });}
     }
     if (message.request === inspection) {
       replies.get(inspection)?.();
@@ -117,7 +118,11 @@ export async function streamLauncher(
         inspection = randomUUID();
         await wait(inspection, () => contents.send(desktopChannels.supportMirrorCommand, { id, type: 'inspect', request: inspection }));
       };
+      let idle = 0;
+      let lastImage = '';
+      let lastRevision = -1;
       const capture = async (): Promise<void> => {
+        const started = performance.now();
         try {
           if (!visibility) {return;}
           await inspect();
@@ -130,16 +135,26 @@ export async function streamLauncher(
           while (width >= 320) {
             const data = image.resize({ width, quality: 'good' }).toJPEG(55).toString('base64');
             if (data.length < 62000) {
+              if (lastRevision === revision && lastImage === data && idle < 9) {idle++; break;}
+              idle = 0;
+              lastImage = data;
+              lastRevision = revision;
               const frame = ++frameNumber;
               frames.set(frame, { panel: visibility, revision, at: Date.now() });
-              frames.delete(frame - 5);
+              frames.delete(frame - 18);
               publish({ image: 'data:image/jpeg;base64,' + data, frame });
               break;
             }
             width = Math.floor(width * 0.75);
           }
-        } catch { if (!closed && !signal.aborted) {publish({ clearImage: true });} }
-        finally { if (!closed && !signal.aborted) {timer = setTimeout(() => { void capture(); }, 500);} }
+        } catch { lastImage = ''; if (!closed && !signal.aborted) {publish({ clearImage: true });} }
+        finally {
+          if (!closed && !signal.aborted) {
+            // Budget capture and encoding inside the frame interval. Never queue captures.
+            const interval = !visibility ? 500 : idle > 2 ? 120 : 1000 / 24;
+            timer = setTimeout(() => { void capture(); }, Math.max(4, interval - (performance.now() - started)));
+          }
+        }
       };
       void capture();
     }

@@ -13,10 +13,16 @@ export interface MinecraftLaunchWindow {
 export type MinecraftLaunchEvent =
   | { readonly type: 'client-ready' }
   | {
+      readonly type: 'download-retry';
+      readonly reason: 'network' | 'locked' | 'integrity';
+      readonly attempt: number;
+      readonly holders?: readonly string[];
+    }
+  | {
       readonly type: 'memory-warning';
       readonly severity: 'safe' | 'warning' | 'critical' | 'unknown';
     }
-  | { readonly type: 'process'; readonly pid: number }
+  | { readonly type: 'process'; readonly pid: number; readonly worldsVersion?: string }
   | { readonly state: MinecraftLaunchState; readonly type: 'state' }
   | { readonly code: number | null; readonly signal: string | null; readonly type: 'exit' }
   | {
@@ -154,6 +160,23 @@ export function isMinecraftLaunchEvent(value: unknown): value is MinecraftLaunch
   }
   if (type === 'client-ready') {
     return true;
+  }
+  if (type === 'download-retry') {
+    return (
+      (event.reason === 'network' || event.reason === 'locked' || event.reason === 'integrity') &&
+      typeof event.attempt === 'number' &&
+      Number.isSafeInteger(event.attempt) &&
+      event.attempt > 0 &&
+      (event.holders === undefined ||
+        (event.reason === 'locked' &&
+          Array.isArray(event.holders) &&
+          event.holders.length <= 5 &&
+          event.holders.every(
+            (name: unknown) =>
+              typeof name === 'string' &&
+              /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_. ()+-]{0,91}\.exe$/iu.test(name),
+          )))
+    );
   }
   if (type === 'process') {
     return typeof event.pid === 'number' && Number.isInteger(event.pid) && event.pid > 0;

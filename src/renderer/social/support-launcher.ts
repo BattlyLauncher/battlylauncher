@@ -1,6 +1,8 @@
 import { supportLauncherAction, supportPanel, type SupportLauncherPointer, type SupportLauncherSnapshot, type SupportMirrorCommand } from '../../shared/social/support-launcher';
 
 const selectors = {
+  music: '[data-music-title]',
+  social: '[data-social-count]',
   home: '[data-home-news-title], [data-string-id="home.status"]',
   mods: '.b-mods-mod-item .b-mod-project-title',
   news: '[data-news-slide]:not([hidden]) :is(h1,h2,h3)',
@@ -16,18 +18,26 @@ function sharedName(item: HTMLElement): string {
   const name = labelText(item);
   return /[\\/]|(?:^|\s)[a-z]:|@|(?:bearer|password|token)\s*[:=]/i.test(name) ? '' : name;
 }
-const librarySelectors = { instances: '[data-instances-dialog]', downloads: '[data-download-dialog]' };
+const librarySelectors = { play: '[data-play-dialog]', instances: '[data-instances-dialog]', downloads: '[data-download-dialog]' };
 const publicDownloadLabels = '[data-download-loaders] .texto, [data-download-vanilla-type-panel] label .texto, [data-download-versions] label .texto, [data-download-loader-versions] label .texto, [data-download-labymod-versions] label .texto, [data-download-battly-client-versions] label .texto';
 function chooseCatalogItem(element: HTMLElement): HTMLInputElement | null {
-  return element.closest('label')?.querySelector<HTMLInputElement>('input[type=radio]:is([name=download-loader],[name=download-vanilla-type]):not(:disabled)') || null;
+  return element.closest('label')?.querySelector<HTMLInputElement>('input[type=radio]:is([name=download-loader],[name=download-vanilla-type],[name=download-version],[name=download-loader-version]):not(:disabled)') || null;
 }
 function sharedView(): SupportLauncherSnapshot {
   const panel = document.body.dataset.panel;
   const hidden: SupportLauncherSnapshot = { panel: null, items: [], previous: false, next: false };
-  if (!supportPanel(panel)) {return hidden;}
+  const accounts = panel === 'settings' && document.querySelector<HTMLElement>('[data-settings-view="accounts"].is-active');
+  if (!accounts && !supportPanel(panel)) {return hidden;}
   const overlays = [...document.querySelectorAll<HTMLElement>('dialog[open], [role="dialog"], .modal.is-active, input[type="password"]')].filter(visible);
   if (overlays.length > 1) {return hidden;}
   const overlay = overlays[0];
+  if (accounts) {
+    return !overlay && visible(accounts) ? { panel: 'accounts', items: [], previous: false, next: false } : hidden;
+  }
+  if (!supportPanel(panel) || panel === 'accounts' || panel === 'worlds') {return hidden;}
+  if (overlay?.matches('dialog.bw-dialog[open]')) {
+    return { panel: 'worlds', items: [], previous: false, next: false };
+  }
   const modDetail = panel === 'mods' && overlay?.matches('dialog[data-mod-detail-dialog][open]') ? overlay : null;
   if (overlay && !modDetail) {
     if (overlay.matches('[data-launch-dialog], [data-instance-launch-dialog]')) {
@@ -38,6 +48,9 @@ function sharedView(): SupportLauncherSnapshot {
       return { panel: 'downloads', items: [], previous: false, next: false, transfer: {
         state: ['preparing','running','exited','ready','failed'].includes(state) ? state : 'preparing', percent,
       } };
+    }
+    if (overlay.matches(librarySelectors.play)) {
+      return { panel: 'play', items: [], previous: false, next: false };
     }
     if (overlay.matches(librarySelectors.instances)) {
       const items = [...overlay.querySelectorAll<HTMLElement>('[data-instance-card]')].filter(visible).map(card => {
@@ -56,7 +69,7 @@ function sharedView(): SupportLauncherSnapshot {
     }
     return hidden;
   }
-  if (panel === 'instances' || panel === 'downloads') {return hidden;}
+  if (panel === 'instances' || panel === 'downloads' || panel === 'play') {return hidden;}
   const root = document.querySelector<HTMLElement>('[data-panel-view="' + panel + '"]');
   if (!root || !visible(root)) {return { panel: null, items: [], previous: false, next: false };}
   if (modDetail && visible(modDetail)) {
@@ -79,22 +92,42 @@ function pageControl(panel: string, next: boolean): string {
   return '';
 }
 const sharedControls = {
-  home: '[data-instances-open], [data-downloads-open]',
-  mods: '.b-mods-mod-item .b-mod-project-title, [data-mod-page], #nextPage, #prevPage',
+  social: 'button[data-social-scope], button[data-worlds-open]',
+  accounts: '',
+  music: 'button[data-music-featured], button[data-panel="home"]',
+  play: 'button[data-play-close], button[data-play-sort-toggle]',
+  worlds: 'button[data-tab], button[data-close]',
+  home: '[data-instances-open], [data-downloads-open], button[data-panel="social"]',
+  mods: '[data-mod-reset], .b-mods-mod-item .b-mod-project-title, [data-mod-page], #nextPage, #prevPage',
   news: '[data-news-next], [data-news-back]',
-  servers: '',
-  instances: '[data-instances-close]',
+  servers: 'button[data-server-tab="general"], button[data-server-tab="resources"]',
+  instances: '[data-instances-close], [data-instances-list-view], [data-instances-grid-view], button[data-instances-sort-toggle]',
   downloads: '[data-download-back], [data-download-close]',
 };
 
 function useSharedPointer(state: SupportLauncherSnapshot, action: SupportLauncherPointer): boolean {
   if (!state.panel || state.transfer) {return false;}
-  const selector = state.detail ? 'dialog[data-mod-detail-dialog][open]' :
-    state.panel === 'instances' || state.panel === 'downloads' ? librarySelectors[state.panel] :
+  const selector = state.panel === 'accounts' ? '[data-settings-view="accounts"].is-active' :
+    state.panel === 'worlds' ? 'dialog.bw-dialog[open]' :
+    state.detail ? 'dialog[data-mod-detail-dialog][open]' :
+    state.panel === 'instances' || state.panel === 'downloads' || state.panel === 'play' ? librarySelectors[state.panel] :
     '[data-panel-view="' + state.panel + '"]';
   const root = document.querySelector<HTMLElement>(selector);
   const hit = document.elementFromPoint(action.x * innerWidth / 1000, action.y * innerHeight / 1000);
-  if (!hit || !root?.contains(hit)) {return false;}
+  if (!hit || !root) {return false;}
+  // The mounted home template and the shell use different bars. Never click through a dialog.
+  if (action.pointer === 'click' && !state.detail && !['downloads', 'instances', 'worlds', 'accounts', 'play'].includes(state.panel)) {
+    const control = hit.closest<HTMLElement>('button:not(:disabled,[aria-disabled="true"]), a[role="button"][data-panel="news"]');
+    if (control && visible(control) && (
+      ((control.closest('[data-backend-bottom-bar]') || (state.panel === 'home' && root.contains(control) && control.closest('[data-bottom-bar]'))) &&
+        control.matches('[data-more-options],[data-panel="music"],[data-play-open],[data-instances-open],[data-downloads-open],[data-servers-options],[data-worlds-open],[data-panel="mods"],[data-panel="servers"],[data-panel="news"]')) ||
+      (root.contains(control) && control.matches('[data-panel="home"]'))
+    )) {
+      control.click();
+      return true;
+    }
+  }
+  if (!root.contains(hit)) {return false;}
   if (action.pointer === 'scroll') {
     for (let element = hit instanceof HTMLElement ? hit : hit.parentElement; element && root.contains(element); element = element.parentElement) {
       if (element.scrollHeight > element.clientHeight && /^(?:auto|scroll)$/.test(getComputedStyle(element).overflowY)) {
@@ -104,7 +137,7 @@ function useSharedPointer(state: SupportLauncherSnapshot, action: SupportLaunche
     }
     return false;
   }
-  const controls = state.detail ? '[data-mod-detail-close]' : sharedControls[state.panel];
+  const controls = state.detail ? '[data-mod-detail-close], button[data-mod-detail-tab]' : sharedControls[state.panel];
   const target = controls && hit.closest<HTMLElement>(controls);
   if (target && root.contains(target) && !target.matches(':disabled,[aria-disabled="true"]')) {
     target.click();
@@ -166,7 +199,7 @@ export function mountSupportLauncher(navigate: (panel: string) => Promise<void>)
     }
     try {
       if (before.transfer) {throw Error();}
-      const library = before.panel === 'instances' || before.panel === 'downloads' ? before.panel : null;
+      const library = before.panel === 'instances' || before.panel === 'downloads' || before.panel === 'play' ? before.panel : null;
       if (action === 'back-downloads') {
         if (before.panel !== 'downloads' || !before.previous) {throw Error();}
         document.querySelector<HTMLButtonElement>('[data-download-dialog] [data-download-back]')?.click();
@@ -185,9 +218,12 @@ export function mountSupportLauncher(navigate: (panel: string) => Promise<void>)
         if (matches.length !== 1) {throw Error();}
         matches[0].closest<HTMLElement>('.b-mods-mod-item')?.click();
       } else if (supportPanel(action)) {
-        if (library !== action) {
+        if (before.panel === 'worlds' && action !== 'worlds') {
+          document.querySelector<HTMLDialogElement>('dialog.bw-dialog[open]')?.close();
+        }
+        if (before.panel !== action) {
           if (library) {
-            const close = document.querySelector<HTMLButtonElement>(librarySelectors[library] + (library === 'instances' ? ' button[data-instances-close]' : ' button[data-download-close]'));
+            const close = document.querySelector<HTMLButtonElement>(librarySelectors[library] + (library === 'instances' ? ' button[data-instances-close]' : library === 'play' ? ' button[data-play-close]' : ' button[data-download-close]'));
             if (!close) {throw Error();}
             close.click();
           }
@@ -195,6 +231,12 @@ export function mountSupportLauncher(navigate: (panel: string) => Promise<void>)
             const open = document.querySelector<HTMLButtonElement>(action === 'instances' ? '[data-instances-open]' : '[data-downloads-open]');
             if (!open || open.disabled) {throw Error();}
             open.click();
+          } else if (action === 'accounts') {
+            await navigate('settings');
+            document.querySelector<HTMLButtonElement>('[data-settings-tab="accounts"]')?.click();
+          } else if (action === 'worlds') {
+            await navigate('social');
+            document.querySelector<HTMLButtonElement>('[data-panel-view="social"] [data-worlds-open]')?.click();
           } else {await navigate(action);}
         }
       }

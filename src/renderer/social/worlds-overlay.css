@@ -249,6 +249,7 @@ form {
   overflow-wrap: anywhere;
 }
 .hud-toast {
+  overflow-wrap: anywhere;
   border: 1px solid #559acb60;
   background: #1a334b;
   border-radius: 9px;
@@ -663,6 +664,15 @@ body[data-expanded='false'] .hud-actions {
 .hud-room-summary > small {
   color: #829eb8;
   font-size: 10px;
+}
+.hud-room-summary [data-compact-error]:not([hidden]) {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: #ffd2be;
+  font-size: 12px;
 }
 body[data-expanded='true'] .hud-room-summary {
   display: none;

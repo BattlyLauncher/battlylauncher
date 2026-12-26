@@ -1,4 +1,5 @@
 import { formatLog4jText } from '../../shared/minecraft/log4j-log';
+import { isVulkanProbe, launchDiagnostics, recoveredVulkan } from './launch-diagnostics';
 import { createHash } from 'node:crypto';
 import type { MinecraftCrashIssue } from '../../shared/minecraft/crash-report-contract';
 
@@ -190,10 +191,16 @@ export function normalizeDiagnosticText(content: string): string {
 }
 
 export function additionalDiagnostics(sources: readonly DiagnosticSource[]): MinecraftCrashIssue[] {
+  const vulkanRecovered = recoveredVulkan(sources);
+  const specific = launchDiagnostics(sources, vulkanRecovered);
   const lines = sources.flatMap((source) =>
     source.content.split(/\r?\n/).map((line, index, all) => ({
       file: source.name,
       line,
+      vulkanProbe:
+        isVulkanProbe(line) ||
+        (/\[LWJGL\]\s+Failed to load a library/i.test(line) &&
+          (vulkanRecovered || all.slice(Math.max(0, index - 2), index + 10).some(isVulkanProbe))),
       backgroundAuth: all
         .slice(Math.max(0, index - 3), index + 1)
         .some((previous) =>
@@ -201,11 +208,13 @@ export function additionalDiagnostics(sources: readonly DiagnosticSource[]): Min
         ),
     })),
   );
-  return rules.flatMap((rule) => {
+  const generic = rules.flatMap((rule) => {
     const evidence = lines
       .filter(
         (entry) =>
+          !/\[CHAT\]/i.test(entry.line) &&
           rule.pattern.test(entry.line) &&
+          !(rule.id === 'native-library' && entry.vulkanProbe) &&
           !(
             rule.id === 'missing-class' &&
             /\bWARN\b.*(?:Error loading class|@Mixin target)/i.test(entry.line)
@@ -228,6 +237,10 @@ export function additionalDiagnostics(sources: readonly DiagnosticSource[]): Min
         ]
       : [];
   });
+  return [
+    ...specific,
+    ...generic.filter((entry) => !specific.some((item) => item.id === entry.id)),
+  ];
 }
 
 export function rankDiagnostics(
@@ -246,11 +259,28 @@ export function rankDiagnostics(
     suppressed.add('unclassified-exception');
     suppressed.add('missing-class');
   }
-  if (ids.has('native-architecture') || ids.has('opengl-driver')) {
+  if (
+    ids.has('native-architecture') ||
+    ids.has('opengl-driver') ||
+    ids.has('linux-library-mapping')
+  ) {
     suppressed.add('native-library');
   }
-  if (ids.has('world-lock')) {
+  if (ids.has('world-lock') || ids.has('file-replace-denied') || ids.has('java-spawn-denied')) {
     suppressed.add('access-denied');
+  }
+  if (ids.has('java-environment-memory')) {
+    suppressed.add('java-heap');
+    suppressed.add('jvm-reservation');
+    suppressed.add('invalid-heap-size');
+  }
+  if (
+    ids.has('forge-java-module') &&
+    issues
+      .find((entry) => entry.id === 'binary-mod-conflict')
+      ?.evidence.every(({ line }) => line.includes('cpw.mods.modlauncher.SecureJarHandler'))
+  ) {
+    suppressed.add('binary-mod-conflict');
   }
   if (ids.has('loader-inheritance')) {
     suppressed.add('missing-class');
@@ -268,6 +298,9 @@ export function rankDiagnostics(
       .slice(-8),
   );
   const score = (issue: MinecraftCrashIssue): number =>
+    (issue.guidance && issue.evidence.some((entry) => entry.file === 'battly-launch-error.txt')
+      ? 30
+      : 0) +
     (issue.confidence === 'high' ? 20 : 0) +
     (issue.severity === 'critical' ? 10 : 0) +
     (issue.evidence.some((e) => causalLines.some((line) => line.includes(e.line))) ? 15 : 0) +
@@ -287,7 +320,9 @@ export function rankDiagnostics(
       .flatMap((source) =>
         source.content
           .split(/\r?\n/)
-          .filter((line) => /(?:Caused by:|Exception in thread)\s/.test(line))
+          .filter(
+            (line) => !isVulkanProbe(line) && /(?:Caused by:|Exception in thread)\s/.test(line),
+          )
           .slice(-1)
           .map((line) => ({ file: source.name, line: line.slice(0, 420) })),
       )

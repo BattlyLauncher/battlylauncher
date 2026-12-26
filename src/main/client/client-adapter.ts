@@ -51,8 +51,11 @@ export class BattlyClientAdapter implements MinecraftLauncherAdapter {
       return {
         completion,
         cancel: () => {
-          lease.close();
-          return handle.cancel();
+          const accepted = handle.cancel();
+          if (accepted) {
+            lease.close();
+          }
+          return accepted;
         },
       };
     } catch (error) {

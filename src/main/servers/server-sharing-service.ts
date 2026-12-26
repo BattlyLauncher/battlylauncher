@@ -1,8 +1,8 @@
-import { readBoundedResponse, readBoundedResponseBytes } from '../network/read-bounded-response';
+import { readBoundedResponse } from '../network/read-bounded-response';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
-import { chmod, lstat, mkdir, open, rm } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { chmod, mkdir, rm } from 'node:fs/promises';
+import { isAbsolute, join, resolve } from 'node:path';
 
 import {
   normalizeServerId,
@@ -19,15 +19,12 @@ import { pathExists, readBoundedRegularFile, writeFileAtomically } from '../file
 import type { ServerStore } from './server-store';
 
 const maximumJsonBytes = 1024 * 1024;
-const maximumFrpcBytes = 128 * 1024 * 1024;
-
 interface TunnelConfiguration {
-  readonly frpsDomain: string;
-  readonly frpsPort: number;
+  readonly serverHost: unknown;
+  readonly serverPort: unknown;
   readonly publicAddress: string;
   readonly remotePort: number;
   readonly subdomain: string;
-  readonly tokenEndpoint: string;
 }
 
 interface TunnelState {
@@ -91,15 +88,11 @@ interface BattlyTransport {
 }
 
 export interface ServerSharingOptions {
-  readonly battlyTransport?: BattlyTransport;
+  readonly battlyTransport: BattlyTransport;
   readonly europeTransport?: BattlyTransport;
   readonly fetchImplementation?: typeof fetch;
-  readonly frpcPath: string;
-  readonly frpcSha256: string;
-  readonly frpcUrl: string;
-  readonly oidcAudience?: string;
-  readonly oidcClientSecret: string;
-  readonly prepareFrpc?: (region?: ServerRegion) => Promise<void>;
+  readonly tunnelClientPath: string;
+  readonly prepareTunnel: (region?: ServerRegion) => Promise<void>;
   readonly spawnTunnel?: SpawnTunnel;
   readonly sharingApiUrl?: string;
   readonly temporaryRoot: string;
@@ -149,7 +142,7 @@ function httpsUrl(value: unknown, label: string): string {
   return parsed.href.replace(/\/$/, '');
 }
 
-function parseTunnelConfiguration(value: unknown, apiUrl: string): TunnelConfiguration {
+function parseTunnelConfiguration(value: unknown): TunnelConfiguration {
   const source = record(value, 'tunnel response');
   const status = own(source, 'status');
   if (status !== 'success' && status !== 'exists') {
@@ -163,20 +156,13 @@ function parseTunnelConfiguration(value: unknown, apiUrl: string): TunnelConfigu
   if (!/^[a-z0-9.-]+(?::[0-9]{1,5})?$/i.test(publicAddress)) {
     throw new TypeError('Invalid public tunnel address');
   }
-  const transportHost = requiredString(own(source, 'frps_domain'), 'FRP server domain', 255);
+  // The regional API still uses these wire keys. The actual target is pinned locally.
   return {
-    frpsDomain:
-      transportHost.toLowerCase().replace(/\.$/, '') === 'root.battly.org'
-        ? 'frp.battly.org'
-        : transportHost,
-    frpsPort: integer(own(source, 'frps_port'), 'FRP server port'),
+    serverHost: own(source, 'frps_domain'),
+    serverPort: own(source, 'frps_port'),
     publicAddress,
-    remotePort: integer(own(source, 'remote_port'), 'FRP remote port'),
-    subdomain: requiredString(own(source, 'subdomain'), 'FRP subdomain', 128),
-    tokenEndpoint: httpsUrl(
-      own(source, 'tokenEndpoint') ?? `${apiUrl}/token`,
-      'OIDC token endpoint',
-    ),
+    remotePort: integer(own(source, 'remote_port'), 'tunnel remote port'),
+    subdomain: requiredString(own(source, 'subdomain'), 'tunnel subdomain', 128),
   };
 }
 
@@ -224,12 +210,8 @@ export class ServerSharingService {
   readonly #europeTransport: ServerSharingOptions['europeTransport'];
   readonly #configurationQueue = new Map<string, Promise<void>>();
   readonly #fetch: typeof fetch;
-  readonly #frpcPath: string;
-  readonly #frpcSha256: string;
-  readonly #frpcUrl: string;
-  readonly #oidcAudience: string;
-  readonly #oidcClientSecret: string;
-  readonly #prepareFrpc: NonNullable<ServerSharingOptions['prepareFrpc']>;
+  readonly #tunnelClientPath: string;
+  readonly #prepareTunnel: ServerSharingOptions['prepareTunnel'];
   readonly #spawn: SpawnTunnel;
   readonly #store: ServerStore;
   readonly #sharingApiUrl: string;
@@ -242,21 +224,21 @@ export class ServerSharingService {
   constructor(store: ServerStore, options: ServerSharingOptions) {
     this.#battlyTransport = options.battlyTransport;
     this.#europeTransport = options.europeTransport;
-    if (this.#battlyTransport) {
-      requiredString(this.#battlyTransport.serverAddr, 'Battly Tunnel host', 255);
-      if (/[\s/\\]/.test(this.#battlyTransport.serverAddr)) {
+    for (const endpoint of [
+      this.#battlyTransport,
+      ...(this.#europeTransport ? [this.#europeTransport] : []),
+    ]) {
+      requiredString(endpoint.serverAddr, 'Battly Tunnel host', 255);
+      if (/[\s/\\]/.test(endpoint.serverAddr)) {
         throw new TypeError('Invalid Battly Tunnel host');
       }
-      integer(this.#battlyTransport.serverPort, 'Battly Tunnel port');
-      if (this.#battlyTransport.caFile && !isAbsolute(this.#battlyTransport.caFile)) {
+      integer(endpoint.serverPort, 'Battly Tunnel port');
+      if (endpoint.caFile && !isAbsolute(endpoint.caFile)) {
         throw new TypeError('CA path must be absolute');
       }
     }
-    if (!isAbsolute(options.frpcPath) || !isAbsolute(options.temporaryRoot)) {
+    if (!isAbsolute(options.tunnelClientPath) || !isAbsolute(options.temporaryRoot)) {
       throw new TypeError('Server sharing paths must be absolute');
-    }
-    if (!/^[a-f0-9]{64}$/i.test(options.frpcSha256)) {
-      throw new TypeError('Invalid frpc SHA-256');
     }
     this.#store = store;
     this.#sharingApiUrl = httpsUrl(
@@ -269,12 +251,8 @@ export class ServerSharingService {
       'tunnel API URL',
     );
     this.#fetch = options.fetchImplementation ?? fetch;
-    this.#frpcPath = resolve(options.frpcPath);
-    this.#frpcUrl = httpsUrl(options.frpcUrl, 'frpc download URL');
-    this.#frpcSha256 = options.frpcSha256.toLowerCase();
-    this.#oidcClientSecret = requiredString(options.oidcClientSecret, 'OIDC client secret', 1024);
-    this.#prepareFrpc = options.prepareFrpc ?? (() => this.#ensureFrpc());
-    this.#oidcAudience = requiredString(options.oidcAudience ?? 'frp-client', 'OIDC audience', 128);
+    this.#tunnelClientPath = resolve(options.tunnelClientPath);
+    this.#prepareTunnel = options.prepareTunnel;
     this.#spawn = options.spawnTunnel ?? spawn;
     this.#temporaryRoot = resolve(options.temporaryRoot);
   }
@@ -396,7 +374,8 @@ export class ServerSharingService {
       const server = await this.#server(id);
       await this.#assertProviderDomain(server);
       const region = this.#providerRegion(server);
-      const transport = region === 'eu' ? this.#europeTransport : this.#battlyTransport;
+      const transport =
+        region === 'eu' && this.#europeTransport ? this.#europeTransport : this.#battlyTransport;
       const tunnelApiUrl = this.#serverTunnelApi(region);
       // Always resolve this server, never resume another server returned by /welcome.
       const configuration = parseTunnelConfiguration(
@@ -406,31 +385,30 @@ export class ServerSharingService {
             : await this.#ensureRemoteServer(server, token, tunnelApiUrl),
           token,
         }),
-        tunnelApiUrl,
       );
       const expectedAddress = `${server.domain}.battlyservers.net`;
       if (configuration.publicAddress.split(':')[0].toLowerCase() !== expectedAddress) {
         throw new Error('El proveedor todavía no ha asignado el dominio ' + expectedAddress);
       }
-      if (transport && configuration.subdomain !== server.domain) {
+      if (configuration.subdomain !== server.domain) {
         throw new Error('El proveedor ha devuelto un nombre de túnel distinto al servidor');
       }
       if (
         region === 'eu' &&
-        (configuration.frpsDomain !== transport?.serverAddr ||
-          configuration.frpsPort !== transport.serverPort)
+        (configuration.serverHost !== transport.serverAddr ||
+          Number(configuration.serverPort) !== transport.serverPort)
       ) {
         throw new Error('El proveedor ha devuelto una dirección de túnel distinta a la de Europa');
       }
-      await this.#prepareFrpc(region);
+      await this.#prepareTunnel(region);
       if (this.#tunnels.get(id) !== state) {
         throw new Error('Inicio del túnel cancelado');
       }
       await mkdir(this.#temporaryRoot, { recursive: true });
-      const temporaryConfig = join(this.#temporaryRoot, `frpc-${id}-${randomUUID()}.json`);
+      const temporaryConfig = join(this.#temporaryRoot, `battly-tunnel-${id}-${randomUUID()}.json`);
       await writeFileAtomically(
         temporaryConfig,
-        this.#frpcConfiguration(configuration, token, server.port, transport),
+        this.#tunnelConfiguration(configuration, token, server.port, transport),
       );
       if (process.platform !== 'win32') {
         await chmod(temporaryConfig, 0o600);
@@ -439,14 +417,14 @@ export class ServerSharingService {
       if (this.#tunnels.get(id) !== state) {
         throw new Error('Inicio del túnel cancelado');
       }
-      const child = this.#spawn(this.#frpcPath, ['-c', temporaryConfig], {
+      const child = this.#spawn(this.#tunnelClientPath, ['-c', temporaryConfig], {
         cwd: this.#temporaryRoot,
         windowsHide: true,
         shell: false,
         stdio: 'pipe',
       });
       state.process = child;
-      const componentName = transport ? 'Battly Tunnel' : 'frpc';
+      const componentName = 'Battly Tunnel';
       let confirmedPublicHost: string | undefined;
       await new Promise<void>((resolvePromise, reject) => {
         let output = '';
@@ -456,19 +434,10 @@ export class ServerSharingService {
             .replaceAll(String.fromCharCode(27), '')
             .replace(/\[[0-9;]*m/g, '')
             .replaceAll(token, '[cuenta]')
-            .replaceAll(this.#oidcClientSecret, '[secreto]')
             .replace(/eyJ[A-Za-z0-9_.-]+/g, '[token]')
             .slice(-1800)
             .trim();
         const failure = (reason: string): Error => {
-          if (
-            /cannot fetch token|couldn.t generate OIDC token/i.test(output) &&
-            /client_secret|invalid_client/i.test(output)
-          ) {
-            return new Error(
-              'La API de Battly Servers ha rechazado la clave de autenticación del túnel. Revisa CLIENT_SECRET en el servidor: debe coincidir con Battly y estar entre comillas en el .env si contiene #. Reinicia la API después de corregirlo.',
-            );
-          }
           return new Error(`${reason}. ${details()}`);
         };
         const finish = (error?: Error): void => {
@@ -497,42 +466,31 @@ export class ServerSharingService {
           );
         const onData = (chunk: Buffer): void => {
           output = (output + chunk.toString('utf8')).slice(-8192);
-          if (transport) {
-            for (const line of output.split(/\r?\n/).slice(0, -1)) {
-              try {
-                const event: unknown = JSON.parse(line);
-                const entry = record(event, 'tunnel event');
-                if (own(entry, 'event') === 'ready') {
-                  if (
-                    own(entry, 'remotePort') !== configuration.remotePort ||
-                    own(entry, 'tunnelName') !== configuration.subdomain
-                  ) {
-                    finish(
-                      new Error('Battly Tunnel confirmó un puerto o túnel distinto al autorizado'),
-                    );
-                  } else {
-                    confirmedPublicHost = requiredString(
-                      own(entry, 'publicHost'),
-                      'public TCP host',
-                      253,
-                    );
-                    finish();
-                  }
+
+          for (const line of output.split(/\r?\n/).slice(0, -1)) {
+            try {
+              const event: unknown = JSON.parse(line);
+              const entry = record(event, 'tunnel event');
+              if (own(entry, 'event') === 'ready') {
+                if (
+                  own(entry, 'remotePort') !== configuration.remotePort ||
+                  own(entry, 'tunnelName') !== configuration.subdomain
+                ) {
+                  finish(
+                    new Error('Battly Tunnel confirmó un puerto o túnel distinto al autorizado'),
+                  );
+                } else {
+                  confirmedPublicHost = requiredString(
+                    own(entry, 'publicHost'),
+                    'public TCP host',
+                    253,
+                  );
+                  finish();
                 }
-              } catch {
-                /* Partial or unrelated diagnostic line. */
               }
+            } catch {
+              /* Partial or unrelated diagnostic line. */
             }
-          } else if (/start proxy success/i.test(output)) {
-            finish();
-          } else if (
-            /login to (?:the )?server failed|start error|start proxy error/i.test(output)
-          ) {
-            finish(
-              failure(
-                `No se pudo conectar a ${configuration.frpsDomain}:${configuration.frpsPort}. Comprueba que frps esté accesible y que su DNS no use el proxy de Cloudflare`,
-              ),
-            );
           }
         };
         const timeout = setTimeout(
@@ -550,11 +508,10 @@ export class ServerSharingService {
       state.snapshot = tunnelSnapshot('active', {
         publicAddress: configuration.publicAddress,
         startedAt: new Date().toISOString(),
-        ...(transport
-          ? { publicHost: confirmedPublicHost, remotePort: configuration.remotePort }
-          : {}),
+        publicHost: confirmedPublicHost,
+        remotePort: configuration.remotePort,
       });
-      // Continue draining both pipes after the handshake; otherwise a busy frpc can block.
+      // Continue draining both pipes after the handshake; otherwise a busy client can block.
       let recentOutput = '';
       const monitor = (chunk: Buffer): void => {
         if (state.process !== child) {
@@ -564,43 +521,26 @@ export class ServerSharingService {
         const lines = recentOutput.split(/\r?\n/);
         recentOutput = lines.pop() ?? '';
         for (const line of lines) {
-          if (transport) {
-            try {
-              const event = record(JSON.parse(line) as unknown, 'tunnel event');
-              if (
-                own(event, 'event') === 'ready' &&
-                own(event, 'remotePort') === configuration.remotePort &&
-                own(event, 'tunnelName') === configuration.subdomain
-              ) {
-                state.snapshot = tunnelSnapshot('active', {
-                  publicAddress: configuration.publicAddress,
-                  startedAt: new Date().toISOString(),
-                  publicHost: requiredString(own(event, 'publicHost'), 'public TCP host', 253),
-                  remotePort: configuration.remotePort,
-                });
-              } else if (own(event, 'event') === 'reconnecting') {
-                state.snapshot = tunnelSnapshot('error', {
-                  message: 'Se perdió la conexión pública. Battly Tunnel intentará recuperarla.',
-                });
-              }
-            } catch {
-              /* Ignore non-event diagnostics. */
+          try {
+            const event = record(JSON.parse(line) as unknown, 'tunnel event');
+            if (
+              own(event, 'event') === 'ready' &&
+              own(event, 'remotePort') === configuration.remotePort &&
+              own(event, 'tunnelName') === configuration.subdomain
+            ) {
+              state.snapshot = tunnelSnapshot('active', {
+                publicAddress: configuration.publicAddress,
+                startedAt: new Date().toISOString(),
+                publicHost: requiredString(own(event, 'publicHost'), 'public TCP host', 253),
+                remotePort: configuration.remotePort,
+              });
+            } else if (own(event, 'event') === 'reconnecting') {
+              state.snapshot = tunnelSnapshot('error', {
+                message: 'Se perdió la conexión pública. Battly Tunnel intentará recuperarla.',
+              });
             }
-            continue;
-          }
-          if (/start proxy success/i.test(line)) {
-            state.snapshot = tunnelSnapshot('active', {
-              publicAddress: configuration.publicAddress,
-              startedAt: new Date().toISOString(),
-            });
-          } else if (
-            /login to (?:the )?server failed|connection closed|reconnect to server|start proxy error/i.test(
-              line,
-            )
-          ) {
-            state.snapshot = tunnelSnapshot('error', {
-              message: 'Se perdió la conexión pública. frpc intentará recuperarla.',
-            });
+          } catch {
+            /* Ignore non-event diagnostics. */
           }
         }
       };
@@ -948,98 +888,18 @@ export class ServerSharingService {
     return server;
   }
 
-  async #ensureFrpc(): Promise<void> {
-    if (await pathExists(this.#frpcPath)) {
-      const info = await lstat(this.#frpcPath);
-      if (!info.isFile() || info.isSymbolicLink()) {
-        throw new TypeError('Invalid frpc executable');
-      }
-      const existing = await readBoundedRegularFile(this.#frpcPath, maximumFrpcBytes);
-      if (createHash('sha256').update(existing).digest('hex') === this.#frpcSha256) {
-        return;
-      }
-      throw new Error('Installed frpc checksum does not match');
-    }
-    const response = await this.#fetch(this.#frpcUrl, { signal: AbortSignal.timeout(30_000) });
-    if (!response.ok) {
-      throw new Error(`frpc download failed (${response.status})`);
-    }
-    const bytes = await readBoundedResponseBytes(
-      response,
-      maximumFrpcBytes,
-      'FRP download is too large',
-    );
-    if (!bytes.byteLength || bytes.byteLength > maximumFrpcBytes) {
-      throw new Error('Invalid frpc size');
-    }
-    if (createHash('sha256').update(bytes).digest('hex') !== this.#frpcSha256) {
-      throw new Error('Downloaded frpc checksum does not match');
-    }
-    await mkdir(dirname(this.#frpcPath), { recursive: true });
-    const file = await open(this.#frpcPath, 'wx', 0o700);
-    try {
-      await file.writeFile(bytes);
-    } finally {
-      await file.close();
-    }
-    if (process.platform !== 'win32') {
-      await chmod(this.#frpcPath, 0o700);
-    }
-  }
-
-  #frpcConfiguration(
+  #tunnelConfiguration(
     configuration: TunnelConfiguration,
     token: string,
     localPort: number,
-    transport?: BattlyTransport,
+    transport: BattlyTransport,
   ): string {
-    if (transport) {
-      return JSON.stringify(
-        {
-          serverAddr: transport.serverAddr,
-          serverPort: transport.serverPort,
-          caFile: transport.caFile,
-          token,
-          proxies: [
-            {
-              name: configuration.subdomain,
-              type: 'tcp',
-              localIP: '127.0.0.1',
-              localPort,
-              remotePort: configuration.remotePort,
-            },
-          ],
-        },
-        null,
-        2,
-      );
-    }
-    const values = [
-      configuration.frpsDomain,
-      configuration.subdomain,
-      token,
-      this.#oidcClientSecret,
-      this.#oidcAudience,
-    ];
-    if (values.some((value) => /[\r\n\0]/.test(value))) {
-      throw new TypeError('Unsafe tunnel configuration');
-    }
     return JSON.stringify(
       {
-        serverAddr: configuration.frpsDomain,
-        serverPort: configuration.frpsPort,
-        loginFailExit: true,
-        log: { to: 'console', level: 'info', disablePrintColor: true },
-        transport: { tls: { enable: true } },
-        auth: {
-          method: 'oidc',
-          oidc: {
-            clientID: token,
-            clientSecret: this.#oidcClientSecret,
-            audience: this.#oidcAudience,
-            tokenEndpointURL: configuration.tokenEndpoint,
-          },
-        },
+        serverAddr: transport.serverAddr,
+        serverPort: transport.serverPort,
+        caFile: transport.caFile,
+        token,
         proxies: [
           {
             name: configuration.subdomain,
@@ -1047,7 +907,6 @@ export class ServerSharingService {
             localIP: '127.0.0.1',
             localPort,
             remotePort: configuration.remotePort,
-            transport: { useEncryption: false, useCompression: false },
           },
         ],
       },

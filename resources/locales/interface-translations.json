@@ -1,5 +1,21 @@
 {
-  "languages": ["es", "en", "pt", "fr", "de", "it", "ru", "ja", "ar", "zh"],
+  "languages": [
+    "es",
+    "en",
+    "pt",
+    "fr",
+    "de",
+    "it",
+    "ru",
+    "ja",
+    "ar",
+    "zh",
+    "pl",
+    "tr",
+    "ko",
+    "nl",
+    "uk"
+  ],
   "rows": [
     [
       "Guardar",
@@ -11,7 +27,12 @@
       "Сохранить",
       "保存",
       "حفظ",
-      "保存"
+      "保存",
+      "Zapisz",
+      "Kaydet",
+      "저장",
+      "Opslaan",
+      "Зберегти"
     ],
     [
       "Cancelar",
@@ -23,7 +44,12 @@
       "Отмена",
       "キャンセル",
       "إلغاء",
-      "取消"
+      "取消",
+      "Anuluj",
+      "İptal",
+      "취소",
+      "Annuleren",
+      "Скасувати"
     ],
     [
       "Cerrar",
@@ -35,9 +61,30 @@
       "Закрыть",
       "閉じる",
       "إغلاق",
-      "关闭"
+      "关闭",
+      "Zamknij",
+      "Kapat",
+      "닫기",
+      "Sluiten",
+      "Закрити"
     ],
-    ["Volver", "Back", "Voltar", "Retour", "Zurück", "Indietro", "Назад", "戻る", "رجوع", "返回"],
+    [
+      "Volver",
+      "Back",
+      "Voltar",
+      "Retour",
+      "Zurück",
+      "Indietro",
+      "Назад",
+      "戻る",
+      "رجوع",
+      "返回",
+      "Wstecz",
+      "Geri",
+      "뒤로",
+      "Terug",
+      "Назад"
+    ],
     [
       "Buscar",
       "Search",
@@ -48,7 +95,12 @@
       "Поиск",
       "検索",
       "بحث",
-      "搜索"
+      "搜索",
+      "Szukaj",
+      "Ara",
+      "검색",
+      "Zoeken",
+      "Пошук"
     ],
     [
       "Eliminar",
@@ -60,7 +112,12 @@
       "Удалить",
       "削除",
       "حذف",
-      "删除"
+      "删除",
+      "Usuń",
+      "Sil",
+      "삭제",
+      "Verwijderen",
+      "Видалити"
     ],
     [
       "Editar",
@@ -72,7 +129,12 @@
       "Изменить",
       "編集",
       "تعديل",
-      "编辑"
+      "编辑",
+      "Edytuj",
+      "Düzenle",
+      "편집",
+      "Bewerken",
+      "Редагувати"
     ],
     [
       "Instalar",
@@ -84,7 +146,12 @@
       "Установить",
       "インストール",
       "تثبيت",
-      "安装"
+      "安装",
+      "Zainstaluj",
+      "Yükle",
+      "설치",
+      "Installeren",
+      "Встановити"
     ],
     [
       "Actualizar",
@@ -96,7 +163,12 @@
       "Обновить",
       "更新",
       "تحديث",
-      "更新"
+      "更新",
+      "Zaktualizuj",
+      "Güncelle",
+      "업데이트",
+      "Bijwerken",
+      "Оновити"
     ],
     [
       "Reintentar",
@@ -108,7 +180,12 @@
       "Повторить",
       "再試行",
       "إعادة المحاولة",
-      "重试"
+      "重试",
+      "Spróbuj ponownie",
+      "Tekrar dene",
+      "다시 시도",
+      "Opnieuw proberen",
+      "Спробувати ще раз"
     ],
     [
       "Cargando…",
@@ -120,7 +197,12 @@
       "Загрузка…",
       "読み込み中…",
       "جارٍ التحميل…",
-      "加载中…"
+      "加载中…",
+      "Wczytywanie…",
+      "Yükleniyor…",
+      "불러오는 중…",
+      "Laden…",
+      "Завантаження…"
     ],
     [
       "General",
@@ -132,7 +214,12 @@
       "Общие",
       "一般",
       "عام",
-      "常规"
+      "常规",
+      "Ogólne",
+      "Genel",
+      "일반",
+      "Algemeen",
+      "Загальні"
     ],
     [
       "Ajustes",
@@ -144,7 +231,12 @@
       "Настройки",
       "設定",
       "الإعدادات",
-      "设置"
+      "设置",
+      "Ustawienia",
+      "Ayarlar",
+      "설정",
+      "Instellingen",
+      "Налаштування"
     ],
     [
       "Privacidad",
@@ -156,7 +248,12 @@
       "Конфиденциальность",
       "プライバシー",
       "الخصوصية",
-      "隐私"
+      "隐私",
+      "Prywatność",
+      "Gizlilik",
+      "개인정보 보호",
+      "Privacy",
+      "Приватність"
     ],
     [
       "Descargas y archivos",
@@ -168,7 +265,12 @@
       "Загрузки и файлы",
       "ダウンロードとファイル",
       "التنزيلات والملفات",
-      "下载和文件"
+      "下载和文件",
+      "Pobrane pliki",
+      "İndirmeler ve dosyalar",
+      "다운로드 및 파일",
+      "Downloads en bestanden",
+      "Завантаження й файли"
     ],
     [
       "Actualizaciones",
@@ -180,7 +282,12 @@
       "Обновления",
       "アップデート",
       "التحديثات",
-      "更新"
+      "更新",
+      "Aktualizacje",
+      "Güncellemeler",
+      "업데이트",
+      "Updates",
+      "Оновлення"
     ],
     [
       "Registros",
@@ -192,7 +299,12 @@
       "Журналы",
       "ログ",
       "السجلات",
-      "日志"
+      "日志",
+      "Dzienniki",
+      "Günlükler",
+      "로그",
+      "Logboeken",
+      "Журнали"
     ],
     [
       "Mundos",
@@ -204,7 +316,12 @@
       "Миры",
       "ワールド",
       "العوالم",
-      "世界"
+      "世界",
+      "Światy",
+      "Dünyalar",
+      "월드",
+      "Werelden",
+      "Світи"
     ],
     [
       "Instancias",
@@ -216,7 +333,12 @@
       "Сборки",
       "インスタンス",
       "النسخ",
-      "实例"
+      "实例",
+      "Instancje",
+      "Örnekler",
+      "인스턴스",
+      "Instanties",
+      "Збірки"
     ],
     [
       "Crear instancia",
@@ -228,7 +350,12 @@
       "Создать сборку",
       "インスタンスを作成",
       "إنشاء نسخة",
-      "创建实例"
+      "创建实例",
+      "Utwórz instancję",
+      "Örnek oluştur",
+      "인스턴스 만들기",
+      "Instantie maken",
+      "Створити збірку"
     ],
     [
       "Abrir instancia",
@@ -240,7 +367,12 @@
       "Открыть сборку",
       "インスタンスを開く",
       "فتح النسخة",
-      "打开实例"
+      "打开实例",
+      "Otwórz instancję",
+      "Örneği aç",
+      "인스턴스 열기",
+      "Instantie openen",
+      "Відкрити збірку"
     ],
     [
       "Servidores",
@@ -252,7 +384,12 @@
       "Серверы",
       "サーバー",
       "الخوادم",
-      "服务器"
+      "服务器",
+      "Serwery",
+      "Sunucular",
+      "서버",
+      "Servers",
+      "Сервери"
     ],
     [
       "Compartir servidor",
@@ -264,7 +401,12 @@
       "Поделиться сервером",
       "サーバーを共有",
       "مشاركة الخادم",
-      "分享服务器"
+      "分享服务器",
+      "Udostępnij serwer",
+      "Sunucuyu paylaş",
+      "서버 공유",
+      "Server delen",
+      "Поділитися сервером"
     ],
     [
       "Detener servidor",
@@ -276,7 +418,12 @@
       "Остановить сервер",
       "サーバーを停止",
       "إيقاف الخادم",
-      "停止服务器"
+      "停止服务器",
+      "Zatrzymaj serwer",
+      "Sunucuyu durdur",
+      "서버 중지",
+      "Server stoppen",
+      "Зупинити сервер"
     ],
     [
       "Iniciar servidor",
@@ -288,9 +435,30 @@
       "Запустить сервер",
       "サーバーを起動",
       "تشغيل الخادم",
-      "启动服务器"
+      "启动服务器",
+      "Uruchom serwer",
+      "Sunucuyu başlat",
+      "서버 시작",
+      "Server starten",
+      "Запустити сервер"
     ],
-    ["Jugar", "Play", "Jogar", "Jouer", "Spielen", "Gioca", "Играть", "プレイ", "العب", "开始游戏"],
+    [
+      "Jugar",
+      "Play",
+      "Jogar",
+      "Jouer",
+      "Spielen",
+      "Gioca",
+      "Играть",
+      "プレイ",
+      "العب",
+      "开始游戏",
+      "Graj",
+      "Oyna",
+      "플레이",
+      "Spelen",
+      "Грати"
+    ],
     [
       "Modo seguro",
       "Safe mode",
@@ -301,7 +469,12 @@
       "Безопасный режим",
       "セーフモード",
       "الوضع الآمن",
-      "安全模式"
+      "安全模式",
+      "Tryb bezpieczny",
+      "Güvenli mod",
+      "안전 모드",
+      "Veilige modus",
+      "Безпечний режим"
     ],
     [
       "Acceso directo",
@@ -313,7 +486,12 @@
       "Ярлык",
       "ショートカット",
       "اختصار",
-      "快捷方式"
+      "快捷方式",
+      "Skrót",
+      "Kısayol",
+      "바로가기",
+      "Snelkoppeling",
+      "Ярлик"
     ],
     [
       "Reproducir",
@@ -325,7 +503,12 @@
       "Воспроизвести",
       "再生",
       "تشغيل",
-      "播放"
+      "播放",
+      "Odtwórz",
+      "Çal",
+      "재생",
+      "Afspelen",
+      "Відтворити"
     ],
     [
       "Pausar",
@@ -337,7 +520,12 @@
       "Пауза",
       "一時停止",
       "إيقاف مؤقت",
-      "暂停"
+      "暂停",
+      "Wstrzymaj",
+      "Duraklat",
+      "일시 정지",
+      "Pauzeren",
+      "Призупинити"
     ],
     [
       "Nada reproduciéndose",
@@ -349,7 +537,12 @@
       "Ничего не воспроизводится",
       "再生していません",
       "لا يتم تشغيل أي شيء",
-      "未在播放"
+      "未在播放",
+      "Nic nie jest odtwarzane",
+      "Şu anda bir şey çalmıyor",
+      "재생 중인 곡이 없습니다",
+      "Er wordt niets afgespeeld",
+      "Нічого не відтворюється"
     ],
     [
       "Sonando ahora",
@@ -361,7 +554,12 @@
       "Сейчас играет",
       "再生中",
       "قيد التشغيل",
-      "正在播放"
+      "正在播放",
+      "Teraz odtwarzane",
+      "Şimdi çalıyor",
+      "지금 재생 중",
+      "Nu aan het afspelen",
+      "Зараз грає"
     ],
     [
       "En pausa",
@@ -373,7 +571,12 @@
       "Приостановлено",
       "一時停止中",
       "متوقف مؤقتًا",
-      "已暂停"
+      "已暂停",
+      "Wstrzymano",
+      "Duraklatıldı",
+      "일시 정지됨",
+      "Gepauzeerd",
+      "Призупинено"
     ],
     [
       "Seleccionar música",
@@ -385,7 +588,12 @@
       "Выбрать музыку",
       "音楽を選択",
       "اختيار الموسيقى",
-      "选择音乐"
+      "选择音乐",
+      "Wybierz muzykę",
+      "Müzik seç",
+      "음악 선택",
+      "Muziek kiezen",
+      "Вибрати музику"
     ],
     [
       "Añadir a la cola",
@@ -397,7 +605,12 @@
       "Добавить в очередь",
       "キューに追加",
       "إضافة إلى قائمة الانتظار",
-      "添加到队列"
+      "添加到队列",
+      "Dodaj do kolejki",
+      "Sıraya ekle",
+      "대기열에 추가",
+      "In wachtrij zetten",
+      "Додати до черги"
     ],
     [
       "Añadir a",
@@ -409,7 +622,12 @@
       "Добавить в",
       "追加先",
       "إضافة إلى",
-      "添加到"
+      "添加到",
+      "Dodaj do",
+      "Şuraya ekle",
+      "추가할 위치",
+      "Toevoegen aan",
+      "Додати до"
     ],
     [
       "Enviar mensaje",
@@ -421,7 +639,12 @@
       "Отправить сообщение",
       "メッセージを送信",
       "إرسال رسالة",
-      "发送消息"
+      "发送消息",
+      "Wyślij wiadomość",
+      "Mesaj gönder",
+      "메시지 보내기",
+      "Bericht sturen",
+      "Надіслати повідомлення"
     ],
     [
       "Perfil",
@@ -433,7 +656,12 @@
       "Профиль",
       "プロフィール",
       "الملف الشخصي",
-      "个人资料"
+      "个人资料",
+      "Profil",
+      "Profil",
+      "프로필",
+      "Profiel",
+      "Профіль"
     ],
     [
       "Tutorial",
@@ -445,7 +673,12 @@
       "Руководство",
       "チュートリアル",
       "الدليل",
-      "教程"
+      "教程",
+      "Samouczek",
+      "Rehber",
+      "튜토리얼",
+      "Uitleg",
+      "Навчання"
     ],
     [
       "Ventana de Minecraft",
@@ -457,7 +690,12 @@
       "Окно Minecraft",
       "Minecraftのウィンドウ",
       "نافذة Minecraft",
-      "Minecraft 窗口"
+      "Minecraft 窗口",
+      "Okno Minecraft",
+      "Minecraft penceresi",
+      "Minecraft 창",
+      "Minecraft-venster",
+      "Вікно Minecraft"
     ],
     [
       "Relación de aspecto",
@@ -469,7 +707,12 @@
       "Соотношение сторон",
       "アスペクト比",
       "نسبة العرض إلى الارتفاع",
-      "宽高比"
+      "宽高比",
+      "Proporcje obrazu",
+      "En boy oranı",
+      "화면 비율",
+      "Beeldverhouding",
+      "Співвідношення сторін"
     ],
     [
       "Ancho (px)",
@@ -481,7 +724,12 @@
       "Ширина (px)",
       "幅 (px)",
       "العرض (px)",
-      "宽度 (px)"
+      "宽度 (px)",
+      "Szerokość (px)",
+      "Genişlik (px)",
+      "너비(px)",
+      "Breedte (px)",
+      "Ширина (пікс.)"
     ],
     [
       "Alto (px)",
@@ -493,7 +741,12 @@
       "Высота (px)",
       "高さ (px)",
       "الارتفاع (px)",
-      "高度 (px)"
+      "高度 (px)",
+      "Wysokość (px)",
+      "Yükseklik (px)",
+      "높이(px)",
+      "Hoogte (px)",
+      "Висота (пікс.)"
     ],
     [
       "Ajustar con una ventana",
@@ -505,7 +758,12 @@
       "Изменить размер окна",
       "プレビューでサイズを調整",
       "الضبط باستخدام نافذة",
-      "通过预览窗口调整"
+      "通过预览窗口调整",
+      "Dostosuj okno podglądu",
+      "Önizleme penceresini boyutlandır",
+      "미리 보기 창 크기 조정",
+      "Voorbeeldvenster aanpassen",
+      "Змінити розмір вікна перегляду"
     ],
     [
       "Restablecer 1280 × 720",
@@ -517,7 +775,12 @@
       "Сбросить до 1280 × 720",
       "1280 × 720に戻す",
       "استعادة 1280 × 720",
-      "重置为 1280 × 720"
+      "重置为 1280 × 720",
+      "Przywróć 1280 × 720",
+      "1280 × 720'ye sıfırla",
+      "1280 × 720으로 초기화",
+      "Terug naar 1280 × 720",
+      "Відновити 1280 × 720"
     ],
     [
       "Guardar tamaño",
@@ -529,7 +792,12 @@
       "Сохранить размер",
       "サイズを保存",
       "حفظ الحجم",
-      "保存尺寸"
+      "保存尺寸",
+      "Zapisz rozmiar",
+      "Boyutu kaydet",
+      "크기 저장",
+      "Formaat opslaan",
+      "Зберегти розмір"
     ],
     [
       "Seguir ajustando",
@@ -541,7 +809,12 @@
       "Продолжить настройку",
       "調整を続ける",
       "متابعة الضبط",
-      "继续调整"
+      "继续调整",
+      "Dostosuj dalej",
+      "Ayarlamaya devam et",
+      "계속 조정",
+      "Verder aanpassen",
+      "Продовжити налаштування"
     ],
     [
       "Descartar",
@@ -553,7 +826,12 @@
       "Отменить изменения",
       "破棄",
       "تجاهل",
-      "放弃"
+      "放弃",
+      "Odrzuć",
+      "Vazgeç",
+      "변경 사항 취소",
+      "Verwerpen",
+      "Скасувати зміни"
     ],
     [
       "Analizar error",
@@ -565,7 +843,12 @@
       "Анализировать ошибку",
       "エラーを分析",
       "تحليل الخطأ",
-      "分析错误"
+      "分析错误",
+      "Przeanalizuj błąd",
+      "Hatayı incele",
+      "오류 분석",
+      "Fout analyseren",
+      "Проаналізувати помилку"
     ],
     [
       "Deshacer",
@@ -577,10 +860,47 @@
       "Отменить",
       "元に戻す",
       "تراجع",
-      "撤销"
+      "撤销",
+      "Cofnij",
+      "Geri al",
+      "실행 취소",
+      "Ongedaan maken",
+      "Скасувати дію"
     ],
-    ["Sí", "Yes", "Sim", "Oui", "Ja", "Sì", "Да", "はい", "نعم", "是"],
-    ["No", "No", "Não", "Non", "Nein", "No", "Нет", "いいえ", "لا", "否"],
+    [
+      "Sí",
+      "Yes",
+      "Sim",
+      "Oui",
+      "Ja",
+      "Sì",
+      "Да",
+      "はい",
+      "نعم",
+      "是",
+      "Tak",
+      "Evet",
+      "예",
+      "Ja",
+      "Так"
+    ],
+    [
+      "No",
+      "No",
+      "Não",
+      "Non",
+      "Nein",
+      "No",
+      "Нет",
+      "いいえ",
+      "لا",
+      "否",
+      "Nie",
+      "Hayır",
+      "아니요",
+      "Nee",
+      "Ні"
+    ],
     [
       "Siguiente",
       "Next",
@@ -591,7 +911,12 @@
       "Далее",
       "次へ",
       "التالي",
-      "下一步"
+      "下一步",
+      "Dalej",
+      "Sonraki",
+      "다음",
+      "Volgende",
+      "Далі"
     ],
     [
       "Continuar",
@@ -603,7 +928,12 @@
       "Продолжить",
       "続行",
       "متابعة",
-      "继续"
+      "继续",
+      "Kontynuuj",
+      "Devam et",
+      "계속",
+      "Doorgaan",
+      "Продовжити"
     ],
     [
       "Confirmar",
@@ -615,7 +945,12 @@
       "Подтвердить",
       "確認",
       "تأكيد",
-      "确认"
+      "确认",
+      "Potwierdź",
+      "Onayla",
+      "확인",
+      "Bevestigen",
+      "Підтвердити"
     ],
     [
       "Aceptar",
@@ -627,7 +962,12 @@
       "Принять",
       "承認",
       "قبول",
-      "接受"
+      "接受",
+      "Akceptuj",
+      "Kabul et",
+      "수락",
+      "Accepteren",
+      "Прийняти"
     ],
     [
       "Rechazar",
@@ -639,7 +979,12 @@
       "Отклонить",
       "拒否",
       "رفض",
-      "拒绝"
+      "拒绝",
+      "Odrzuć",
+      "Reddet",
+      "거절",
+      "Weigeren",
+      "Відхилити"
     ],
     [
       "Copiar",
@@ -651,7 +996,12 @@
       "Копировать",
       "コピー",
       "نسخ",
-      "复制"
+      "复制",
+      "Kopiuj",
+      "Kopyala",
+      "복사",
+      "Kopiëren",
+      "Копіювати"
     ],
     [
       "Enviar",
@@ -663,7 +1013,12 @@
       "Отправить",
       "送信",
       "إرسال",
-      "发送"
+      "发送",
+      "Wyślij",
+      "Gönder",
+      "보내기",
+      "Versturen",
+      "Надіслати"
     ],
     [
       "Descargar",
@@ -675,10 +1030,47 @@
       "Скачать",
       "ダウンロード",
       "تنزيل",
-      "下载"
+      "下载",
+      "Pobierz",
+      "İndir",
+      "다운로드",
+      "Downloaden",
+      "Завантажити"
     ],
-    ["Abrir", "Open", "Abrir", "Ouvrir", "Öffnen", "Apri", "Открыть", "開く", "فتح", "打开"],
-    ["Nombre", "Name", "Nome", "Nom", "Name", "Nome", "Имя", "名前", "الاسم", "名称"],
+    [
+      "Abrir",
+      "Open",
+      "Abrir",
+      "Ouvrir",
+      "Öffnen",
+      "Apri",
+      "Открыть",
+      "開く",
+      "فتح",
+      "打开",
+      "Otwórz",
+      "Aç",
+      "열기",
+      "Openen",
+      "Відкрити"
+    ],
+    [
+      "Nombre",
+      "Name",
+      "Nome",
+      "Nom",
+      "Name",
+      "Nome",
+      "Имя",
+      "名前",
+      "الاسم",
+      "名称",
+      "Nazwa",
+      "Ad",
+      "이름",
+      "Naam",
+      "Назва"
+    ],
     [
       "Descripción",
       "Description",
@@ -689,9 +1081,30 @@
       "Описание",
       "説明",
       "الوصف",
-      "描述"
+      "描述",
+      "Opis",
+      "Açıklama",
+      "설명",
+      "Beschrijving",
+      "Опис"
     ],
-    ["Estado", "Status", "Estado", "État", "Status", "Stato", "Статус", "状態", "الحالة", "状态"],
+    [
+      "Estado",
+      "Status",
+      "Estado",
+      "État",
+      "Status",
+      "Stato",
+      "Статус",
+      "状態",
+      "الحالة",
+      "状态",
+      "Stan",
+      "Durum",
+      "상태",
+      "Status",
+      "Стан"
+    ],
     [
       "Progreso",
       "Progress",
@@ -702,7 +1115,12 @@
       "Прогресс",
       "進行状況",
       "التقدم",
-      "进度"
+      "进度",
+      "Postęp",
+      "İlerleme",
+      "진행률",
+      "Voortgang",
+      "Перебіг"
     ],
     [
       "Importar",
@@ -714,7 +1132,12 @@
       "Импортировать",
       "インポート",
       "استيراد",
-      "导入"
+      "导入",
+      "Importuj",
+      "İçe aktar",
+      "가져오기",
+      "Importeren",
+      "Імпортувати"
     ],
     [
       "Exportar",
@@ -726,7 +1149,12 @@
       "Экспортировать",
       "エクスポート",
       "تصدير",
-      "导出"
+      "导出",
+      "Eksportuj",
+      "Dışa aktar",
+      "내보내기",
+      "Exporteren",
+      "Експортувати"
     ],
     [
       "Idioma",
@@ -738,7 +1166,12 @@
       "Язык",
       "言語",
       "اللغة",
-      "语言"
+      "语言",
+      "Język",
+      "Dil",
+      "언어",
+      "Taal",
+      "Мова"
     ],
     [
       "Cuentas",
@@ -750,7 +1183,12 @@
       "Аккаунты",
       "アカウント",
       "الحسابات",
-      "账户"
+      "账户",
+      "Konta",
+      "Hesaplar",
+      "계정",
+      "Accounts",
+      "Облікові записи"
     ],
     [
       "Añadir cuenta",
@@ -762,7 +1200,12 @@
       "Добавить аккаунт",
       "アカウントを追加",
       "إضافة حساب",
-      "添加账户"
+      "添加账户",
+      "Dodaj konto",
+      "Hesap ekle",
+      "계정 추가",
+      "Account toevoegen",
+      "Додати обліковий запис"
     ],
     [
       "Iniciar sesión",
@@ -774,7 +1217,12 @@
       "Войти",
       "ログイン",
       "تسجيل الدخول",
-      "登录"
+      "登录",
+      "Zaloguj się",
+      "Giriş yap",
+      "로그인",
+      "Inloggen",
+      "Увійти"
     ],
     [
       "Cerrar sesión",
@@ -786,7 +1234,12 @@
       "Выйти",
       "ログアウト",
       "تسجيل الخروج",
-      "退出登录"
+      "退出登录",
+      "Wyloguj się",
+      "Çıkış yap",
+      "로그아웃",
+      "Uitloggen",
+      "Вийти"
     ],
     [
       "Contraseña",
@@ -798,7 +1251,12 @@
       "Пароль",
       "パスワード",
       "كلمة المرور",
-      "密码"
+      "密码",
+      "Hasło",
+      "Şifre",
+      "비밀번호",
+      "Wachtwoord",
+      "Пароль"
     ],
     [
       "Correo electrónico",
@@ -810,7 +1268,12 @@
       "Электронная почта",
       "メールアドレス",
       "البريد الإلكتروني",
-      "电子邮箱"
+      "电子邮箱",
+      "E-mail",
+      "E-posta",
+      "이메일",
+      "E-mailadres",
+      "Електронна пошта"
     ],
     [
       "Amigos",
@@ -822,7 +1285,12 @@
       "Друзья",
       "フレンド",
       "الأصدقاء",
-      "好友"
+      "好友",
+      "Znajomi",
+      "Arkadaşlar",
+      "친구",
+      "Vrienden",
+      "Друзі"
     ],
     [
       "Añadir amigo",
@@ -834,7 +1302,12 @@
       "Добавить друга",
       "フレンドを追加",
       "إضافة صديق",
-      "添加好友"
+      "添加好友",
+      "Dodaj znajomego",
+      "Arkadaş ekle",
+      "친구 추가",
+      "Vriend toevoegen",
+      "Додати друга"
     ],
     [
       "Solicitudes de amistad",
@@ -846,7 +1319,12 @@
       "Запросы в друзья",
       "フレンド申請",
       "طلبات الصداقة",
-      "好友请求"
+      "好友请求",
+      "Zaproszenia do znajomych",
+      "Arkadaşlık istekleri",
+      "친구 요청",
+      "Vriendschapsverzoeken",
+      "Запити в друзі"
     ],
     [
       "Música",
@@ -858,7 +1336,12 @@
       "Музыка",
       "音楽",
       "الموسيقى",
-      "音乐"
+      "音乐",
+      "Muzyka",
+      "Müzik",
+      "음악",
+      "Muziek",
+      "Музика"
     ],
     [
       "Favoritos",
@@ -870,7 +1353,12 @@
       "Избранное",
       "お気に入り",
       "المفضلة",
-      "收藏"
+      "收藏",
+      "Ulubione",
+      "Favoriler",
+      "즐겨찾기",
+      "Favorieten",
+      "Обране"
     ],
     [
       "Explorar",
@@ -882,7 +1370,12 @@
       "Обзор",
       "探す",
       "استكشاف",
-      "探索"
+      "探索",
+      "Odkrywaj",
+      "Keşfet",
+      "둘러보기",
+      "Verkennen",
+      "Огляд"
     ],
     [
       "Cola",
@@ -894,7 +1387,12 @@
       "Очередь",
       "再生キュー",
       "قائمة الانتظار",
-      "播放队列"
+      "播放队列",
+      "Kolejka",
+      "Sıra",
+      "대기열",
+      "Wachtrij",
+      "Черга"
     ],
     [
       "Tu próxima canción",
@@ -906,7 +1404,12 @@
       "Ваша следующая песня",
       "次に聴く曲",
       "أغنيتك التالية",
-      "下一首歌曲"
+      "下一首歌曲",
+      "Następny utwór",
+      "Sıradaki şarkın",
+      "다음 곡",
+      "Volgend nummer",
+      "Наступна пісня"
     ],
     [
       "Elige algo que te apetezca escuchar",
@@ -918,7 +1421,12 @@
       "Выберите, что послушать",
       "聴きたい曲を選んでください",
       "اختر ما تريد الاستماع إليه",
-      "选择想听的歌曲"
+      "选择想听的歌曲",
+      "Wybierz, czego chcesz posłuchać",
+      "Dinlemek istediğin bir şey seç",
+      "듣고 싶은 곡을 선택하세요",
+      "Kies wat je wilt beluisteren",
+      "Виберіть, що послухати"
     ],
     [
       "No hay canciones en la cola",
@@ -930,7 +1438,12 @@
       "Очередь пуста",
       "キューに曲はありません",
       "لا توجد أغانٍ في قائمة الانتظار",
-      "队列中没有歌曲"
+      "队列中没有歌曲",
+      "Kolejka jest pusta",
+      "Sırada şarkı yok",
+      "대기열에 곡이 없습니다",
+      "De wachtrij is leeg",
+      "Черга порожня"
     ],
     [
       "Reproducir ahora",
@@ -942,7 +1455,12 @@
       "Воспроизвести сейчас",
       "今すぐ再生",
       "تشغيل الآن",
-      "立即播放"
+      "立即播放",
+      "Odtwórz teraz",
+      "Şimdi çal",
+      "지금 재생",
+      "Nu afspelen",
+      "Відтворити зараз"
     ],
     [
       "Reproducir a continuación",
@@ -954,9 +1472,30 @@
       "Воспроизвести следующей",
       "次に再生",
       "تشغيل تاليًا",
-      "下一首播放"
+      "下一首播放",
+      "Odtwórz jako następny",
+      "Sıradaki olarak çal",
+      "다음 곡으로 재생",
+      "Hierna afspelen",
+      "Відтворити наступною"
     ],
-    ["Tema", "Theme", "Tema", "Thème", "Design", "Tema", "Тема", "テーマ", "السمة", "主题"],
+    [
+      "Tema",
+      "Theme",
+      "Tema",
+      "Thème",
+      "Design",
+      "Tema",
+      "Тема",
+      "テーマ",
+      "السمة",
+      "主题",
+      "Motyw",
+      "Tema",
+      "테마",
+      "Thema",
+      "Тема"
+    ],
     [
       "Tus temas",
       "Your themes",
@@ -967,7 +1506,12 @@
       "Ваши темы",
       "自分のテーマ",
       "سماتك",
-      "我的主题"
+      "我的主题",
+      "Twoje motywy",
+      "Temaların",
+      "내 테마",
+      "Je thema's",
+      "Ваші теми"
     ],
     [
       "Archivos",
@@ -979,7 +1523,12 @@
       "Файлы",
       "ファイル",
       "الملفات",
-      "文件"
+      "文件",
+      "Pliki",
+      "Dosyalar",
+      "파일",
+      "Bestanden",
+      "Файли"
     ],
     [
       "Jugadores",
@@ -991,7 +1540,12 @@
       "Игроки",
       "プレイヤー",
       "اللاعبون",
-      "玩家"
+      "玩家",
+      "Gracze",
+      "Oyuncular",
+      "플레이어",
+      "Spelers",
+      "Гравці"
     ],
     [
       "Recursos",
@@ -1003,7 +1557,12 @@
       "Ресурсы",
       "リソース",
       "الموارد",
-      "资源"
+      "资源",
+      "Zasoby",
+      "Kaynaklar",
+      "리소스",
+      "Bronnen",
+      "Ресурси"
     ],
     [
       "Opciones",
@@ -1015,7 +1574,12 @@
       "Параметры",
       "オプション",
       "الخيارات",
-      "选项"
+      "选项",
+      "Opcje",
+      "Seçenekler",
+      "옵션",
+      "Opties",
+      "Параметри"
     ],
     [
       "Rendimiento",
@@ -1027,7 +1591,12 @@
       "Производительность",
       "パフォーマンス",
       "الأداء",
-      "性能"
+      "性能",
+      "Wydajność",
+      "Performans",
+      "성능",
+      "Prestaties",
+      "Продуктивність"
     ],
     [
       "Abrir carpeta",
@@ -1039,7 +1608,12 @@
       "Открыть папку",
       "フォルダーを開く",
       "فتح المجلد",
-      "打开文件夹"
+      "打开文件夹",
+      "Otwórz folder",
+      "Klasörü aç",
+      "폴더 열기",
+      "Map openen",
+      "Відкрити папку"
     ],
     [
       "Guardar registros",
@@ -1051,7 +1625,12 @@
       "Сохранить журналы",
       "ログを保存",
       "حفظ السجلات",
-      "保存日志"
+      "保存日志",
+      "Zapisz dzienniki",
+      "Günlükleri kaydet",
+      "로그 저장",
+      "Logboeken opslaan",
+      "Зберегти журнали"
     ],
     [
       "Sin conexión",
@@ -1063,7 +1642,12 @@
       "Не в сети",
       "オフライン",
       "غير متصل",
-      "离线"
+      "离线",
+      "Offline",
+      "Çevrimdışı",
+      "오프라인",
+      "Offline",
+      "Поза мережею"
     ],
     [
       "En línea",
@@ -1075,7 +1659,12 @@
       "В сети",
       "オンライン",
       "متصل",
-      "在线"
+      "在线",
+      "Online",
+      "Çevrimiçi",
+      "온라인",
+      "Online",
+      "У мережі"
     ],
     [
       "Instalando servidor",
@@ -1087,7 +1676,12 @@
       "Установка сервера",
       "サーバーをインストール中",
       "جارٍ تثبيت الخادم",
-      "正在安装服务器"
+      "正在安装服务器",
+      "Instalowanie serwera",
+      "Sunucu kuruluyor",
+      "서버 설치 중",
+      "Server installeren",
+      "Встановлення сервера"
     ],
     [
       "Todas las versiones",
@@ -1099,7 +1693,12 @@
       "Все версии",
       "すべてのバージョン",
       "كل الإصدارات",
-      "所有版本"
+      "所有版本",
+      "Wszystkie wersje",
+      "Tüm sürümler",
+      "모든 버전",
+      "Alle versies",
+      "Усі версії"
     ],
     [
       "Versión de Minecraft",
@@ -1111,7 +1710,12 @@
       "Версия Minecraft",
       "Minecraftのバージョン",
       "إصدار Minecraft",
-      "Minecraft 版本"
+      "Minecraft 版本",
+      "Wersja Minecraft",
+      "Minecraft sürümü",
+      "Minecraft 버전",
+      "Minecraft-versie",
+      "Версія Minecraft"
     ],
     [
       "Volver al inicio",
@@ -1123,7 +1727,12 @@
       "На главную",
       "ホームに戻る",
       "العودة للرئيسية",
-      "返回主页"
+      "返回主页",
+      "Wróć na stronę główną",
+      "Ana sayfaya dön",
+      "홈으로 돌아가기",
+      "Terug naar start",
+      "На головну"
     ],
     [
       "Abrir panel de Minecraft",
@@ -1135,7 +1744,12 @@
       "Открыть панель Minecraft",
       "Minecraft パネルを開く",
       "فتح لوحة Minecraft",
-      "打开 Minecraft 面板"
+      "打开 Minecraft 面板",
+      "Otwórz panel Minecraft",
+      "Minecraft panelini aç",
+      "Minecraft 패널 열기",
+      "Minecraft-paneel openen",
+      "Відкрити панель Minecraft"
     ],
     [
       "Operativo",
@@ -1147,7 +1761,12 @@
       "Работает",
       "稼働中",
       "يعمل",
-      "运行正常"
+      "运行正常",
+      "Działa",
+      "Çalışıyor",
+      "정상 작동",
+      "Beschikbaar",
+      "Працює"
     ],
     [
       "No operativo - No conectado",
@@ -1159,7 +1778,12 @@
       "Недоступно — нет соединения",
       "利用不可 — 未接続",
       "غير متاح — غير متصل",
-      "不可用 — 未连接"
+      "不可用 — 未连接",
+      "Brak połączenia",
+      "Bağlantı yok",
+      "연결되지 않음",
+      "Geen verbinding",
+      "Немає з’єднання"
     ],
     [
       "{0} usuarios online",
@@ -1171,7 +1795,12 @@
       "{0} пользователей в сети",
       "{0} 人がオンライン",
       "{0} مستخدم متصل",
-      "{0} 位用户在线"
+      "{0} 位用户在线",
+      "Użytkownicy online: {0}",
+      "{0} kullanıcı çevrimiçi",
+      "온라인 사용자 {0}명",
+      "{0} gebruikers online",
+      "У мережі: {0}"
     ],
     [
       "Buscar versión",
@@ -1183,7 +1812,12 @@
       "Поиск версии",
       "バージョンを検索",
       "البحث عن إصدار",
-      "搜索版本"
+      "搜索版本",
+      "Szukaj wersji",
+      "Sürüm ara",
+      "버전 검색",
+      "Versies zoeken",
+      "Пошук версій"
     ],
     [
       "Buscar versión...",
@@ -1195,7 +1829,12 @@
       "Поиск версии...",
       "バージョンを検索...",
       "البحث عن إصدار...",
-      "搜索版本..."
+      "搜索版本...",
+      "Szukaj wersji...",
+      "Sürüm ara...",
+      "버전 검색...",
+      "Versies zoeken...",
+      "Пошук версій..."
     ],
     [
       "Buscar versión…",
@@ -1207,7 +1846,12 @@
       "Поиск версии…",
       "バージョンを検索…",
       "البحث عن إصدار…",
-      "搜索版本…"
+      "搜索版本…",
+      "Szukaj wersji…",
+      "Sürüm ara…",
+      "버전 검색…",
+      "Versies zoeken…",
+      "Пошук версій…"
     ],
     [
       "En el menú de inicio",
@@ -1219,7 +1863,12 @@
       "В главном меню",
       "メインメニュー",
       "في القائمة الرئيسية",
-      "在主菜单中"
+      "在主菜单中",
+      "W menu głównym",
+      "Ana menüde",
+      "메인 메뉴에서",
+      "In het hoofdmenu",
+      "У головному меню"
     ],
     [
       "Automático activo · Libre {0}/{1} GB · Asignación {2}–{3} GB (objetivo {4} %)",
@@ -1231,7 +1880,12 @@
       "Автоматический режим · Свободно {0}/{1} ГБ · Выделено {2}–{3} ГБ (цель {4} %)",
       "自動割り当て有効 · 空き {0}/{1} GB · 割り当て {2}～{3} GB（目標 {4}%）",
       "التخصيص التلقائي مفعّل · المتاح {0}/{1} GB · التخصيص {2}–{3} GB (الهدف {4} %)",
-      "自动分配已启用 · 可用 {0}/{1} GB · 分配 {2}–{3} GB（目标 {4}%）"
+      "自动分配已启用 · 可用 {0}/{1} GB · 分配 {2}–{3} GB（目标 {4}%）",
+      "Tryb automatyczny · Wolne {0}/{1} GB · Przydział {2}–{3} GB (cel {4}%)",
+      "Otomatik ayırma açık · Boş {0}/{1} GB · Ayrılan {2}–{3} GB (hedef %{4})",
+      "자동 할당 켜짐 · 여유 {0}/{1} GB · 할당 {2}–{3} GB (목표 {4}%)",
+      "Automatisch · Vrij {0}/{1} GB · Toewijzing {2}–{3} GB (doel {4}%)",
+      "Авторозподіл увімкнено · Вільно {0}/{1} ГБ · Виділено {2}–{3} ГБ (ціль {4}%)"
     ],
     [
       "Recomendación actual: {0}–{1} GB de {2} GB instalados.",
@@ -1243,7 +1897,12 @@
       "Текущая рекомендация: {0}–{1} ГБ из {2} ГБ установленной памяти.",
       "現在の推奨値：搭載メモリ {2} GB のうち {0}～{1} GB。",
       "التوصية الحالية: {0}–{1} GB من أصل {2} GB مثبتة.",
-      "当前建议：已安装 {2} GB，分配 {0}–{1} GB。"
+      "当前建议：已安装 {2} GB，分配 {0}–{1} GB。",
+      "Zalecane: {0}–{1} GB z {2} GB zainstalowanych.",
+      "Önerilen miktar: toplam {2} GB içinden {0}–{1} GB.",
+      "현재 권장량: 설치된 {2} GB 중 {0}–{1} GB.",
+      "Aanbevolen: {0}–{1} GB van de {2} GB geïnstalleerd.",
+      "Рекомендовано: {0}–{1} ГБ із {2} ГБ встановлених."
     ],
     [
       "Artista desconocido",
@@ -1255,7 +1914,12 @@
       "Неизвестный исполнитель",
       "不明なアーティスト",
       "فنان غير معروف",
-      "未知艺术家"
+      "未知艺术家",
+      "Nieznany wykonawca",
+      "Bilinmeyen sanatçı",
+      "알 수 없는 아티스트",
+      "Onbekende artiest",
+      "Невідомий виконавець"
     ],
     [
       "Amigo de Battly",
@@ -1267,7 +1931,12 @@
       "Друг в Battly",
       "Battlyのフレンド",
       "صديق Battly",
-      "Battly 好友"
+      "Battly 好友",
+      "Znajomy z Battly",
+      "Battly arkadaşı",
+      "Battly 친구",
+      "Battly-vriend",
+      "Друг у Battly"
     ],
     [
       "Instancia local",
@@ -1279,7 +1948,12 @@
       "Локальная сборка",
       "ローカルインスタンス",
       "نسخة محلية",
-      "本地实例"
+      "本地实例",
+      "Lokalna instancja",
+      "Yerel örnek",
+      "로컬 인스턴스",
+      "Lokale instantie",
+      "Локальна збірка"
     ],
     [
       "Colaborador",
@@ -1291,7 +1965,12 @@
       "Участник",
       "共同編集者",
       "متعاون",
-      "协作者"
+      "协作者",
+      "Współtwórca",
+      "Katkıda bulunan",
+      "공동 작업자",
+      "Medewerker",
+      "Співавтор"
     ],
     [
       "Propietario",
@@ -1303,7 +1982,12 @@
       "Владелец",
       "所有者",
       "المالك",
-      "所有者"
+      "所有者",
+      "Właściciel",
+      "Sahibi",
+      "소유자",
+      "Eigenaar",
+      "Власник"
     ],
     [
       "CLÁSICO",
@@ -1315,7 +1999,12 @@
       "КЛАССИКА",
       "クラシック",
       "كلاسيكي",
-      "经典"
+      "经典",
+      "KLASYKA",
+      "Klasik",
+      "클래식",
+      "CLASSIC",
+      "Класика"
     ],
     [
       "Animación de inicio original",
@@ -1327,7 +2016,12 @@
       "Оригинальная заставка",
       "オリジナルの起動アニメーション",
       "رسوم بدء التشغيل الأصلية",
-      "原版启动动画"
+      "原版启动动画",
+      "Oryginalna animacja startowa",
+      "Orijinal başlangıç animasyonu",
+      "기존 시작 애니메이션",
+      "Oorspronkelijke opstartanimatie",
+      "Початкова анімація запуску"
     ],
     [
       "Recupera la intro y el fondo animado del Battly original. Se reproduce al abrir Battly. Puedes saltarla con Esc.",
@@ -1339,7 +2033,12 @@
       "Верните оригинальную заставку и анимированный фон Battly. Воспроизводится при открытии Battly. Нажмите Esc, чтобы пропустить.",
       "初代Battlyのイントロとアニメーション背景を復活させます。Battlyを開くと再生されます。Escでスキップできます。",
       "استعد المقدمة والخلفية المتحركة من Battly الأصلي. تُشغّل عند فتح Battly. اضغط Esc لتخطيها.",
-      "恢复原版 Battly 的片头和动态背景。打开 Battly 时播放，按 Esc 可跳过。"
+      "恢复原版 Battly 的片头和动态背景。打开 Battly 时播放，按 Esc 可跳过。",
+      "Przywróć oryginalne intro i animowane tło Battly. Intro odtwarza się podczas uruchamiania. Naciśnij Esc, aby je pominąć.",
+      "Battly'nin ilk açılış videosunu ve hareketli arka planını geri getir. Video Battly açılırken oynatılır. Atlamak için Esc'ye bas.",
+      "기존 Battly 인트로와 움직이는 배경을 다시 사용합니다. Battly를 열 때 재생되며 Esc 키로 건너뛸 수 있습니다.",
+      "Gebruik de oorspronkelijke intro en bewegende achtergrond van Battly. De intro speelt bij het opstarten. Druk op Esc om over te slaan.",
+      "Поверніть оригінальну заставку й анімоване тло Battly. Заставка відтворюється під час запуску. Натисніть Esc, щоб пропустити її."
     ],
     [
       "Se aplicará la próxima vez que abras Battly.",
@@ -1351,7 +2050,12 @@
       "Изменение вступит в силу при следующем открытии Battly.",
       "次回Battlyを開いたときに適用されます。",
       "سيُطبّق في المرة التالية التي تفتح فيها Battly.",
-      "将在下次打开 Battly 时生效。"
+      "将在下次打开 Battly 时生效。",
+      "Zmiana będzie widoczna po ponownym otwarciu Battly.",
+      "Değişiklik Battly'yi bir sonraki açışında uygulanacak.",
+      "다음에 Battly를 열 때 적용됩니다.",
+      "Gaat in wanneer je Battly opnieuw opent.",
+      "Зміна набуде чинності під час наступного запуску Battly."
     ],
     [
       "No se pudieron abrir tus ajustes. Desbloquea el llavero del sistema y reinicia Battly.",
@@ -1363,7 +2067,12 @@
       "Не удалось открыть настройки. Разблокируйте системное хранилище ключей и перезапустите Battly.",
       "設定を開けませんでした。システムのキーリングのロックを解除してBattlyを再起動してください。",
       "تعذّر فتح إعداداتك. افتح قفل مخزن مفاتيح النظام وأعد تشغيل Battly.",
-      "无法打开设置。请解锁系统密钥环并重新启动 Battly。"
+      "无法打开设置。请解锁系统密钥环并重新启动 Battly。",
+      "Nie udało się otworzyć ustawień. Odblokuj systemowy magazyn kluczy i uruchom Battly ponownie.",
+      "Ayarlar açılamadı. Sistem anahtar zincirinin kilidini aç ve Battly'yi yeniden başlat.",
+      "설정을 열 수 없습니다. 시스템 키체인의 잠금을 해제하고 Battly를 다시 시작하세요.",
+      "Kan de instellingen niet openen. Ontgrendel de sleutelhanger van je systeem en start Battly opnieuw.",
+      "Не вдалося відкрити налаштування. Розблокуйте системне сховище ключів і перезапустіть Battly."
     ],
     [
       "Saltar introducción",
@@ -1375,7 +2084,12 @@
       "Пропустить вступление",
       "イントロをスキップ",
       "تخطي المقدمة",
-      "跳过开场"
+      "跳过开场",
+      "Pomiń intro",
+      "Girişi atla",
+      "인트로 건너뛰기",
+      "Intro overslaan",
+      "Пропустити заставку"
     ],
     [
       "La historia de Battly",
@@ -1387,7 +2101,12 @@
       "История Battly",
       "Battlyの歴史",
       "تاريخ Battly",
-      "Battly 的历程"
+      "Battly 的历程",
+      "Historia Battly",
+      "Battly'nin hikâyesi",
+      "Battly 이야기",
+      "Het verhaal van Battly",
+      "Історія Battly"
     ],
     [
       "Así empezó todo",
@@ -1399,7 +2118,12 @@
       "Как всё начиналось",
       "すべての始まり",
       "هكذا بدأت القصة",
-      "一切的起点"
+      "一切的起点",
+      "Jak to się zaczęło",
+      "Her şey nasıl başladı",
+      "어떻게 모든 것이 시작되었는지",
+      "Hoe het allemaal begon",
+      "Як все почалося"
     ],
     [
       "Pausar animación",
@@ -1411,7 +2135,12 @@
       "Приостановить анимацию",
       "アニメーションを一時停止",
       "إيقاف الحركة مؤقتًا",
-      "暂停动画"
+      "暂停动画",
+      "Wstrzymaj animację",
+      "Animasyonu duraklat",
+      "애니메이션 일시 정지",
+      "Animatie pauzeren",
+      "Призупинити анімацію"
     ],
     [
       "Reanudar animación",
@@ -1423,7 +2152,12 @@
       "Продолжить анимацию",
       "アニメーションを再開",
       "استئناف الحركة",
-      "继续动画"
+      "继续动画",
+      "Wznów animację",
+      "Animasyonu sürdür",
+      "애니메이션 계속 재생",
+      "Animatie hervatten",
+      "Продовжити анімацію"
     ],
     [
       "Bienvenido a Battly 3.1",
@@ -1435,7 +2169,12 @@
       "Добро пожаловать в Battly 3.1",
       "Battly 3.1へようこそ",
       "مرحبًا بك في Battly 3.1",
-      "欢迎使用 Battly 3.1"
+      "欢迎使用 Battly 3.1",
+      "Witaj w Battly 3.1",
+      "Battly 3.1'e hoş geldin",
+      "Battly 3.1에 오신 것을 환영합니다",
+      "Welkom bij Battly 3.1",
+      "Вітаємо в Battly 3.1"
     ],
     [
       "Entrar en Battly",
@@ -1447,9 +2186,19 @@
       "Открыть Battly",
       "Battlyを開く",
       "فتح Battly",
-      "进入 Battly"
+      "进入 Battly",
+      "Otwórz Battly",
+      "Battly'ye gir",
+      "Battly 열기",
+      "Battly openen",
+      "Відкрити Battly"
     ],
     [
+      "BATTLY LAUNCHER",
+      "BATTLY LAUNCHER",
+      "BATTLY LAUNCHER",
+      "BATTLY LAUNCHER",
+      "BATTLY LAUNCHER",
       "BATTLY LAUNCHER",
       "BATTLY LAUNCHER",
       "BATTLY LAUNCHER",
@@ -1471,7 +2220,12 @@
       "Название, ID или файл",
       "名前、ID、ファイル",
       "الاسم أو المعرّف أو الملف",
-      "名称、ID 或文件"
+      "名称、ID 或文件",
+      "Nazwa, ID lub plik",
+      "Adı, kimliği veya dosyası",
+      "이름, ID 또는 파일",
+      "Naam, ID of bestand",
+      "Ім'я, ідентифікатор або файл"
     ],
     [
       "Configurar análisis",
@@ -1483,7 +2237,12 @@
       "Настроить анализ",
       "解析を設定",
       "إعداد التحليل",
-      "配置分析"
+      "配置分析",
+      "Konfiguracja analizy",
+      "Analizi ayarlayın",
+      "분석 설정",
+      "Analyse instellen",
+      "Конфігурація аналізу"
     ],
     [
       "Sin especificar",
@@ -1495,7 +2254,12 @@
       "Не указано",
       "未指定",
       "غير محدد",
-      "未指定"
+      "未指定",
+      "Nieokreślone",
+      "Belirlenmemiş",
+      "명시되지 않은",
+      "Niet gespecificeerd",
+      "Не уточнюється"
     ],
     [
       "Versión del loader",
@@ -1507,7 +2271,12 @@
       "Версия загрузчика",
       "ローダーのバージョン",
       "إصدار محمّل التعديلات",
-      "加载器版本"
+      "加载器版本",
+      "Wersja loadera",
+      "Yükleyici sürümü",
+      "로더 버전",
+      "Loaderversie",
+      "Версія завантажувача"
     ],
     [
       "El análisis usa todos los mods activos. Los filtros solo cambian la lista.",
@@ -1519,7 +2288,12 @@
       "Анализ учитывает все активные моды. Фильтры меняют только список.",
       "解析は有効な全Modを対象にします。フィルターは一覧のみを変更します。",
       "يشمل التحليل جميع التعديلات المفعّلة. تغيّر الفلاتر القائمة فقط.",
-      "分析包含所有已启用的模组。筛选只影响列表。"
+      "分析包含所有已启用的模组。筛选只影响列表。",
+      "Analiza obejmuje wszystkie włączone mody. Filtry zmieniają tylko widok listy.",
+      "Tüm etkin modlar incelenir. Filtreler yalnızca listeyi değiştirir.",
+      "활성화된 모든 모드를 분석합니다. 필터는 목록에만 적용됩니다.",
+      "Alle ingeschakelde mods worden geanalyseerd. De filters wijzigen alleen de lijst.",
+      "Аналіз охоплює всі ввімкнені моди. Фільтри змінюють лише список."
     ],
     [
       "Seleccionar resultados",
@@ -1531,7 +2305,12 @@
       "Выбрать результаты",
       "検索結果を選択",
       "تحديد النتائج",
-      "选择筛选结果"
+      "选择筛选结果",
+      "Wybierz pasujące mody",
+      "Eşleşen modları seç",
+      "일치하는 모드 선택",
+      "Overeenkomende mods selecteren",
+      "Вибрати відповідні моди"
     ],
     [
       "Seleccionados",
@@ -1543,7 +2322,12 @@
       "Выбрано",
       "選択済み",
       "المحددة",
-      "已选择"
+      "已选择",
+      "Wybrano",
+      "Seçildi",
+      "선택됨",
+      "Geselecteerd",
+      "Вибрано"
     ],
     [
       "Activos",
@@ -1555,7 +2339,12 @@
       "Активные",
       "有効",
       "المفعّلة",
-      "已启用"
+      "已启用",
+      "Włączono",
+      "Etkin",
+      "활성화됨",
+      "Ingeschakeld",
+      "Увімкнено"
     ],
     [
       "Inactivos",
@@ -1567,7 +2356,12 @@
       "Неактивные",
       "無効",
       "المعطّلة",
-      "已禁用"
+      "已禁用",
+      "Wyłączono",
+      "Devre dışı",
+      "비활성화됨",
+      "Uitgeschakeld",
+      "Вимкнено"
     ],
     [
       "Archivar",
@@ -1579,7 +2373,12 @@
       "Архивировать",
       "アーカイブ",
       "أرشفة",
-      "归档"
+      "归档",
+      "Archiwum",
+      "Arşiv",
+      "보관함",
+      "Archief",
+      "Архів"
     ],
     [
       "Tamaño",
@@ -1591,9 +2390,30 @@
       "Размер",
       "サイズ",
       "الحجم",
-      "大小"
+      "大小",
+      "Rozmiar",
+      "Boyut",
+      "크기",
+      "Grootte",
+      "Розмір"
     ],
-    ["Fecha", "Date", "Data", "Date", "Datum", "Data", "Дата", "日付", "التاريخ", "日期"],
+    [
+      "Fecha",
+      "Date",
+      "Data",
+      "Date",
+      "Datum",
+      "Data",
+      "Дата",
+      "日付",
+      "التاريخ",
+      "日期",
+      "Data",
+      "Tarih",
+      "날짜",
+      "Datum",
+      "Дата"
+    ],
     [
       "Seleccionar",
       "Select",
@@ -1604,7 +2424,12 @@
       "Выбрать",
       "選択",
       "تحديد",
-      "选择"
+      "选择",
+      "Wybierz",
+      "Seç",
+      "선택",
+      "Kiezen",
+      "Вибрати"
     ],
     [
       "Ordenar",
@@ -1616,7 +2441,12 @@
       "Сортировать",
       "並べ替え",
       "ترتيب",
-      "排序"
+      "排序",
+      "Sortuj",
+      "Sırala",
+      "정렬",
+      "Sorteren",
+      "Сортувати"
     ],
     [
       "Mostrar más",
@@ -1628,7 +2458,12 @@
       "Показать ещё",
       "さらに表示",
       "عرض المزيد",
-      "显示更多"
+      "显示更多",
+      "Pokaż więcej",
+      "Daha fazla göster",
+      "더 보기",
+      "Meer tonen",
+      "Показати більше"
     ],
     [
       "No se pudo completar la operación",
@@ -1640,7 +2475,12 @@
       "Не удалось завершить операцию",
       "操作を完了できませんでした",
       "تعذر إكمال العملية",
-      "无法完成操作"
+      "无法完成操作",
+      "Operacja nie mogła zostać zakończona",
+      "Operasyon tamamlanamazdı",
+      "작전은 완료될 수 없었다",
+      "De bewerking kon niet voltooid worden",
+      "Операція не могла бути завершена"
     ],
     [
       "Versión incompatible: {0} → {1}",
@@ -1652,7 +2492,12 @@
       "Несовместимая версия: {0} → {1}",
       "互換性のないバージョン: {0} → {1}",
       "إصدار غير متوافق: {0} → {1}",
-      "版本不兼容：{0} → {1}"
+      "版本不兼容：{0} → {1}",
+      "Wersja niezgodna: {0} → {1}",
+      "Uyumsuz versiyonu: {0} → {1}",
+      "불일치된 버전: {0} → {1}",
+      "Oncompatibele versie: {0} → {1}",
+      "Несумісна версія: {0} → {1}"
     ],
     [
       "Dependencia desactivada: {0} → {1}",
@@ -1664,7 +2509,12 @@
       "Отключённая зависимость: {0} → {1}",
       "無効な依存Mod: {0} → {1}",
       "اعتماد معطّل: {0} → {1}",
-      "依赖已禁用：{0} → {1}"
+      "依赖已禁用：{0} → {1}",
+      "Wyłączona zależność: {0} → {1}",
+      "Devre dışı bağımlılık: {0} → {1}",
+      "비활성화된 의존 모드: {0} → {1}",
+      "Uitgeschakelde afhankelijkheid: {0} → {1}",
+      "Вимкнена залежність: {0} → {1}"
     ],
     [
       "Conflicto declarado: {0} → {1}",
@@ -1676,7 +2526,12 @@
       "Объявленный конфликт: {0} → {1}",
       "宣言された競合: {0} → {1}",
       "تعارض معلن: {0} → {1}",
-      "声明的冲突：{0} → {1}"
+      "声明的冲突：{0} → {1}",
+      "Zgłoszony konflikt: {0} → {1}",
+      "Belirtilen çakışma: {0} → {1}",
+      "명시된 충돌: {0} → {1}",
+      "Opgegeven conflict: {0} → {1}",
+      "Заявлений конфлікт: {0} → {1}"
     ],
     [
       "Sin verificar: {0}",
@@ -1688,7 +2543,12 @@
       "Не проверено: {0}",
       "未確認: {0}",
       "لم يتم التحقق: {0}",
-      "未验证：{0}"
+      "未验证：{0}",
+      "Nie zweryfikowano: {0}",
+      "Doğrulamadı: {0}",
+      "확인되지 않은: {0}",
+      "Niet geverifieerd: {0}",
+      "Не перевірено: {0}"
     ],
     [
       "Este mod está declarado solo para servidor",
@@ -1700,7 +2560,12 @@
       "Этот мод предназначен только для сервера",
       "このModはサーバー専用です",
       "هذا التعديل مخصص للخادم فقط",
-      "此模组声明为仅服务端"
+      "此模组声明为仅服务端",
+      "Ten mod działa tylko na serwerze",
+      "Bu mod yalnızca sunucu için tasarlanmış",
+      "이 모드는 서버 전용입니다",
+      "Deze mod is alleen voor servers bedoeld",
+      "Цей мод призначено лише для сервера"
     ],
     [
       "{0} errores · {1} sin verificar / avisos",
@@ -1712,7 +2577,12 @@
       "{0} ошибок · {1} не проверено / предупреждений",
       "エラー {0} · 未確認／警告 {1}",
       "{0} أخطاء · {1} غير متحقق / تحذيرات",
-      "{0} 个错误 · {1} 个未验证／警告"
+      "{0} 个错误 · {1} 个未验证／警告",
+      "Błędy: {0} · Ostrzeżenia i niesprawdzone: {1}",
+      "{0} hata · {1} doğrulanmamış öğe veya uyarı",
+      "오류 {0}개 · 미확인 또는 경고 {1}개",
+      "Fouten: {0} · Niet gecontroleerd of waarschuwingen: {1}",
+      "Помилок: {0} · Неперевірених або попереджень: {1}"
     ],
     [
       "Sin resultados",
@@ -1724,7 +2594,12 @@
       "Нет результатов",
       "結果なし",
       "لا توجد نتائج",
-      "无结果"
+      "无结果",
+      "Brak wyników",
+      "Sonuç yok",
+      "검색 결과 없음",
+      "Geen resultaten",
+      "Нічого не знайдено"
     ],
     [
       "Mostrar",
@@ -1736,7 +2611,12 @@
       "Показать",
       "表示",
       "عرض",
-      "显示"
+      "显示",
+      "Pokaż",
+      "Göster",
+      "표시",
+      "Tonen",
+      "Показати"
     ],
     [
       "Solo estos mods",
@@ -1748,7 +2628,12 @@
       "Только эти моды",
       "これらのModのみ",
       "هذه التعديلات فقط",
-      "仅这些模组"
+      "仅这些模组",
+      "Tylko te mody",
+      "Yalnızca bu modlar",
+      "이 모드만",
+      "Alleen deze mods",
+      "Лише ці моди"
     ],
     [
       "Seleccionar afectados",
@@ -1760,7 +2645,12 @@
       "Выбрать затронутые моды",
       "該当Modを選択",
       "تحديد التعديلات المتأثرة",
-      "选择受影响的模组"
+      "选择受影响的模组",
+      "Wybierz mody z problemami",
+      "Etkilenen modları seç",
+      "영향을 받는 모드 선택",
+      "Betrokken mods selecteren",
+      "Вибрати моди з проблемами"
     ],
     [
       "El anfitrión ha cerrado la sala. Te has desconectado del mundo.",
@@ -1772,7 +2662,12 @@
       "Хозяин закрыл комнату. Вы отключены от мира.",
       "ホストがルームを閉じました。ワールドから切断されました。",
       "أغلق المضيف الغرفة. تم قطع اتصالك بالعالم.",
-      "房主已关闭房间。你已断开与世界的连接。"
+      "房主已关闭房间。你已断开与世界的连接。",
+      "Gospodarz zamknął pokój. Połączenie ze światem zostało zakończone.",
+      "Oda sahibi odayı kapattı. Dünyayla bağlantın kesildi.",
+      "호스트가 방을 닫아 월드와의 연결이 끊겼습니다.",
+      "De host heeft de kamer gesloten. De verbinding met de wereld is verbroken.",
+      "Власник закрив кімнату. З’єднання зі світом розірвано."
     ],
     [
       "La sala se ha cerrado.",
@@ -1784,7 +2679,12 @@
       "Комната закрыта.",
       "ルームが閉じました。",
       "تم إغلاق الغرفة.",
-      "房间已关闭。"
+      "房间已关闭。",
+      "Pokój jest zamknięty.",
+      "Oda kapalı.",
+      "방은 닫혀있다.",
+      "De kamer is gesloten.",
+      "Кімната закрита."
     ],
     [
       "La voz de Battly no ha respondido. Reintenta cuando se recupere la conexión con la sala.",
@@ -1796,7 +2696,12 @@
       "Голосовой чат Battly не ответил. Повторите попытку после восстановления соединения с комнатой.",
       "Battlyのボイスチャットが応答しません。ルームへの接続が復旧したら再試行してください。",
       "لم تستجب خدمة الصوت في Battly. حاول مجددًا عند استعادة الاتصال بالغرفة.",
-      "Battly语音未响应。房间连接恢复后请重试。"
+      "Battly语音未响应。房间连接恢复后请重试。",
+      "Czat głosowy Battly nie odpowiada. Spróbuj ponownie po przywróceniu połączenia z pokojem.",
+      "Battly sesli sohbeti yanıt vermedi. Oda bağlantısı yeniden kurulduğunda tekrar dene.",
+      "Battly 음성 채팅이 응답하지 않습니다. 방에 다시 연결되면 다시 시도하세요.",
+      "De spraakchat van Battly reageert niet. Probeer het opnieuw zodra de verbinding met de kamer is hersteld.",
+      "Голосовий чат Battly не відповідає. Спробуйте ще раз після відновлення зв’язку з кімнатою."
     ],
     [
       "Este subdominio ya está en uso. Elige otro.",
@@ -1808,7 +2713,12 @@
       "Этот поддомен уже занят. Выберите другой.",
       "このサブドメインは既に使用されています。別の名前を選んでください。",
       "هذا النطاق الفرعي مستخدم بالفعل. اختر اسمًا آخر.",
-      "此子域名已被使用，请选择其他名称。"
+      "此子域名已被使用，请选择其他名称。",
+      "Ta subdomena jest już zajęta. Wybierz inną.",
+      "Bu alt alan adı zaten kullanılıyor. Başka bir tane seç.",
+      "이미 사용 중인 하위 도메인입니다. 다른 이름을 선택하세요.",
+      "Dit subdomein is al in gebruik. Kies een ander.",
+      "Цей піддомен уже зайнятий. Виберіть інший."
     ],
     [
       "parche {0}",
@@ -1820,7 +2730,12 @@
       "патч {0}",
       "パッチ {0}",
       "التصحيح {0}",
-      "补丁 {0}"
+      "补丁 {0}",
+      "poprawka {0}",
+      "{0}. yama",
+      "패치 {0}",
+      "patch {0}",
+      "патч {0}"
     ]
   ]
 }

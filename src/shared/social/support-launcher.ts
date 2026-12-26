@@ -1,4 +1,4 @@
-export const supportPanels = ['home', 'mods', 'news', 'servers', 'instances', 'downloads'] as const;
+export const supportPanels = ['home', 'mods', 'news', 'servers', 'instances', 'downloads', 'social', 'accounts', 'worlds', 'music', 'play'] as const;
 export type SupportPanel = typeof supportPanels[number];
 export type SupportLauncherPointer = { pointer: 'click' | 'scroll'; frame: number; x: number; y: number; delta?: number };
 export type SupportLauncherAction = SupportPanel | 'next-news' | 'previous-news' | 'next-mods' | 'previous-mods' | 'close-mod' | 'back-downloads' | { mod: string } | { catalog: string } | SupportLauncherPointer;
@@ -28,6 +28,6 @@ export function supportLauncherAction(value: unknown): value is SupportLauncherA
   if (value && typeof value === 'object' && 'catalog' in value) {
     return typeof value.catalog === 'string' && value.catalog.trim().length > 0 && value.catalog.length <= 120;
   }
-  return value === 'back-downloads' || value === 'close-mod' || value === 'next-news' || value === 'previous-news' || value === 'next-mods' || value === 'previous-mods' || supportPanel(value);
+  return value === 'back-downloads' || value === 'close-mod' || value === 'next-news' || value === 'previous-news' || value === 'next-mods' || value === 'previous-mods' || (supportPanel(value) && value !== 'play' && value !== 'music');
 }
 export type SupportMirrorCommand = { id: string; type: 'start' | 'stop' | 'navigate' | 'inspect'; action?: SupportLauncherAction; request?: string; panel?: SupportPanel };
