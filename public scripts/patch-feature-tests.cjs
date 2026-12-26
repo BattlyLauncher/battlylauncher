@@ -87,8 +87,7 @@ if (process.argv.includes('--electron')) {
     }
   }
 } else {
-  // The live Windows lock probe has a strict three-second deadline. Run it
-  // before the suites that start simultaneous game and network fixtures.
+  // Keep the live Windows lock probe isolated from game and network fixtures.
   test(['windows-file-holders']);
   test(suites);
 }

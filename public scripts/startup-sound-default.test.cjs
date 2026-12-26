@@ -41,7 +41,7 @@ test('Battly Boost mutes the intro without changing the saved sound preference',
 
 test('a free account can select a built-in theme sound and save its volume', async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'battly-theme-sound-'));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  t.after(() => fs.rm(directory, { recursive: true, force: true, maxRetries: 3 }));
   const file = path.join(directory, 'profile.json');
   await fs.writeFile(file, '{}');
   const store = new SettingsStore(file);
@@ -96,7 +96,7 @@ test('a free account can select a built-in theme sound and save its volume', asy
 
 test('click volume is independent of startup volume and survives reopening the profile', async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'battly-click-volume-'));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  t.after(() => fs.rm(directory, { recursive: true, force: true, maxRetries: 3 }));
   const file = path.join(directory, 'profile.json');
   await fs.writeFile(file, '{}');
   const store = new SettingsStore(file);

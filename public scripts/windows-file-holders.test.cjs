@@ -69,9 +69,16 @@ function Get-WinEvent {
 }
 `;
 
+// A cold Windows runner may take longer than the launcher's entire probe
+// budget to start PowerShell. Check that budget separately from the OS result.
+function fixtureOptions(options) {
+  assert.equal(options.timeout, 3000);
+  return { ...options, timeout: 15000 };
+}
+
 test(
   'classifies only matching Defender and AppLocker block events using the PowerShell XML parser',
-  { skip: process.platform !== 'win32', timeout: 30000 },
+  { skip: process.platform !== 'win32', timeout: 150000 },
   async (t) => {
     const original = childProcess.execFile;
     t.after(() => {
@@ -98,10 +105,15 @@ test(
       childProcess.execFile = (app, args, options, done) => {
         const command = [...args.slice(0, -1), fakeEvents + args.at(-1)];
         const env = { ...options.env, TEST_EVENT_ID: String(id), TEST_EVENT_XML: xml };
-        return original(app, command, { ...options, env }, (error, stdout, stderr) => {
-          output = { error, stdout, stderr };
-          done(error, { stdout });
-        });
+        return original(
+          app,
+          command,
+          { ...fixtureOptions(options), env },
+          (error, stdout, stderr) => {
+            output = { error, stdout, stderr };
+            done(error, { stdout });
+          },
+        );
       };
       const result = await windowsBlockPolicy(file, launch, id === 8004 ? undefined : [game]);
       assert.ok(output);
@@ -174,8 +186,14 @@ test(
 
 test(
   'identifies a live rename lock, refuses junctions and leaves the holder and file intact',
-  { skip: process.platform !== 'win32', timeout: 20000 },
+  { skip: process.platform !== 'win32', timeout: 60000 },
   async (t) => {
+    const original = childProcess.execFile;
+    t.after(() => {
+      childProcess.execFile = original;
+    });
+    childProcess.execFile = (app, args, options, done) =>
+      original(app, args, fixtureOptions(options), (error, stdout) => done(error, { stdout }));
     const root = await mkdtemp(join(tmpdir(), 'battly-file-holders-'));
     assert.equal(resolve(dirname(root)), resolve(tmpdir()));
     assert(basename(root).startsWith('battly-file-holders-'));

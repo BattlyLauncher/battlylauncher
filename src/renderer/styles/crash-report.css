@@ -674,6 +674,15 @@ dialog.crash-report-modal {
   .cr-advice {
     padding: 21px 0;
   }
+  @media (min-width: 741px) and (max-height: 610px) {
+    .cr-advice {
+      padding-block: 16px;
+    }
+    .cr-row.cr-mod,
+    .cr-bypass {
+      padding-block: 12px;
+    }
+  }
   .cr-advice p {
     max-width: unset;
     color: #d0ddee;
