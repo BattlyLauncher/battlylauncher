@@ -254,6 +254,14 @@ export class InstanceStore {
     return this.#instanceDirectory(id);
   }
 
+  /** One pass over installed instances, without loading icons or exposing paths to the renderer. */
+  async contentDirectoriesInternal(): Promise<string[]> {
+    await this.#writeQueue;
+    return (await this.#directories())
+      .slice(0, maximumInstances)
+      .map(({ root, name }) => join(root, name));
+  }
+
   create(value: unknown, populate?: (staging: string) => Promise<void>): Promise<InstanceSummary> {
     const draft = normalizeInstanceDraft(value);
     return this.#enqueue(() => this.#create(draft, populate));

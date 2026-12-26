@@ -57,6 +57,12 @@ export interface ModInstallRequest {
   readonly destinationInstanceId?: string;
   readonly destinationServerId?: string;
   readonly destinationWorld?: string;
+  /** Opt in to JAR dependencies of a resource pack for this instance's loader. */
+  readonly packModLoader?: string;
+}
+
+export function supportsPackModLoader(loader: string): boolean {
+  return ['fabric', 'forge', 'neoforge', 'quilt'].includes(loader);
 }
 
 export interface ModProjectDependencySummary {
@@ -338,6 +344,7 @@ export function normalizeModInstallRequest(value: unknown): ModInstallRequest {
           'destinationInstanceId',
           'destinationServerId',
           'destinationWorld',
+          'packModLoader',
         ].includes(key),
     )
   ) {
@@ -360,6 +367,16 @@ export function normalizeModInstallRequest(value: unknown): ModInstallRequest {
       ? undefined
       : boundedIdentifier(own(source, 'destinationServerId'), 'destination server id');
   const world = own(source, 'destinationWorld');
+  const packModLoader = own(source, 'packModLoader');
+  if (
+    packModLoader !== undefined &&
+    (projectType !== 'resourcepack' ||
+      !destinationInstanceId ||
+      typeof packModLoader !== 'string' ||
+      !supportsPackModLoader(packModLoader))
+  ) {
+    throw new TypeError('Invalid Minecraft loader');
+  }
   if (
     world !== undefined &&
     (projectType !== 'datapack' ||
@@ -391,5 +408,6 @@ export function normalizeModInstallRequest(value: unknown): ModInstallRequest {
     destinationInstanceId,
     destinationServerId,
     ...(typeof world === 'string' ? { destinationWorld: world } : {}),
+    ...(typeof packModLoader === 'string' ? { packModLoader } : {}),
   };
 }

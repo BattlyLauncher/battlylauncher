@@ -1114,6 +1114,8 @@
     "versionConflicts": "Conflitos de versão",
     "loaderMismatches": "Incompatibilidades do carregador",
     "modRequires": "{mod} requer {dependency}",
+    "includePackMods": "Instalar também os mods necessários compatíveis com {0}",
+    "packRequires": "Ativa {0} para usares este pacote.",
     "modIncompatibleWith": "{mod} não é compatível com {conflict}",
     "modNeedsVersion": "{mod} precisa de Minecraft {version}",
     "modNeedsLoader": "{mod} precisa de {loader}",
@@ -7944,7 +7946,20 @@
     "text1521": "Conta Battly desassociada.",
     "text1522": "Battly Lite",
     "text1523": "Ornithe",
-    "text1524": "Permitir que o suporte crie este ficheiro de configuração?"
+    "text1524": "Permitir que o suporte crie este ficheiro de configuração?",
+    "text1525": "Com o Battly Mods",
+    "text1526": "Ao criares uma instância, o Battly procura estes ficheiros no teu computador e usa a tua conta Battly para transferir automaticamente os que faltarem.",
+    "text1527": "Baixe este arquivo do CurseForge",
+    "text1528": "Salve o arquivo em Downloads. O Battly vai verificá-lo e continuar automaticamente. Se salvou em outra pasta, selecione o arquivo.",
+    "text1529": "Abrir CurseForge",
+    "text1530": "Escolher arquivo…",
+    "text1531": "Não foi possível abrir o CurseForge. Tente novamente.",
+    "text1532": "Escolha o arquivo indicado nesta janela.",
+    "text1533": "O arquivo não corresponde ao da sala. Escolha a versão indicada no CurseForge.",
+    "text1534": "Não foi possível verificar o arquivo.",
+    "text1535": "Copiar endereço",
+    "text1536": "Se o Minecraft ficar no menu, copie este endereço e cole em Multijogador → Conexão direta.",
+    "text1537": "Copiado para a área de transferência."
   },
   "startupUpdates": {
     "text1": "Preparando o Battly",
@@ -8219,7 +8234,7 @@
     "oneWorld": "Abra apenas um mundo em LAN e compartilhe-o novamente a partir dessa partida.",
     "saveFailed": "O servidor não salvou a lista de arquivos. Crie a sala novamente.",
     "catalogUnavailable": "Não foi possível consultar o catálogo para “{0}”. Tente novamente em alguns minutos.",
-    "noDownload": "Não há download público para “{0}”. Substitua ou remova o arquivo antes de compartilhar o mundo.",
+    "noDownload": "Esta versão do Worlds precisa de um download direto de “{0}”. Reinstalar o arquivo não resolve o problema.",
     "gameChanged": "A partida mudou. Feche a sala e abra o mundo em LAN novamente.",
     "scanning": "Verificando mods e pacotes de recursos…",
     "resolving": "Buscando downloads compatíveis…",
@@ -8227,6 +8242,7 @@
     "sharing": "Os convidados poderão baixar seus mods e pacotes de recursos pelo Modrinth e pelo CurseForge.",
     "failed": "Não foi possível compartilhar o mundo",
     "keepOpen": "Mantenha o mundo aberto em LAN enquanto o Battly verifica os arquivos.",
-    "connecting": "Conectando à sala"
+    "connecting": "Conectando à sala",
+    "unknownFile": "O Worlds não conseguiu verificar “{0}” no Modrinth nem no CurseForge. Confira se é o arquivo original do modpack."
   }
 }

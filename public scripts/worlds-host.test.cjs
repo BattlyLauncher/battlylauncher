@@ -75,6 +75,7 @@ test('PC sends only hashes and pack metadata for the active game; no paths or fi
   assert.equal(rooms[0].version, 'fabric-loader-0.16.10-1.21.1');
   const inventory = rooms[0].sharedContent;
   assert.equal(inventory.version, 1);
+  assert.equal(inventory.manualDownloads, true);
   assert.equal(inventory.files.length, 1);
   assert.deepEqual(Object.keys(inventory.files[0]).sort(), [
     'enabled',
@@ -124,7 +125,8 @@ for (const status of [422, 503]) {
     const room = await poll();
     assert.equal(room.state, 'error');
     assert.match(room.message, /private-name\.jar/);
-    assert.match(room.message, status === 503 ? /catálogo/ : /descarga pública/);
+    assert.match(room.message, status === 503 ? /catálogo/ : /descarga directa/);
+    assert.doesNotMatch(room.message, /Sustitúyelo|quítalo/);
   });
 }
 
@@ -138,8 +140,37 @@ test('a mod filename that looks like a network failure keeps the actual catalog 
   await start();
   const room = await poll();
   assert.equal(room.state, 'error');
-  assert.match(room.message, /descarga pública para «timeout\.jar»/);
+  assert.match(room.message, /descarga directa para «timeout\.jar»/);
 });
+
+test('a legacy API cannot distinguish a restricted download from an unknown mod', async (t) => {
+  const { start, poll } = await setup(
+    t,
+    () => Response.json({ fileIndex: 0, message: 'No exact public download' }, { status: 422 }),
+    false,
+    'c2me_betterlight-1.0.2-all.jar',
+  );
+  await start();
+  const room = await poll();
+  assert.match(room.message, /descarga directa para «c2me_betterlight-1\.0\.2-all\.jar»/);
+  assert.match(room.message, /Reinstalar el archivo no/);
+  assert.doesNotMatch(room.message, /Sustitúyelo|quítalo/);
+});
+
+for (const [status, code, message] of [
+  [422, 'WORLDS_FILE_NOT_VERIFIED', /Modrinth ni en CurseForge/],
+  [400, undefined, /Comprueba el archivo/],
+]) {
+  test('an unverifiable file gets a specific message for HTTP ' + status, async (t) => {
+    const { start, poll } = await setup(t, () => Response.json({ fileIndex: 0, code }, { status }));
+    await start();
+    const room = await poll();
+    assert.equal(room.state, 'error');
+    assert.match(room.message, /private-name\.jar/);
+    assert.match(room.message, message);
+    assert.doesNotMatch(room.message, /descarga directa|Sustitúyelo|quítalo/);
+  });
+}
 
 test('the overlay and native Battly Client use the same game version when hosting', async (t) => {
   const { game, service, poll, rooms } = await setup(t);

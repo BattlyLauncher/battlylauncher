@@ -12,10 +12,10 @@
     "type": "patch",
     "channel": "stable",
     "repository": "BattlyLauncher/battlylauncher",
-    "notes": "- Prueba los cosméticos en tu skin antes de comprarlos y guarda tus favoritos para encontrarlos luego.\n- Baila con tus amigos en Minecraft. Puedes unirte a un emote de grupo aunque no lo tengas en tu colección.\n- Cuando se active el historial de Battly Coins, podrás consultar tus compras, abonos y recompensas de Battly+.\n- Si falla la actualización de un mod, Battly recupera los archivos anteriores. También puedes deshacer una reparación desde el historial.\n- Corregido un fallo que impedía instalar mods compatibles con varios loaders, como Zoomify. Battly ahora descarga solo las dependencias del loader que elijas.\n- El informe de errores te indica qué mod falla y cómo solucionarlo. Si el problema es gráfico, puedes buscar el controlador adecuado o desactivar Sodium.\n- Las descargas se reintentan si se corta la conexión. Ahora puedes cancelarlas sin que aparezca un aviso de error.\n- Battly Worlds te muestra los mods y paquetes de recursos que necesitas antes de entrar al mundo. Battly Servers comparte servidores con Battly Tunnel.\n- Battly renueva la sesión de Microsoft al abrirse y antes de jugar a Horizon si ha caducado.\n- Corregidos los fallos al cargar perfiles y al mostrar la versión de Minecraft de tus amigos.\n- Sigue el progreso de la actualización en la barra superior y pulsa «Reiniciar ahora» cuando termine.\n- Ya puedes usar Battly en polaco, turco, coreano, neerlandés y ucraniano.",
+    "notes": "- Ya puedes compartir tu mundo en Battly Worlds aunque algún mod de CurseForge no tenga enlace de descarga directa.\n- Si creas una instancia para entrar, Battly reutiliza los archivos que coinciden con los del anfitrión. Battly Mods usa tu cuenta de Battly para descargar automáticamente los que falten.\n- Si la descarga falla, abre la página del archivo en CurseForge desde Battly y guárdalo en Descargas. Battly lo comprueba y sigue con la instalación.\n- Ya puedes descargar paquetes de recursos como Translations for Sodium aunque te falte el mod. Si hay una versión compatible, puedes instalar el mod junto con el paquete.",
     "baseTag": "v3.1.2",
-    "build": 3,
-    "patchVersion": "3.1.2-patch3"
+    "build": 4,
+    "patchVersion": "3.1.2-patch4"
   },
   "engines": {
     "node": ">=22.13.0"

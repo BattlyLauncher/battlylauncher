@@ -9,6 +9,11 @@ const sockets = require('socket.io-client');
 const { BattlyWorldsService } = require('../dist/main/social/battly-worlds-service');
 const { joinWorldsForSupport } = require('../dist/main/social/worlds-support-join');
 const { InstanceStore } = require('../dist/main/minecraft/instance-store');
+const { CurseForgeModpackInstaller } = require('../dist/main/mods/curseforge-modpack-installer');
+const {
+  authenticatedCatalogFetch,
+  battlyCatalogBase,
+} = require('../dist/main/mods/battly-catalog-transport');
 
 const guest = { username: 'guest', token: 'test-only' };
 const payload = Buffer.from('mod content');
@@ -24,7 +29,7 @@ const mod = {
 };
 const draft = { name: 'Local', version: '1.21.1', loader: 'fabric', loaderVersion: '0.16.10' };
 
-async function fixture(t) {
+async function fixture(t, catalog) {
   const root = await mkdtemp(join(tmpdir(), 'battly-worlds-guest-'));
   const instances = join(root, 'instances');
   const store = new InstanceStore(instances, join(root, 'archive'));
@@ -42,6 +47,11 @@ async function fixture(t) {
   );
   t.mock.method(globalThis, 'fetch', async (input, init) => {
     const url = new URL(input);
+    if (catalog && url.href.startsWith(battlyCatalogBase().href)) {
+      assert.equal(init.redirect, 'error');
+      assert.equal(init.headers.get('Authorization'), 'Bearer ' + guest.token);
+      return catalog(url, init);
+    }
     if (url.href === mod.url) return download(init);
     if (url.pathname.endsWith('/nodes')) {
       return Response.json([{ url: 'tcp://worlds.battlylauncher.com:1234' }]);
@@ -63,7 +73,19 @@ async function fixture(t) {
     stop: async () => {},
     request: async () => ({ state: 'guest-ok', url: '127.0.0.1:25565' }),
   };
-  const service = new BattlyWorldsService(runtime);
+  const downloads = join(root, 'downloads');
+  await mkdir(downloads);
+  const service = new BattlyWorldsService(runtime, undefined, undefined, {
+    downloads,
+    contentRoot: () => root,
+    curseForge:
+      catalog &&
+      (() =>
+        new CurseForgeModpackInstaller(instances, {
+          apiBaseUrl: new URL('curseforge/', battlyCatalogBase()).href,
+          fetchImplementation: authenticatedCatalogFetch(async () => guest.token, false, 0),
+        })),
+  });
   t.after(async () => {
     await service.stop();
     await rm(root, { force: true, recursive: true });
@@ -78,14 +100,326 @@ async function fixture(t) {
     assert.equal(snapshot.address, '127.0.0.1:25565');
     return snapshot;
   }
-  return { service, store, instances, id, room, enter, runtime, lookups, download };
+  return {
+    service,
+    store,
+    instances,
+    id,
+    room,
+    enter,
+    runtime,
+    lookups,
+    download,
+    downloads,
+    root,
+  };
 }
+
+const manualPayload = Buffer.from('local test file');
+const restricted = {
+  kind: 'mod',
+  name: 'c2me_betterlight-1.0.2-all.jar',
+  size: manualPayload.length,
+  provider: 'curseforge',
+  enabled: false,
+  manual: true,
+  fileId: 10555676,
+  projectId: 1771166,
+  slug: 'c2me-better-light-add-on',
+  digest: createHash('sha1').update(manualPayload).digest('hex'),
+  sha256: createHash('sha256').update(manualPayload).digest('hex'),
+};
+async function restrictedRoom(t, catalog, file = restricted) {
+  const fx = await fixture(t, catalog);
+  const { room, service, enter, id } = fx;
+  room.sharedContent = { version: 2, id, files: [mod, file] };
+  const waiting = Promise.withResolvers();
+  service.subscribe((event) => {
+    if (event.type === 'content-manual') waiting.resolve(event);
+  });
+  await enter();
+  // The download watcher must see real file-system changes after joining the fake room.
+  t.mock.timers.reset();
+  return { ...fx, waiting: waiting.promise };
+}
+
+function catalogFile(file = restricted, changes = {}) {
+  return Response.json({
+    data: {
+      data: {
+        id: file.fileId,
+        modId: file.projectId,
+        fileName: file.name,
+        fileLength: file.size,
+        hashes: [{ algo: 1, value: file.digest }],
+        downloadUrl: null,
+        ...changes,
+      },
+    },
+  });
+}
+
+for (const file of [
+  restricted,
+  { ...restricted, name: 'A resource pack.zip', kind: 'pack', enabled: true, fileId: 3000002 },
+]) {
+  test(
+    'a fresh guest downloads a CurseForge ' + file.kind + ' through Battly Mods without a browser',
+    async (t) => {
+      const calls = [];
+      const catalog = async (url) => {
+        calls.push(url.pathname);
+        if (url.pathname.endsWith('/file')) {
+          const path =
+            file.kind === 'mod'
+              ? '10555/676/c2me_betterlight-1.0.2-all.jar'
+              : '3000/2/A%20resource%20pack.zip';
+          assert.equal(
+            url.searchParams.get('url'),
+            'https://mediafilez.forgecdn.net/files/' + path,
+          );
+          return new Response(manualPayload);
+        }
+        return catalogFile(file);
+      };
+      const { service, store, id, downloads, download } = await restrictedRoom(t, catalog, file);
+      const progress = [];
+      service.subscribe((event) => {
+        if (event.type === 'content-manual') assert.fail('Unexpected manual download');
+        if (event.type === 'content-progress') progress.push(event.completed);
+      });
+      const created = await service.prepareGuestInstance(
+        guest,
+        id,
+        null,
+        store,
+        AbortSignal.timeout(6000),
+      );
+      assert.deepEqual(calls, [
+        '/mods/catalog/curseforge/mod/' + file.projectId + '/file/' + file.fileId,
+        '/mods/catalog/file',
+      ]);
+      assert.deepEqual(progress, [1, 2]);
+      assert.deepEqual(await readdir(downloads), []);
+      assert.equal(download.mock.callCount(), 1);
+      assert.equal(download.mock.calls[0].arguments[0].headers, undefined);
+      assert.equal(
+        (await service.prepareGuestInstance(guest, id, created.id, store)).id,
+        created.id,
+      );
+      assert.equal(calls.length, 2);
+    },
+  );
+}
+
+test('a verified browser download takes precedence over another catalog request', async (t) => {
+  const catalog = t.mock.fn();
+  const { service, store, downloads, id } = await restrictedRoom(t, catalog);
+  await writeFile(join(downloads, restricted.name), manualPayload);
+  await service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(6000));
+  assert.equal(catalog.mock.callCount(), 0);
+});
+
+test('a missing catalog file falls back to the exact manual download and resumes', async (t) => {
+  const catalog = t.mock.fn(async () => new Response(null, { status: 404 }));
+  const { service, store, waiting, downloads, id } = await restrictedRoom(t, catalog);
+  const result = service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(6000));
+  assert.equal((await waiting).name, restricted.name);
+  assert.equal(catalog.mock.callCount(), 1);
+  await writeFile(join(downloads, restricted.name), manualPayload);
+  const created = await result;
+  assert.equal((await service.prepareGuestInstance(guest, id, created.id, store)).id, created.id);
+});
+
+test('a transient file failure retries the transfer without repeating metadata or requesting a browser', async (t) => {
+  let requests = 0;
+  const catalog = t.mock.fn(async (url) => {
+    if (!url.pathname.endsWith('/file')) return catalogFile();
+    return ++requests === 1 ? new Response(null, { status: 503 }) : new Response(manualPayload);
+  });
+  const { service, store, id } = await restrictedRoom(t, catalog);
+  await service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(6000));
+  assert.equal(requests, 2);
+  assert.equal(catalog.mock.callCount(), 3);
+  assert.equal((await store.list()).length, 1);
+});
+
+test('a corrupted CurseForge download cannot trigger a manual prompt or leave a partial instance', async (t) => {
+  const catalog = async (url) =>
+    url.pathname.endsWith('/file')
+      ? new Response(Buffer.alloc(manualPayload.length))
+      : catalogFile();
+  const { service, store, id } = await restrictedRoom(t, catalog);
+  await assert.rejects(
+    service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(5000)),
+    /integrity/,
+  );
+  assert.deepEqual(await store.list(), []);
+});
+
+for (const [label, changes] of [
+  ['different project', { modId: 1 }],
+  ['different version', { id: 2 }],
+  ['wrong size', { fileLength: restricted.size + 1 }],
+  ['wrong SHA-1', { hashes: [{ algo: 1, value: 'a'.repeat(40) }] }],
+  ['wrong type', { fileName: 'mod.zip' }],
+  ['unknown CDN', { downloadUrl: 'https://example.test/mod.jar' }],
+]) {
+  test('Worlds rejects CurseForge metadata before downloading for ' + label, async (t) => {
+    const catalog = t.mock.fn(async () => catalogFile(restricted, changes));
+    const { service, store, id } = await restrictedRoom(t, catalog);
+    await assert.rejects(
+      service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(5000)),
+      /CurseForge/,
+    );
+    assert.equal(catalog.mock.callCount(), 1);
+    assert.deepEqual(await store.list(), []);
+  });
+}
+
+test('an authentic catalog file with the wrong room SHA-256 cannot enter an instance', async (t) => {
+  const catalog = async (url) =>
+    url.pathname.endsWith('/file') ? new Response(manualPayload) : catalogFile();
+  const { service, store, id } = await restrictedRoom(t, catalog, {
+    ...restricted,
+    sha256: 'a'.repeat(64),
+  });
+  await assert.rejects(
+    service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(5000)),
+    /no coinciden/,
+  );
+  assert.deepEqual(await store.list(), []);
+});
+
+test('leaving during the Battly Mods download aborts the request without opening the picker', async (t) => {
+  const started = Promise.withResolvers();
+  const catalog = async (url, { signal }) => {
+    if (!url.pathname.endsWith('/file')) return catalogFile();
+    started.resolve();
+    return new Promise((_, reject) =>
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+    );
+  };
+  const { service, store, id } = await restrictedRoom(t, catalog);
+  service.subscribe((event) => {
+    if (event.type === 'content-manual') assert.fail('Unexpected manual download');
+  });
+  const result = assert.rejects(
+    service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(5000)),
+    { name: 'AbortError' },
+  );
+  await started.promise;
+  await service.leaveRoom();
+  await result;
+  assert.deepEqual(await store.list(), []);
+});
+
+test('a guest verifies installed files, including restricted mods, before opening any browser', async (t) => {
+  const catalog = t.mock.fn();
+  const { store, service, id, root, download } = await restrictedRoom(t, catalog);
+  const old = await store.create(draft);
+  const mods = join(await store.directoryPathInternal(old.id), 'mods');
+  await mkdir(mods);
+  await writeFile(join(mods, 'another-name.jar'), manualPayload);
+  await mkdir(join(root, 'mods'));
+  await writeFile(join(root, 'mods', 'global.jar'), payload);
+  const picker = t.mock.fn();
+  const progress = [];
+  service.subscribe((event) => {
+    if (event.type === 'content-manual') picker();
+    if (event.type === 'content-progress') progress.push(event.completed);
+  });
+  const created = await service.prepareGuestInstance(
+    guest,
+    id,
+    null,
+    store,
+    AbortSignal.timeout(5000),
+  );
+  assert.notEqual(created.id, old.id);
+  assert.equal(picker.mock.callCount(), 0);
+  assert.equal(catalog.mock.callCount(), 0);
+  assert.deepEqual(progress, [1, 2]);
+  assert.equal(download.mock.callCount(), 0);
+  await writeFile(join(mods, 'another-name.jar'), 'changed');
+  assert.equal((await service.prepareGuestInstance(guest, id, created.id, store)).id, created.id);
+  assert.deepEqual(await readdir(mods), ['another-name.jar']);
+});
+
+test('manual transfer opens the exact file page, ignores partial and corrupt downloads and resumes', async (t) => {
+  const { service, store, id, waiting, downloads, download } = await restrictedRoom(t);
+  assert.deepEqual(service.guestFiles(guest, id)[1], {
+    manual: true,
+    kind: 'mod',
+    provider: 'curseforge',
+    size: restricted.size,
+    name: restricted.name,
+  });
+  await writeFile(join(downloads, restricted.name), Buffer.alloc(manualPayload.length));
+  await writeFile(join(downloads, restricted.name + '.part'), manualPayload);
+  const progress = [];
+  service.subscribe((event) => {
+    if (event.type === 'content-progress') progress.push(event.completed);
+  });
+  const result = service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(6000));
+  const event = await waiting;
+  assert.equal(event.index, 1);
+  const open = t.mock.fn(async () => {});
+  const picker = { open, select: async () => join(downloads, restricted.name) };
+  await assert.rejects(service.manualFile(guest, id, 0, 'open', picker), /sala cambió/);
+  await assert.rejects(
+    service.manualFile({ ...guest, token: 'wrong' }, id, 1, 'open', picker),
+    /sala cambió/,
+  );
+  await assert.rejects(service.manualFile(guest, id, 1, 'https://example.test', picker));
+  await service.manualFile(guest, id, 1, 'open', picker);
+  assert.equal(open.mock.callCount(), 1);
+  assert.equal(
+    open.mock.calls[0].arguments[0],
+    'https://www.curseforge.com/minecraft/mc-mods/c2me-better-light-add-on/files/10555676',
+  );
+  await assert.rejects(service.manualFile(guest, id, 1, 'select', picker), /no coincide/);
+  assert.deepEqual(await store.list(), []);
+  await writeFile(join(downloads, 'c2me_betterlight-1.0.2-all (1).jar'), manualPayload);
+  const instance = await result;
+  assert.deepEqual(progress, [1, 2]);
+  const dest = join(await store.directoryPathInternal(instance.id), 'mods');
+  assert.deepEqual(await readFile(join(dest, restricted.sha256 + '.jar')), manualPayload);
+  assert.equal(download.mock.callCount(), 1);
+  await assert.rejects(service.manualFile(guest, id, 1, 'open', picker), /sala cambió/);
+});
+
+test('manual selection works outside Downloads and ignores dismissal', async (t) => {
+  const { service, store, id, waiting, root } = await restrictedRoom(t);
+  const path = join(root, 'renamed.jar');
+  await writeFile(path, manualPayload);
+  const result = service.prepareGuestInstance(guest, id, null, store, AbortSignal.timeout(6000));
+  await waiting;
+  await service.manualFile(guest, id, 1, 'select', { select: async () => undefined });
+  await service.manualFile(guest, id, 1, 'select', { select: async () => path });
+  const created = await result;
+  assert.equal((await service.prepareGuestInstance(guest, id, created.id, store)).id, created.id);
+  assert.deepEqual(await readFile(path), manualPayload);
+});
+
+test('leaving during the browser step cancels preparation without reserving the store', async (t) => {
+  const { service, store, waiting, id, download } = await restrictedRoom(t);
+  const result = assert.rejects(service.prepareGuestInstance(guest, id, null, store), {
+    name: 'AbortError',
+  });
+  await waiting;
+  assert.deepEqual(await store.list(), []);
+  await service.leaveRoom();
+  await result;
+  assert.equal(download.mock.callCount(), 0);
+  assert.deepEqual(await store.list(), []);
+});
 
 test('a guest requests the content contract even in a room without shared files', async (t) => {
   const { service, room, enter, lookups, download } = await fixture(t);
   room.sharedContent = null;
   const joined = await enter();
-  assert.deepEqual(lookups, [['GET', '?content=1']]);
+  assert.deepEqual(lookups, [['GET', '?content=1&manual=1']]);
   assert.equal(joined.sharedContentId, undefined);
   assert.throws(() => service.guestFiles(guest, undefined), /sala cambió/);
   assert.equal(download.mock.callCount(), 0);
@@ -104,7 +438,7 @@ test('Remote can prepare the tunnel, then launch only a verified local instance'
   await service.snapshot(guest);
   t.mock.timers.tick(800);
   assert.equal((await connected).state, 'joined');
-  assert.deepEqual(lookups, [['GET', '?content=1']]);
+  assert.deepEqual(lookups, [['GET', '?content=1&manual=1']]);
   assert.equal(launch.mock.callCount(), 0);
   const wrongVersion = await store.create({ ...draft, version: '1.20.1' });
   await assert.rejects(joinRoom(wrongVersion.id), /remote_world_instance_incompatible/);
@@ -148,8 +482,8 @@ test('joining exposes only a preview, then explicit preparation installs in a ne
   assert.deepEqual(progress, [{ type: 'content-progress', id, completed: 1, total: 1 }]);
   assert.equal(download.mock.callCount(), 1);
   assert.deepEqual(lookups, [
-    ['GET', '?content=1'],
-    ['GET', '?content=1'],
+    ['GET', '?content=1&manual=1'],
+    ['GET', '?content=1&manual=1'],
   ]);
 });
 

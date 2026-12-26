@@ -63,7 +63,7 @@ export function modpackNetworkError(
   return new ModpackNetworkError(timeout ? messages.timeout : messages.interrupted, { cause: error });
 }
 
-class CurseForgeResponseError extends Error {
+export class CurseForgeResponseError extends Error {
   constructor(
     message: string,
     readonly status: number,

@@ -21,6 +21,7 @@ const suites = [
   'microsoft-session',
   'mod-catalog-routing',
   'modrinth-dependencies',
+  'resource-pack-install',
   'modpack-deadline',
   'modpack-transfer',
   'profile-background',

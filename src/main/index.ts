@@ -2894,6 +2894,11 @@ function resolveWorldsService(): BattlyWorldsService {
     ),
     join(app.getPath('userData'), 'battlyworlds', 'invitations'),
     activeWorldsGame,
+    {
+      downloads: app.getPath('downloads'),
+      contentRoot: contentRootPath,
+      curseForge: resolveCurseForgeModpackInstaller,
+    },
   );
   void resolveSettingsStore()
     .snapshot()
@@ -5186,6 +5191,24 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     const normalized = normalizeModInstallRequest(request);
     const fromCurseForge = Boolean(curseForgeProjectId(normalized.projectId));
     if (fromCurseForge) {await requireCurseForgeAccount(await usesModrinthOnly());}
+    if (
+      normalized.destinationInstanceId &&
+      (normalized.projectType === 'resourcepack' ||
+        (fromCurseForge && normalized.projectType !== 'modpack'))
+    ) {
+      const store = resolveInstanceStore();
+      const metadata = normalizeInstanceDraft(
+        await store.readInternal(normalized.destinationInstanceId),
+      );
+      const expectedLoader =
+        normalized.projectType === 'mod' ? normalized.loader : normalized.packModLoader;
+      if (
+        metadata.version !== normalized.gameVersion ||
+        (expectedLoader && metadata.loader?.toLowerCase() !== expectedLoader)
+      ) {
+        throw new Error('El mod debe coincidir con la versión y el loader de la instancia.');
+      }
+    }
     if (normalized.projectType === 'datapack') {
       const root = normalized.destinationInstanceId
         ? await resolveInstanceStore().directoryPathInternal(normalized.destinationInstanceId)
@@ -5267,18 +5290,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       }
     }
     if (fromCurseForge) {
-      let root = contentRootPath();
-      if (normalized.destinationInstanceId) {
-        const store = resolveInstanceStore();
-        const metadata = normalizeInstanceDraft(await store.readInternal(normalized.destinationInstanceId));
-        if (
-          metadata.version !== normalized.gameVersion ||
-          (normalized.projectType === 'mod' && metadata.loader?.toLowerCase() !== normalized.loader)
-        ) {
-          throw new Error('El mod debe coincidir con la versión y el loader de la instancia.');
-        }
-        root = await store.directoryPathInternal(normalized.destinationInstanceId);
-      }
+      const root = normalized.destinationInstanceId
+        ? await resolveInstanceStore().directoryPathInternal(normalized.destinationInstanceId)
+        : contentRootPath();
       const assertIdle = (): void => {
         if (otherDirectoryLaunches(Symbol(), root).length) {
           throw new Error('Cierra Minecraft antes de modificar el contenido de esta instancia');
@@ -6181,6 +6195,32 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     assertTrustedSender(event.senderFrame?.url);
     return resolveWorldsService().guestFiles(await selectedBattlyIdentity(), id);
   });
+  ipcMain.handle(
+    desktopChannels.worldsManualFile,
+    async (event, id: unknown, index: unknown, action: unknown) => {
+      assertTrustedSender(event.senderFrame?.url);
+      const owner = mainWindow;
+      if (
+        !owner ||
+        event.sender !== owner.webContents ||
+        event.senderFrame !== event.sender.mainFrame
+      ) {
+        throw new Error('Prepara los archivos desde la ventana principal de Battly.');
+      }
+      return resolveWorldsService().manualFile(await selectedBattlyIdentity(), id, index, action, {
+        open: (url) => shell.openExternal(url),
+        select: async (name, extension) => {
+          const choice = await dialog.showOpenDialog(owner, {
+            title: name,
+            defaultPath: app.getPath('downloads'),
+            properties: ['openFile'],
+            filters: [{ name: 'Minecraft', extensions: [extension] }],
+          });
+          return choice.canceled ? undefined : choice.filePaths[0];
+        },
+      });
+    },
+  );
   ipcMain.handle(desktopChannels.prepareWorldsInstance, async (event, id: unknown, instanceId: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {

@@ -62,6 +62,7 @@ export interface ModrinthVersion {
 }
 
 export interface ModrinthProjectMetadata {
+  readonly projectType?: ModProjectType;
   readonly serverSide?: string;
   readonly body: string;
   readonly categories: readonly string[];
@@ -480,7 +481,9 @@ export class ModrinthClient {
         ? {}
         : objectValue(rawLicenseValue, 'license');
     const licenseId = optionalText(own(rawLicense, 'id'), 'license id', 128) ?? 'unknown';
+    const projectType = own(result, 'project_type') as ModProjectType;
     return {
+      ...(projectTypes.has(projectType) ? { projectType } : {}),
       serverSide: optionalText(own(result, 'server_side'), 'server side', 32) ?? 'unknown',
       body,
       categories: stringArray(own(result, 'categories') ?? [], 'categories', 100),

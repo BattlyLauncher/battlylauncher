@@ -1,21 +1,36 @@
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { lstat, mkdir, readdir } from 'node:fs/promises';
+import { constants, createReadStream, createWriteStream } from 'node:fs';
+import { lstat, mkdir, open, readdir, unlink } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { bypackDownloadUrl, bypackPath } from '../../shared/minecraft/bypack';
 import type { WorldsFilePreview } from '../../shared/social/battly-worlds-contract';
 import { pathExists, readBoundedRegularFile, writeExclusiveAndSync } from '../files/atomic-file';
 import { VerifiedDownloader } from '../mods/verified-download';
 
-interface WorldsFile extends WorldsFilePreview {
-  readonly url: string;
+interface FileMetadata extends WorldsFilePreview {
   readonly sha256: string;
   readonly digest: string;
   readonly enabled: boolean;
 }
 
+export interface ManualWorldsFile extends FileMetadata {
+  readonly manual: true;
+  readonly provider: 'curseforge';
+  readonly projectId: number;
+  readonly fileId: number;
+  readonly slug: string;
+}
+
+interface DirectWorldsFile extends FileMetadata {
+  readonly manual?: never;
+  readonly url: string;
+}
+
+export type WorldsFile = ManualWorldsFile | DirectWorldsFile;
+
 export interface WorldsContent {
-  readonly version: 1;
+  readonly version: 1 | 2;
   readonly id: string;
   readonly files: readonly WorldsFile[];
 }
@@ -24,22 +39,28 @@ function invalid(): never {
   throw new Error('La lista de mods y paquetes de recursos de la sala no es válida.');
 }
 
-function catalogUrl(file: WorldsFile): string {
-  const { url, provider, name, kind } = file;
+function validateName({ name, kind }: FileMetadata): void {
   if (
     typeof name !== 'string' ||
     name.length > 200 ||
     name.startsWith('.') ||
     /[/\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(name) ||
-    !name.toLowerCase().endsWith(kind === 'mod' ? '.jar' : '.zip') ||
-    typeof url !== 'string' ||
-    url.length > 2048 ||
-    /[\\#\p{Cc}]/u.test(url)
+    !name.toLowerCase().endsWith(kind === 'mod' ? '.jar' : '.zip')
   ) {
     invalid();
   }
   try {
     bypackPath(name);
+  } catch {
+    invalid();
+  }
+}
+
+function catalogUrl({ url, provider }: DirectWorldsFile): string {
+  if (typeof url !== 'string' || url.length > 2048 || /[\\#\p{Cc}]/u.test(url)) {
+    invalid();
+  }
+  try {
     const parsed = new URL(bypackDownloadUrl(url, provider));
     if (
       !parsed.pathname.startsWith(provider === 'modrinth' ? '/data/' : '/files/') ||
@@ -67,7 +88,7 @@ export function parseWorldsContent(raw: unknown): WorldsContent | undefined {
   }
   const { version, id, files } = raw as WorldsContent;
   if (
-    version !== 1 ||
+    (version !== 1 && version !== 2) ||
     !isWorldsContentId(id) ||
     !Array.isArray(files) ||
     !files.length ||
@@ -77,7 +98,7 @@ export function parseWorldsContent(raw: unknown): WorldsContent | undefined {
   }
   const seen = new Set<string>();
   let total = 0;
-  const checked = files.map((file: WorldsFile) => {
+  const checked = files.map((file: WorldsFile): WorldsFile => {
     if (
       !file ||
       (file.kind !== 'mod' && file.kind !== 'pack') ||
@@ -97,9 +118,43 @@ export function parseWorldsContent(raw: unknown): WorldsContent | undefined {
       invalid();
     }
     seen.add(file.sha256);
+    validateName(file);
     const { kind, name, size, provider, sha256, digest, enabled } = file;
+    if (file.manual !== undefined) {
+      if (
+        version !== 2 ||
+        file.manual !== true ||
+        provider !== 'curseforge' ||
+        'url' in file ||
+        !Number.isSafeInteger(file.projectId) ||
+        file.projectId <= 0 ||
+        !Number.isSafeInteger(file.fileId) ||
+        file.fileId <= 0 ||
+        typeof file.slug !== 'string' ||
+        !/^[a-z0-9][a-z0-9_-]{0,199}$/i.test(file.slug)
+      ) {
+        invalid();
+      }
+      const { projectId, fileId, slug } = file;
+      return {
+        kind,
+        name,
+        size,
+        provider,
+        sha256,
+        digest,
+        enabled,
+        manual: true,
+        projectId,
+        fileId,
+        slug,
+      };
+    }
     return { kind, name, size, provider, sha256, digest, enabled, url: catalogUrl(file) };
   });
+  if (version === 2 && !checked.some((file) => file.manual)) {
+    invalid();
+  }
   return { version, id, files: checked };
 }
 
@@ -116,7 +171,7 @@ async function checkDirectory(directory: string): Promise<void> {
   }
 }
 
-async function identify(
+export async function identifyWorldsFile(
   path: string,
   candidates: readonly WorldsFile[],
   signal?: AbortSignal,
@@ -151,12 +206,49 @@ async function identify(
   return found;
 }
 
+/** Keep the source independent. A file can be replaced while the user is in the browser. */
+async function copyVerified(source: string, target: string, file: WorldsFile, signal: AbortSignal) {
+  let created = false;
+  try {
+    const info = await lstat(source);
+    if (!info.isFile() || info.isSymbolicLink() || info.size !== file.size) {
+      return false;
+    }
+    const handle = await open(source, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+      const current = await handle.stat();
+      if (current.ino !== info.ino || current.dev !== info.dev || !current.isFile()) {
+        return false;
+      }
+      const output = createWriteStream(target, { flags: 'wx' });
+      output.once('open', () => {
+        created = true;
+      });
+      await pipeline(handle.createReadStream({ end: file.size }), output, { signal });
+    } finally {
+      await handle.close();
+    }
+    await identifyWorldsFile(target, [file], signal);
+    return true;
+  } catch (error) {
+    signal.throwIfAborted();
+    if (created) {
+      await unlink(target);
+    }
+    if (['EEXIST', 'ENOSPC', 'EROFS'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+      throw error;
+    }
+    return false;
+  }
+}
+
 /** Only called inside InstanceStore's fresh staging directory, after local consent. */
 export async function populateWorldsContent(
   content: WorldsContent,
   staging: string,
   signal: AbortSignal,
   progress?: (completed: number) => void,
+  localFiles: ReadonlyMap<string, string> = new Map(),
 ): Promise<void> {
   signal.throwIfAborted();
   await checkDirectory(staging);
@@ -179,22 +271,31 @@ export async function populateWorldsContent(
     // The catalog name is for display only. Match Mobile's collision-free local names.
     const filename = file.sha256 + (mod ? '.jar' : '.zip');
     const target = join(staging, mod ? 'mods' : 'resourcepacks', filename);
-    try {
-      await downloader.download(
-        {
-          url: file.url,
-          expectedSize: file.size,
-          ...(file.provider === 'modrinth'
-            ? { expectedSha512: file.digest }
-            : { expectedSha1: file.digest }),
-        },
-        target,
-        AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
+    const source = localFiles.get(file.sha256);
+    const copied = source && (await copyVerified(source, target, file, signal));
+    if (!copied && file.manual) {
+      throw new Error(
+        'El archivo no coincide con el de la sala. Elige la versión indicada en CurseForge.',
       );
-      await identify(target, [file], signal);
-    } catch {
-      signal.throwIfAborted();
-      throw new Error(`No se pudo descargar o verificar «${file.name}». Vuelve a intentarlo.`);
+    }
+    if (!copied && !file.manual) {
+      try {
+        await downloader.download(
+          {
+            url: file.url,
+            expectedSize: file.size,
+            ...(file.provider === 'modrinth'
+              ? { expectedSha512: file.digest }
+              : { expectedSha1: file.digest }),
+          },
+          target,
+          AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
+        );
+        await identifyWorldsFile(target, [file], signal);
+      } catch {
+        signal.throwIfAborted();
+        throw new Error(`No se pudo descargar o verificar «${file.name}». Vuelve a intentarlo.`);
+      }
     }
     if (file.enabled) {
       packs.push('file/' + filename);
@@ -258,7 +359,7 @@ export async function verifyWorldsContent(
       if (!entry.name.toLowerCase().endsWith(kind === 'mod' ? '.jar' : '.zip')) {
         continue;
       }
-      const file = await identify(join(folder, entry.name), expected, signal);
+      const file = await identifyWorldsFile(join(folder, entry.name), expected, signal);
       names.set(file.sha256, entry.name);
       expected.splice(expected.indexOf(file), 1);
     }

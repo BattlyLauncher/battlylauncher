@@ -500,6 +500,8 @@
     "modNeedsLoader": "{mod} needs {loader}",
     "modNeedsVersion": "{mod} needs Minecraft {version}",
     "modRequires": "{mod} requires {dependency}",
+    "includePackMods": "Also install required mods compatible with {0}",
+    "packRequires": "Enable {0} to use this pack.",
     "noIssuesFound": "No issues found!",
     "noIssuesFoundText": "No compatibility issues were found in your mods.",
     "notFoundOnModrinth": "Not found on Modrinth",
@@ -7514,7 +7516,20 @@
     "text1521": "Battly account unlinked.",
     "text1522": "Battly Lite",
     "text1523": "Ornithe",
-    "text1524": "Allow support to create this configuration file?"
+    "text1524": "Allow support to create this configuration file?",
+    "text1525": "With Battly Mods",
+    "text1526": "When you create an instance, Battly looks for these files on your computer and uses your Battly account to download any missing files automatically.",
+    "text1527": "Download this file from CurseForge",
+    "text1528": "Save it to Downloads. Battly will verify it and continue automatically. If you saved it elsewhere, choose the file.",
+    "text1529": "Open CurseForge",
+    "text1530": "Choose file…",
+    "text1531": "Couldn’t open CurseForge. Try again.",
+    "text1532": "Choose the file shown in this window.",
+    "text1533": "The file doesn’t match the one used in this room. Choose the specified version on CurseForge.",
+    "text1534": "Couldn’t verify the file.",
+    "text1535": "Copy address",
+    "text1536": "If Minecraft stays on the main menu, copy this address and paste it into Multiplayer → Direct Connection.",
+    "text1537": "Copied to clipboard."
   },
   "startupUpdates": {
     "text1": "Preparing Battly",
@@ -7789,7 +7804,7 @@
     "oneWorld": "Open just one world to LAN, then share it again from that game.",
     "saveFailed": "The server didn’t save the file list. Create the room again.",
     "catalogUnavailable": "Battly couldn’t look up “{0}” in the catalog. Try again in a few minutes.",
-    "noDownload": "There’s no public download for “{0}”. Replace or remove it before sharing your world.",
+    "noDownload": "This version of Worlds needs a direct download for “{0}”. Reinstalling the file won’t help.",
     "gameChanged": "The game has changed. Close the room and open the world to LAN again.",
     "scanning": "Checking mods and resource packs…",
     "resolving": "Looking for compatible downloads…",
@@ -7797,6 +7812,7 @@
     "sharing": "Guests can download your mods and resource packs from Modrinth and CurseForge.",
     "failed": "Couldn’t share the world",
     "keepOpen": "Keep the world open to LAN while Battly checks the files.",
-    "connecting": "Connecting to the room"
+    "connecting": "Connecting to the room",
+    "unknownFile": "Worlds couldn’t verify “{0}” on Modrinth or CurseForge. Check that you have the original file from the modpack."
   }
 }

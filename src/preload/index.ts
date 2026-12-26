@@ -255,6 +255,8 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
     invokeDesktop(desktopChannels.getWorldsSnapshot) as Promise<WorldsSnapshot>,
   getWorldsFiles: (contentId: string) =>
     invokeDesktop(desktopChannels.getWorldsFiles, contentId) as Promise<readonly WorldsFilePreview[]>,
+  worldsManualFile: (contentId: string, index: number, action: 'open' | 'select') =>
+    invokeDesktop(desktopChannels.worldsManualFile, contentId, index, action) as Promise<void>,
   prepareWorldsInstance: (contentId: string, instanceId: string | null) =>
     invokeDesktop(desktopChannels.prepareWorldsInstance, contentId, instanceId) as Promise<InstanceSummary>,
   worldsAction: (action: WorldsAction) =>
@@ -772,6 +774,7 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
   installMod: (request: ModInstallRequest) =>
     invokeDesktop(desktopChannels.installMod, request) as Promise<{
       readonly installed: readonly string[];
+      readonly requiredMods?: readonly string[];
     }>,
   getLocalMods: () =>
     invokeDesktop(desktopChannels.getLocalMods) as Promise<readonly LocalModSummary[]>,

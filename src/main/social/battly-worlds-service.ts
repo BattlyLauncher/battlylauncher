@@ -6,11 +6,14 @@ import {
 } from '../../shared/social/worlds-version';
 import { instanceIdPattern, type InstanceSummary } from '../../shared/minecraft/instance';
 import type { InstanceStore } from '../minecraft/instance-store';
+import type { CurseForgeModpackInstaller } from '../mods/curseforge-modpack-installer';
 import {
+  identifyWorldsFile,
   isWorldsContentId,
   parseWorldsContent,
   populateWorldsContent,
   verifyWorldsContent,
+  type ManualWorldsFile,
   type WorldsContent,
 } from './worlds-content';
 import { connect as connectTcp } from 'node:net';
@@ -18,7 +21,8 @@ import {
   defaultWorldsPreferences,
   type WorldsPreferences,
 } from '../../shared/settings/game-preferences';
-import { lstat, mkdir } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { invitationDates } from '../../shared/social/invitation-retention';
 import { readBoundedRegularFile, writeFileAtomically } from '../files/atomic-file';
 import { createHash } from 'node:crypto';
@@ -34,6 +38,11 @@ import type {
 } from '../../shared/social/battly-worlds-contract';
 import type { TerracottaRuntime } from './terracotta-runtime';
 import { InventoryError, scanWorldsContent } from './worlds-host-content';
+import {
+  installedWorldsFiles,
+  ManualWorldsDownload,
+  type WorldsFilePicker,
+} from './worlds-local-content';
 
 interface HostGame {
   readonly directory: string;
@@ -90,6 +99,7 @@ export class BattlyWorldsService {
   #room: WorldsRoomChannel | undefined;
   #content: WorldsContent | undefined;
   #preparation: AbortController | undefined;
+  #pendingDownload?: ManualWorldsDownload;
   #inviteSocket: Socket | undefined;
   #inviteTimer: NodeJS.Timeout | undefined;
   #seenInvites = new Set<string>();
@@ -158,6 +168,11 @@ export class BattlyWorldsService {
     private readonly runtime: TerracottaRuntime,
     private readonly inviteDirectory?: string,
     private readonly activeGame?: () => HostGame | undefined,
+    private readonly local?: {
+      downloads: string;
+      contentRoot?: () => string;
+      curseForge?: () => Pick<CurseForgeModpackInstaller, 'installVerifiedFile'>;
+    },
   ) {}
 
   subscribe(listener: (event: WorldsEvent) => void): () => void {
@@ -187,12 +202,78 @@ export class BattlyWorldsService {
   }
 
   guestFiles(identity: Identity, id: unknown): WorldsFilePreview[] {
-    return this.#guestContent(identity, id).files.map(({ name, size, kind, provider }) => ({
+    return this.#guestContent(identity, id).files.map(({ name, size, kind, provider, manual }) => ({
       name,
       size,
       kind,
       provider,
+      ...(manual ? { manual } : {}),
     }));
+  }
+
+  async manualFile(
+    identity: Identity,
+    id: unknown,
+    index: unknown,
+    action: unknown,
+    picker: WorldsFilePicker,
+  ): Promise<void> {
+    const content = this.#guestContent(identity, id);
+    const pending = this.#pendingDownload;
+    if (!pending || index !== pending.index || pending.file !== content.files[pending.index]) {
+      throw new Error('La sala cambió. Vuelve a entrar antes de iniciar Minecraft.');
+    }
+    await pending.action(action, picker);
+  }
+
+  async #localFiles(
+    content: WorldsContent,
+    store: InstanceStore,
+    signal: AbortSignal,
+    progress: (completed: number) => void,
+    download: (file: ManualWorldsFile) => Promise<string | undefined>,
+  ) {
+    const directories = await store.contentDirectoriesInternal().catch(() => [] as string[]);
+    if (this.local?.contentRoot) {
+      directories.push(this.local.contentRoot());
+    }
+    const sources = await installedWorldsFiles(content, directories, signal, progress);
+    // Wait outside the store write queue so browsing and cancelling stay responsive.
+    for (const [index, file] of content.files.entries()) {
+      if (!file.manual || sources.has(file.sha256)) {
+        continue;
+      }
+      signal.throwIfAborted();
+      if (!this.local) {
+        throw new Error('No se pudo verificar el archivo.');
+      }
+      const request = new ManualWorldsDownload(file, index, this.local.downloads, signal);
+      try {
+        const path = await request.wait(
+          () => {
+            this.#pendingDownload = request;
+            this.publish({
+              type: 'content-manual',
+              id: content.id,
+              index,
+              name: file.name,
+              size: file.size,
+              completed: sources.size,
+              total: content.files.length,
+            });
+          },
+          () => download(file),
+        );
+        signal.throwIfAborted();
+        sources.set(file.sha256, path);
+        progress(sources.size);
+      } finally {
+        if (this.#pendingDownload === request) {
+          this.#pendingDownload = undefined;
+        }
+      }
+    }
+    return sources;
   }
 
   /** File transfers must not block room polling, moderation or leaving the room. */
@@ -223,10 +304,25 @@ export class BattlyWorldsService {
     };
     const confirmRoom = async () => {
       check();
-      const current = await this.#api(`/rooms/${code}?content=1`);
+      const current = await this.#api(`/rooms/${code}?content=1&manual=1`);
       check();
       if (current.version !== version || object(current.sharedContent).id !== content.id) {
         throw new Error('El anfitrión ha cambiado los archivos de la sala. Vuelve a unirte.');
+      }
+    };
+    let scratch: string | undefined;
+    const download = async (file: ManualWorldsFile) => {
+      if (!this.local?.curseForge) {
+        return;
+      }
+      check();
+      scratch ??= await mkdtemp(join(tmpdir(), 'battly-worlds-'));
+      const path = join(scratch, file.sha256 + (file.kind === 'mod' ? '.jar' : '.zip'));
+      const fetched = await this.local.curseForge().installVerifiedFile(file, path, active);
+      check();
+      if (fetched) {
+        await identifyWorldsFile(path, [file], active);
+        return path;
       }
     };
     try {
@@ -246,6 +342,17 @@ export class BattlyWorldsService {
         await confirmRoom();
         return instance;
       }
+      const progress = (completed: number) => {
+        this.publish({
+          type: 'content-progress',
+          id: content.id,
+          completed,
+          total: content.files.length,
+        });
+      };
+      const sources = await this.#localFiles(content, store, active, progress, download);
+      let available = sources.size;
+      check();
       const created = await store.create(
         {
           name: `Battly Worlds · ${target.label}`,
@@ -255,14 +362,18 @@ export class BattlyWorldsService {
         },
         async (staging) => {
           check();
-          await populateWorldsContent(content, staging, active, (completed) => {
-            this.publish({
-              type: 'content-progress',
-              id: content.id,
-              completed,
-              total: content.files.length,
-            });
-          });
+          await populateWorldsContent(
+            content,
+            staging,
+            active,
+            (completed) => {
+              // Locally verified files have already advanced the counter.
+              if (!sources.has(content.files[completed - 1].sha256)) {
+                progress(++available);
+              }
+            },
+            sources,
+          );
           await confirmRoom();
         },
       );
@@ -271,6 +382,10 @@ export class BattlyWorldsService {
     } finally {
       if (this.#preparation === controller) {
         this.#preparation = undefined;
+      }
+      if (scratch) {
+        // A temporary file held by the OS must not turn a committed instance into a failed join.
+        await rm(scratch, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
       }
     }
   }
@@ -337,8 +452,11 @@ export class BattlyWorldsService {
   }
 
   snapshot(identity: Identity): Promise<WorldsSnapshot> {
-    if (this.#registration && this.#identity?.token === identity.token &&
-        this.#identity.username === identity.username) {
+    if (
+      this.#registration &&
+      this.#identity?.token === identity.token &&
+      this.#identity.username === identity.username
+    ) {
       return Promise.resolve(this.#snapshot);
     }
     return this.#serial(async () => {
@@ -479,7 +597,12 @@ export class BattlyWorldsService {
           await this.runtime.connect('host', identity.username, nodes);
           this.#snapshot = { ...this.#snapshot, state: 'scanning' };
         } else {
-          const room = await this.#api(`/rooms/${action.code}?content=1`, undefined, undefined, 5);
+          const room = await this.#api(
+            `/rooms/${action.code}?content=1&manual=1`,
+            undefined,
+            undefined,
+            5,
+          );
           const fullCode = string(room.fullCode, 4096);
           if (!fullCode || fullCode.length < 8) {
             throw new Error('La sala ha caducado o su código no es válido');
@@ -591,6 +714,7 @@ export class BattlyWorldsService {
     this.#hostGame = undefined;
     this.#preparation?.abort();
     this.#preparation = undefined;
+    this.#pendingDownload = undefined;
     this.#content = undefined;
     this.#voiceRestriction = '';
     this.#moderationCheckedAt = 0;
@@ -644,8 +768,14 @@ export class BattlyWorldsService {
   #checkHostGame(): HostGame {
     const game = this.#hostGame;
     const live = this.activeGame?.();
-    if (!game || !live || live.launchId !== game.launchId || live.directory !== game.directory ||
-        live.version !== game.version || worldsVersionId(game.version) !== this.#snapshot.version) {
+    if (
+      !game ||
+      !live ||
+      live.launchId !== game.launchId ||
+      live.directory !== game.directory ||
+      live.version !== game.version ||
+      worldsVersionId(game.version) !== this.#snapshot.version
+    ) {
       throw new Error('Abre un solo mundo en LAN y vuelve a compartirlo desde esa partida.');
     }
     return game;
@@ -662,18 +792,26 @@ export class BattlyWorldsService {
       this.#checkHostGame();
       controller.signal.throwIfAborted();
       if (names.length && !parseWorldsVersion(this.#snapshot.version)) {
-        throw new Error('No se reconoce la versión de Minecraft de esta sala con contenido compartido.');
+        throw new Error(
+          'No se reconoce la versión de Minecraft de esta sala con contenido compartido.',
+        );
       }
       this.#snapshot = { ...this.#snapshot, hostContent: names.length ? 'resolving' : undefined };
       this.publish({ type: 'snapshot', snapshot: this.#snapshot });
-      const result = await this.#api('/rooms', {
-        fullCode,
-        version: this.#snapshot.version,
-        hostPlayer: this.#identity?.username,
-        persistent: true,
-        durationHours: this.#durationHours,
-        sharedContent,
-      }, undefined, 0, { signal: controller.signal, names });
+      const result = await this.#api(
+        '/rooms',
+        {
+          fullCode,
+          version: this.#snapshot.version,
+          hostPlayer: this.#identity?.username,
+          persistent: true,
+          durationHours: this.#durationHours,
+          sharedContent: names.length ? { ...sharedContent, manualDownloads: true } : sharedContent,
+        },
+        undefined,
+        0,
+        { signal: controller.signal, names },
+      );
       const code = string(result.shortCode).toUpperCase();
       if (!/^[A-Z0-9]{6}$/.test(code)) {
         throw new Error('Battly no ha devuelto un código de sala válido');
@@ -682,7 +820,9 @@ export class BattlyWorldsService {
         controller.signal.throwIfAborted();
         this.#checkHostGame();
         if (names.length && !isWorldsContentId(result.contentId)) {
-          throw new Error('El servidor no ha guardado la lista de archivos. Vuelve a crear la sala.');
+          throw new Error(
+            'El servidor no ha guardado la lista de archivos. Vuelve a crear la sala.',
+          );
         }
       } catch (error) {
         // Never invite guests to a room whose inventory was silently dropped.
@@ -1098,9 +1238,12 @@ export class BattlyWorldsService {
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
         redirect: 'error',
-        // A full inventory may need five batches, each querying both catalogues.
+        // Five batches may query both catalogues plus the restricted projects.
         signal: registration
-          ? AbortSignal.any([registration.signal, AbortSignal.timeout(registration.names.length ? 95000 : 12000)])
+          ? AbortSignal.any([
+              registration.signal,
+              AbortSignal.timeout(registration.names.length ? 135000 : 12000),
+            ])
           : AbortSignal.timeout(12000),
       });
     } catch {
@@ -1127,11 +1270,24 @@ export class BattlyWorldsService {
       if (registration && typeof data.fileIndex === 'number' && Number.isInteger(data.fileIndex)) {
         const name = registration.names[data.fileIndex];
         if (name) {
-          throw new InventoryError(
-            status === 503
-              ? `No se pudo consultar el catálogo para «${name}». Vuelve a intentarlo en unos minutos.`
-              : `No hay una descarga pública para «${name}». Sustitúyelo o quítalo antes de compartir el mundo.`,
-          );
+          if (status === 503) {
+            throw new InventoryError(
+              `No se pudo consultar el catálogo para «${name}». Vuelve a intentarlo en unos minutos.`,
+            );
+          }
+          if (status === 422) {
+            // Legacy servers require a direct link even for an exact catalog match.
+            throw new InventoryError(
+              data.code === 'WORLDS_FILE_NOT_VERIFIED'
+                ? `Worlds no pudo verificar «${name}» en Modrinth ni en CurseForge. Comprueba que sea el archivo original del modpack.`
+                : `Esta versión de Worlds necesita una descarga directa para «${name}». Reinstalar el archivo no resolverá el problema.`,
+            );
+          }
+          if (status === 400) {
+            throw new InventoryError(
+              `No se pudo verificar «${name}». Comprueba el archivo y vuelve a intentarlo.`,
+            );
+          }
         }
       }
       if (registration && status === 409) {

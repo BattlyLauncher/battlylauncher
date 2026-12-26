@@ -500,6 +500,8 @@
     "modNeedsLoader": "{mod} İhtiyaç {loader}",
     "modNeedsVersion": "{mod} ihtiyacı Minecraft {version}",
     "modRequires": "{mod} İhtiyaç {dependency}",
+    "includePackMods": "{0} ile uyumlu gerekli modları da yükle",
+    "packRequires": "Bu paketi kullanmak için {0} etkin olmalı.",
     "noIssuesFound": "Hiçbir sorun bulunamadı!",
     "noIssuesFoundText": "Mods'ta uyumluluk sorunları bulunamadı.",
     "notFoundOnModrinth": "Modrinth'de bulunamadı",
@@ -7514,7 +7516,20 @@
     "text1521": "Battly sayfa bağlantısız.",
     "text1522": "Battly Yorum",
     "text1523": "Ornith",
-    "text1524": "Bu yapılandırma dosyasını oluşturmak için destek sağlar?"
+    "text1524": "Bu yapılandırma dosyasını oluşturmak için destek sağlar?",
+    "text1525": "Battly Mods ile",
+    "text1526": "Yeni bir kurulum oluşturduğunda Battly bu dosyaları bilgisayarında arar ve eksik olanları Battly hesabını kullanarak otomatik olarak indirir.",
+    "text1527": "Bu dosyayı CurseForge’dan indir",
+    "text1528": "Dosyayı İndirilenler klasörüne kaydet. Battly dosyayı kontrol edip otomatik olarak devam edecek. Başka bir klasöre kaydettiysen dosyayı seç.",
+    "text1529": "CurseForge’u aç",
+    "text1530": "Dosya seç…",
+    "text1531": "CurseForge açılamadı. Tekrar dene.",
+    "text1532": "Bu pencerede gösterilen dosyayı seç.",
+    "text1533": "Dosya odadakiyle eşleşmiyor. CurseForge’da belirtilen sürümü seç.",
+    "text1534": "Dosya doğrulanamadı.",
+    "text1535": "Adresi kopyala",
+    "text1536": "Minecraft menüde kalırsa bu adresi kopyalayıp Çok Oyunculu → Doğrudan Bağlan bölümüne yapıştır.",
+    "text1537": "Panoya kopyalandı."
   },
   "startupUpdates": {
     "text1": "Battly hazırlanıyor",
@@ -7789,7 +7804,7 @@
     "oneWorld": "LAN'a sadece bir dünya açın, sonra tekrar bu oyundan paylaşın.",
     "saveFailed": "Server dosya listesini kaydetmemiştir. Odanızı yeniden oluşturun.",
     "catalogUnavailable": "Battly kataloğunda \"{0}\" görünmüyordu. Birkaç dakika içinde tekrar deneyin.",
-    "noDownload": "\"{0}\" için hiçbir kamu indirme yok. Dünyanızı paylaşmadan önce değiştirin veya kaldırın.",
+    "noDownload": "Bu Worlds sürümü “{0}” için doğrudan indirme bağlantısı gerektiriyor. Dosyayı yeniden yüklemek sorunu çözmez.",
     "gameChanged": "Oyunun değişmesi. Odanızı kapatın ve dünyayı yeniden LAN'a açın.",
     "scanning": "Mod ve kaynak paketleri kontrolü…",
     "resolving": "uyumlu indirme arıyorum…",
@@ -7797,6 +7812,7 @@
     "sharing": "Misafirler modlarınızı ve kaynak paketlerinizi Modrinth ve CurseForge'den indirebilirler.",
     "failed": "Dünyayı paylaşamazdım",
     "keepOpen": "Dünyayı LAN'a açık tutun, Battly dosyaları kontrol ederken.",
-    "connecting": "Odaya bağlanmak"
+    "connecting": "Odaya bağlanmak",
+    "unknownFile": "Worlds, “{0}” dosyasını Modrinth veya CurseForge üzerinde doğrulayamadı. Mod paketindeki orijinal dosyayı kullandığından emin ol."
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '../../shared/mods/mod-contract';
 import { readBoundedResponse } from '../network/read-bounded-response';
 import { acquireModInstallLock } from './mod-install-lock';
+import { installResourcePack } from './resource-pack-installer';
 import { fileDigest, VerifiedDownloader } from './verified-download';
 import { commitModFiles, modFileSnapshots, type ModFileCommit } from './mod-file-transaction';
 
@@ -491,7 +492,7 @@ export class CurseForgeCatalog {
     onProgress?: (current: number, total: number) => void,
     beforeCommit?: () => void,
     commit: ModFileCommit = commitModFiles,
-  ): Promise<{ installed: readonly string[] }> {
+  ): Promise<{ installed: readonly string[]; requiredMods?: readonly string[] }> {
     const id = curseForgeProjectId(request.projectId);
     if (
       !id ||
@@ -511,10 +512,16 @@ export class CurseForgeCatalog {
       const active = signal ? AbortSignal.any([signal, timeout]) : timeout;
       const files = new Map<
         string,
-        { filename: string; path: string; size: number; sha1: string; url: string }
+        { filename: string; path: string; size: number; sha1: string; url: string; modName?: string }
       >();
+      const pack = request.projectType === 'resourcepack';
+      const requiredMods = new Set<string>();
       const visited = new Set<string>();
-      const visit = async (projectId: string, version?: string): Promise<void> => {
+      const visit = async (
+        projectId: string,
+        version?: string,
+        parent?: ModProjectType,
+      ): Promise<void> => {
         if (visited.has(projectId)) {
           return;
         }
@@ -527,7 +534,17 @@ export class CurseForgeCatalog {
         if (!type || type === 'modpack' || (projectId === id && type !== request.projectType)) {
           throw new Error(incompatibleFile);
         }
-        const target = { ...request, projectType: type };
+        if (pack && type !== 'mod' && type !== 'resourcepack') {
+          throw new Error(incompatibleFile);
+        }
+        const runtimeMod = pack && type === 'mod';
+        const modName = text(project.name, 200);
+        const loader = runtimeMod ? request.packModLoader : request.loader;
+        if (!loader) {
+          requiredMods.add(modName);
+          return;
+        }
+        const target = { ...request, projectType: type, loader };
         const selected = version
           ? compatibleFile(
               (await this.#get(`mod/${projectId}/file/${version}`, {}, active)).data,
@@ -535,12 +552,16 @@ export class CurseForgeCatalog {
               target,
             )
           : (await this.#files(projectId, target, active))[0];
+        if (!selected && runtimeMod && parent === 'resourcepack') {
+          requiredMods.add(modName);
+          return;
+        }
         if (!selected || (version && String(selected.fileId) !== version)) {
           throw new Error(incompatibleFile);
         }
         const { url, sha1 } = this.#downloadMetadata(project, selected.file);
         for (const dependency of selected.required) {
-          await visit(String(dependency));
+          await visit(String(dependency), undefined, type);
         }
         const path = join(
           type === 'datapack' && request.destinationWorld
@@ -553,10 +574,37 @@ export class CurseForgeCatalog {
         if (existing && existing.sha1 !== sha1) {
           throw new Error('Dos dependencias de CurseForge tienen el mismo nombre de archivo.');
         }
-        files.set(key, { filename: selected.filename, path, size: selected.size, sha1, url });
+        files.set(key, {
+          filename: selected.filename,
+          path,
+          size: selected.size,
+          sha1,
+          url,
+          ...(runtimeMod ? { modName } : {}),
+        });
       };
       await visit(id, request.versionId);
       const selected = [...files.values()];
+      const downloader = new VerifiedDownloader({
+        validateUrl: validateCdn,
+        fetchImplementation: this.fetcher,
+      });
+      if (pack) {
+        return installResourcePack({
+          root,
+          files: selected.map(({ filename, size, sha1, url, modName }) => ({
+            filename,
+            modName,
+            download: { url, expectedSha1: sha1, expectedSize: size },
+          })),
+          loader: request.packModLoader,
+          requiredMods,
+          downloader,
+          signal: active,
+          onProgress,
+          beforeCommit,
+        });
+      }
       const mods =
         request.projectType === 'mod' && selected.every((file) => dirname(file.path) === 'mods');
       const replaced = mods
@@ -582,10 +630,6 @@ export class CurseForgeCatalog {
       }
       const staging = await mkdtemp(join(root, '.battly-curseforge-'));
       try {
-        const downloader = new VerifiedDownloader({
-          validateUrl: validateCdn,
-          fetchImplementation: this.fetcher,
-        });
         let completed = 0;
         for (const file of selected) {
           await downloader.download(

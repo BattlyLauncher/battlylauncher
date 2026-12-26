@@ -660,6 +660,51 @@
 .bw-connection-dialog [data-shared-files] small {
   flex: none;
   color: #abbed0;
+  max-width: 45%;
+  text-align: end;
+}
+.bw-connection-dialog .bw-manual-label {
+  display: block;
+  color: #ffce91;
+}
+.bw-connection-dialog [data-manual-hint] {
+  color: #c4deef;
+}
+.bw-connection-dialog [data-manual] {
+  display: grid;
+  gap: 14px;
+}
+.bw-manual-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #37516a;
+  border-radius: 10px;
+  background: #102132;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.bw-manual-file span {
+  flex: none;
+  color: #b0c9df;
+  font-size: 12px;
+}
+.bw-manual-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.bw-connection-dialog .bw-manual-actions .bw-primary {
+  background: #80d5ff;
+  border-color: #80d5ff;
+  color: #091a2b;
+  font-weight: 700;
+}
+.bw-manual-actions button:hover:not(:disabled) {
+  filter: brightness(1.12);
 }
 /* The route follows room connectivity, independently of Minecraft installation. */
 .bw-connection-route {
@@ -765,6 +810,7 @@
     font-size: 11px;
   }
 }
+.bw-connection-dialog:has([data-manual]:not([hidden])) .bw-connection-route,
 .bw-connection-dialog:has([data-instance-choice]:not([hidden]) [data-shared-files]:not([hidden]))
   .bw-connection-route {
   display: none;
@@ -948,6 +994,17 @@
   .bw-connection-content {
     padding: 18px;
     gap: 10px;
+  }
+  .bw-connection-dialog:has([data-manual]:not([hidden])) .bw-game-progress {
+    padding-block: 0;
+    gap: 8px;
+  }
+  .bw-connection-dialog:has([data-manual]:not([hidden])) footer small {
+    display: none;
+  }
+  .bw-connection-dialog:has([data-manual]:not([hidden])) footer {
+    justify-content: flex-end;
+    padding-block: 10px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

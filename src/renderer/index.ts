@@ -348,6 +348,7 @@ import {
   curseForgeMissingDownload,
   curseForgeProjectId,
   curseForgeRestricted,
+  supportsPackModLoader,
 } from '../shared/mods/mod-contract';
 import { catalogImageUrl } from './ui/catalog-image';
 import modrinthMark from './assets/modrinth-mark.svg';
@@ -10250,8 +10251,9 @@ function installModProject(
         document.querySelector<HTMLDialogElement>('[data-mod-detail-dialog]')?.close();
         const dependencies = Math.max(0, result.installed.length - 1);
         const message = translateUiText(`Se ha instalado ${project.title}.`);
-        const note =
-          dependencies === 0
+        const note = result.requiredMods?.length
+          ? translateUiText(`Activa ${result.requiredMods.join(', ')} para usar este paquete.`)
+          : dependencies === 0
             ? ''
             : translateUiText(
                 dependencies === 1
@@ -10314,7 +10316,9 @@ function modInstallRequest(project: ModProjectSummary): ModInstallRequest | null
     ? {
         projectId: project.id,
         gameVersion,
-        loader: project.projectType === 'datapack' ? 'datapack' : (loader ?? 'minecraft'),
+        loader: project.projectType === 'datapack'
+          ? 'datapack'
+          : project.projectType === 'resourcepack' ? 'minecraft' : (loader ?? 'minecraft'),
         projectType: project.projectType,
       }
     : null;
@@ -10656,9 +10660,10 @@ function openModDetail(project: ModProjectSummary): void {
         return null;
       }
       const filters = modSearchRequest();
+      const filterLoader = project.projectType === 'resourcepack' ? null : filters.loader;
       const selected = catalog.find(
         (version) =>
-          (!filters.loader || version.loaders.includes(filters.loader)) &&
+          (!filterLoader || version.loaders.includes(filterLoader)) &&
           (!filters.gameVersions.length ||
             filters.gameVersions.some((game) => version.gameVersions.includes(game))),
       );
@@ -10669,7 +10674,7 @@ function openModDetail(project: ModProjectSummary): void {
               filters.gameVersions.find((game) => selected.gameVersions.includes(game)) ??
               selected.gameVersions[0] ??
               request.gameVersion,
-            loader: filters.loader ?? selected.loaders[0] ?? 'minecraft',
+            loader: filterLoader ?? selected.loaders[0] ?? 'minecraft',
           }
         : request;
       if (activeModProject?.id === project.id) {
@@ -10713,6 +10718,18 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
   const confirm = document.querySelector<HTMLButtonElement>('[data-mod-download-confirm]');
   const status = document.querySelector<HTMLElement>('[data-mod-download-status]');
   const projectLink = dialog?.querySelector<HTMLButtonElement>('[data-mod-download-project]');
+  const packOption = dialog?.querySelector<HTMLLabelElement>('[data-pack-mod-option]');
+  const packLoader = packOption?.querySelector<HTMLInputElement>('[data-pack-mod-loader]');
+  const packLabel = packOption?.querySelector('span');
+  const packDependencies = new Set<string>();
+  const resetPackOption = () => {
+    if (packOption && packLoader) {
+      packOption.hidden = true;
+      packLoader.checked = false;
+      packLoader.value = '';
+    }
+  };
+  resetPackOption();
   const loaderSection = dialog?.querySelector<HTMLElement>('[data-mod-loader-section]');
   const title = document.querySelector<HTMLElement>('[data-mod-download-title]');
   const destinationSection = document.querySelector<HTMLElement>(
@@ -10904,6 +10921,8 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
   let versionRevision = 0;
   const buildGameOptions = (): void => {
     clearFeedback();
+    resetPackOption();
+    packDependencies.clear();
     versionRevision++;
     game.replaceChildren(new Option('Elige la versión de Minecraft', ''));
     [
@@ -10924,6 +10943,8 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
   const loadVersions = (): void => {
     const current = ++versionRevision;
     clearFeedback();
+    resetPackOption();
+    packDependencies.clear();
     confirm.disabled = true;
     const gameVersion = game.value;
     if (!gameVersion) {
@@ -10944,14 +10965,20 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
           return;
         }
         versions.replaceChildren(new Option(filePrompt, ''));
-        detail.versions.forEach((version, index) =>
+        detail.versions.forEach((version, index) => {
+          if (
+            project.projectType === 'resourcepack' &&
+            version.dependencies.some((d) => d.type === 'required')
+          ) {
+            packDependencies.add(version.id);
+          }
           versions.add(
             new Option(
               index === 0 ? `Última compatible · ${version.filename}` : version.filename,
               version.id,
             ),
-          ),
-        );
+          );
+        });
         if (!detail.versions.length && status) {
           status.textContent = 'No hay versiones compatibles';
         }
@@ -10990,7 +11017,7 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
     destination.onchange = () => {
       const server = serverDestinations.find((entry) => `server:${entry.id}` === destination.value);
       const instance =
-        curseForge || needsWorld
+        curseForge || needsWorld || project.projectType === 'resourcepack'
           ? instances.find((entry) => entry.id === destination.value)
           : undefined;
       const packServer = server && project.projectType === 'modpack';
@@ -11019,7 +11046,10 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
       }
       if (destinationWarning) {
         destinationWarning.style.display =
-          destination.value && !(instance && project.projectType === 'shader') ? 'block' : 'none';
+          destination.value && project.projectType !== 'resourcepack' &&
+          !(instance && project.projectType === 'shader')
+            ? 'block'
+            : 'none';
         destinationWarning.textContent = server
           ? project.projectType === 'modpack'
             ? 'Detén el servidor. Se instalará la versión que pide el modpack.'
@@ -11061,6 +11091,19 @@ async function openModDownloadDialog(project: ModProjectSummary): Promise<void> 
   });
   const updateConfirm = () => {
     clearFeedback();
+    resetPackOption();
+    if (packOption && packLabel && packLoader && packDependencies.has(versions.value)) {
+      const loader = instances
+        .find((entry) => entry.id === destination?.value)?.loader?.toLowerCase();
+      if (loader && supportsPackModLoader(loader)) {
+        const name = loader === 'neoforge' ? 'NeoForge' : loader[0].toUpperCase() + loader.slice(1);
+        packLoader.value = loader;
+        packLabel.textContent = translateUiText(
+          `Instalar también los mods necesarios compatibles con ${name}`,
+        );
+        packOption.hidden = false;
+      }
+    }
     confirm.disabled = !versions.value || (needsWorld && !world?.value);
   };
   versions.onchange = updateConfirm;
@@ -12692,12 +12735,16 @@ function bindMods(): void {
         return;
       }
       const button = event.currentTarget as HTMLButtonElement;
+      const packModLoader = downloadDialog?.querySelector<HTMLInputElement>(
+        '[data-pack-mod-option]:not([hidden]) [data-pack-mod-loader]:checked',
+      )?.value;
       installModProject(activeModProject, button, {
         projectId: activeModProject.id,
         projectType: activeModProject.projectType,
         gameVersion,
         loader,
         versionId,
+        ...(packModLoader ? { packModLoader } : {}),
         ...(destinationWorld ? { destinationWorld } : {}),
         ...(destinationInstanceId?.startsWith('server:')
           ? { destinationServerId: destinationInstanceId.slice(7) }

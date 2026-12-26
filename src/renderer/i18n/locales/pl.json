@@ -500,6 +500,8 @@
     "modNeedsLoader": "{mod} potrzebuje {loader}",
     "modNeedsVersion": "{mod} potrzebuje Minecraft {version}",
     "modRequires": "{mod} wymaga {dependency}",
+    "includePackMods": "Zainstaluj też wymagane mody zgodne z {0}",
+    "packRequires": "Włącz {0}, aby używać tego pakietu.",
     "noIssuesFound": "Nie znaleziono żadnych problemów!",
     "noIssuesFoundText": "W modelach nie znaleziono żadnych problemów z kompatybilnością.",
     "notFoundOnModrinth": "Nie znaleziono w Modrinth",
@@ -7514,7 +7516,20 @@
     "text1521": "Battly Rachunek niepowiązany.",
     "text1522": "Battly Lite",
     "text1523": "Ornithe",
-    "text1524": "Pozwól na utworzenie tego pliku konfiguracyjnego?"
+    "text1524": "Pozwól na utworzenie tego pliku konfiguracyjnego?",
+    "text1525": "Przez Battly Mods",
+    "text1526": "Gdy tworzysz instancję, Battly szuka tych plików na komputerze i automatycznie pobiera brakujące pliki za pomocą twojego konta Battly.",
+    "text1527": "Pobierz ten plik z CurseForge",
+    "text1528": "Zapisz go w folderze Pobrane. Battly sprawdzi plik i automatycznie wznowi instalację. Jeśli plik jest w innym folderze, wybierz go ręcznie.",
+    "text1529": "Otwórz CurseForge",
+    "text1530": "Wybierz plik…",
+    "text1531": "Nie udało się otworzyć CurseForge. Spróbuj ponownie.",
+    "text1532": "Wybierz plik wskazany w tym oknie.",
+    "text1533": "Plik nie pasuje do tego używanego w pokoju. Wybierz wskazaną wersję na CurseForge.",
+    "text1534": "Nie udało się zweryfikować pliku.",
+    "text1535": "Kopiuj adres",
+    "text1536": "Jeśli Minecraft pozostanie w menu, skopiuj ten adres i wklej go w Tryb wieloosobowy → Połączenie bezpośrednie.",
+    "text1537": "Skopiowano do schowka."
   },
   "startupUpdates": {
     "text1": "Przygotowywanie Battly",
@@ -7789,7 +7804,7 @@
     "oneWorld": "Otwórz tylko jeden świat do LAN, a następnie podzielić się nim ponownie z tej gry.",
     "saveFailed": "Serwer nie zapisał listy plików. Utwórz pokój ponownie.",
     "catalogUnavailable": "Battly nie mógł znaleźć \"{0}\" w katalogu. Spróbuj ponownie za kilka minut.",
-    "noDownload": "Nie ma publicznego pobierania dla \"{0}\". Zastąp lub usuń go przed dzieleniem się światem.",
+    "noDownload": "Ta wersja Worlds wymaga bezpośredniego linku do pobrania pliku „{0}”. Ponowna instalacja pliku nie pomoże.",
     "gameChanged": "Gra się zmieniła. Zamknij pokój i otwórz świat na LAN ponownie.",
     "scanning": "Sprawdzanie modów i pakietów zasobów…",
     "resolving": "Szukanie kompatybilnych plików do pobrania…",
@@ -7797,6 +7812,7 @@
     "sharing": "Goście mogą pobrać mody i pakiety zasobów z Modrinth i CurseForge.",
     "failed": "Nie mogłem dzielić świata",
     "keepOpen": "Utrzymuj świat otwarty na LAN podczas Battly sprawdzania plików.",
-    "connecting": "Łączenie z pokojem"
+    "connecting": "Łączenie z pokojem",
+    "unknownFile": "Worlds nie może zweryfikować pliku „{0}” w Modrinth ani CurseForge. Sprawdź, czy to oryginalny plik z paczki modów."
   }
 }

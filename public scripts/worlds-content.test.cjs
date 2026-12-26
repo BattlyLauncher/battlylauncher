@@ -39,6 +39,15 @@ const mod = file('fabric-api');
 const pack = file('textures', 'pack', true);
 const spare = file('extra', 'pack');
 const inventory = (...files) => ({ version: 1, id: randomUUID(), files });
+const { url: _url, ...packMetadata } = pack;
+const restricted = {
+  ...packMetadata,
+  manual: true,
+  slug: 'resource-pack',
+  projectId: 123,
+  fileId: 456,
+};
+const v2 = (...files) => ({ ...inventory(...files), version: 2 });
 
 async function stage(t) {
   const root = await mkdtemp(join(tmpdir(), 'battly-worlds-content-'));
@@ -52,6 +61,54 @@ test('Worlds accepts legacy rooms and the v1 catalog and discards unknown data',
   const content = parseWorldsContent(inventory({ ...mod, token: 'private' }, pack));
   assert.deepEqual(content.files[0], mod);
   assert.equal(new URL(content.files[1].url).hostname, 'mediafilez.forgecdn.net');
+});
+
+test('only v2 can carry a restricted file, with validated official identifiers and no URL', () => {
+  const parsed = parseWorldsContent(v2(mod, { ...restricted, path: '../untrusted' }));
+  assert.deepEqual(parsed.files, [mod, restricted]);
+  assert.throws(() => parseWorldsContent(inventory(restricted)), /no es válida/);
+  for (const change of [
+    { url: pack.url },
+    { url: null },
+    { manual: 1 },
+    { manual: false },
+    { projectId: '123' },
+    { fileId: -1 },
+    { fileId: 0 },
+    { fileId: 1.2 },
+    { provider: 'modrinth', digest: 'c'.repeat(128) },
+    { name: '../pack.zip' },
+    { slug: '../test' },
+    { slug: 'evil.com/x' },
+    { slug: 'path%2fother' },
+    { slug: 'project?ref=123' },
+    { slug: 'a'.repeat(201) },
+  ]) {
+    assert.throws(() => parseWorldsContent(v2({ ...restricted, ...change })), /no es válida/);
+  }
+});
+
+test('manual packs are rechecked on copy, keep their order and never trigger a CDN request', async (t) => {
+  const content = parseWorldsContent(v2(restricted));
+  const path = join(await stage(t), 'renamed.zip');
+  const source = new Map([[restricted.sha256, path]]);
+  const download = t.mock.method(globalThis, 'fetch', async () =>
+    assert.fail('unexpected download'),
+  );
+  const signal = new AbortController().signal;
+  await writeFile(path, 'textures');
+  const good = await stage(t);
+  await populateWorldsContent(content, good, signal, undefined, source);
+  await verifyWorldsContent(content, good);
+  await writeFile(path, 'badbytes');
+  const bad = await stage(t);
+  await assert.rejects(
+    populateWorldsContent(content, bad, signal, undefined, source),
+    /no coincide/,
+  );
+  assert.deepEqual(await readdir(join(bad, 'resourcepacks')), []);
+  await assert.rejects(populateWorldsContent(content, await stage(t), signal), /no coincide/);
+  assert.equal(download.mock.callCount(), 0);
 });
 
 test('Worlds rejects unsafe names, catalogs, malformed checksums and oversized lists', () => {

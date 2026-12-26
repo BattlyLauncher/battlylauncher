@@ -32085,6 +32085,279 @@
         "uk": "Дозвольте підтримку для створення цього файлу конфігурації?"
       },
       "sourceLanguage": "es"
+    },
+    {
+      "source": "Con Battly Mods",
+      "translations": {
+        "es": "Con Battly Mods",
+        "en": "With Battly Mods",
+        "pt": "Com o Battly Mods",
+        "fr": "Avec Battly Mods",
+        "de": "Mit Battly Mods",
+        "it": "Con Battly Mods",
+        "ru": "Через Battly Mods",
+        "ja": "Battly Mods 経由",
+        "ar": "عبر Battly Mods",
+        "zh": "通过 Battly Mods",
+        "pl": "Przez Battly Mods",
+        "tr": "Battly Mods ile",
+        "ko": "Battly Mods 이용",
+        "nl": "Via Battly Mods",
+        "uk": "Через Battly Mods"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Al crear una instancia, Battly busca estos archivos en tu equipo y usa tu cuenta de Battly para descargar automáticamente los que falten.",
+      "translations": {
+        "es": "Al crear una instancia, Battly busca estos archivos en tu equipo y usa tu cuenta de Battly para descargar automáticamente los que falten.",
+        "en": "When you create an instance, Battly looks for these files on your computer and uses your Battly account to download any missing files automatically.",
+        "pt": "Ao criares uma instância, o Battly procura estes ficheiros no teu computador e usa a tua conta Battly para transferir automaticamente os que faltarem.",
+        "fr": "Quand tu crées une instance, Battly cherche ces fichiers sur ton ordinateur et utilise ton compte Battly pour télécharger automatiquement ceux qui manquent.",
+        "de": "Wenn du eine Instanz erstellst, sucht Battly auf deinem Computer nach diesen Dateien und lädt fehlende Dateien automatisch über dein Battly-Konto herunter.",
+        "it": "Quando crei un’istanza, Battly cerca questi file sul tuo computer e usa il tuo account Battly per scaricare automaticamente quelli mancanti.",
+        "ru": "При создании сборки Battly ищет эти файлы на компьютере и автоматически скачивает недостающие через твою учётную запись Battly.",
+        "ja": "インスタンスを作成すると、Battly がパソコン内でこれらのファイルを探し、足りないものをあなたの Battly アカウントで自動的にダウンロードします。",
+        "ar": "عند إنشاء نسخة جديدة، يبحث Battly عن هذه الملفات على جهازك ويستخدم حسابك في Battly لتنزيل الملفات الناقصة تلقائيًا.",
+        "zh": "创建实例时，Battly 会先在你的电脑上查找这些文件，再使用你的 Battly 账号自动下载缺少的文件。",
+        "pl": "Gdy tworzysz instancję, Battly szuka tych plików na komputerze i automatycznie pobiera brakujące pliki za pomocą twojego konta Battly.",
+        "tr": "Yeni bir kurulum oluşturduğunda Battly bu dosyaları bilgisayarında arar ve eksik olanları Battly hesabını kullanarak otomatik olarak indirir.",
+        "ko": "인스턴스를 만들면 Battly가 컴퓨터에서 이 파일들을 찾고 Battly 계정으로 누락된 파일을 자동으로 다운로드합니다.",
+        "nl": "Wanneer je een instantie maakt, zoekt Battly op je computer naar deze bestanden en downloadt de ontbrekende bestanden automatisch via je Battly-account.",
+        "uk": "Коли ти створюєш збірку, Battly шукає ці файли на комп’ютері й автоматично завантажує відсутні файли через твій обліковий запис Battly."
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Descarga este archivo de CurseForge",
+      "translations": {
+        "es": "Descarga este archivo de CurseForge",
+        "en": "Download this file from CurseForge",
+        "pt": "Baixe este arquivo do CurseForge",
+        "fr": "Télécharge ce fichier sur CurseForge",
+        "de": "Lade diese Datei von CurseForge herunter",
+        "it": "Scarica questo file da CurseForge",
+        "ru": "Скачайте этот файл с CurseForge",
+        "ja": "このファイルを CurseForge からダウンロード",
+        "ar": "نزّل هذا الملف من CurseForge",
+        "zh": "请从 CurseForge 下载此文件",
+        "pl": "Pobierz ten plik z CurseForge",
+        "tr": "Bu dosyayı CurseForge’dan indir",
+        "ko": "CurseForge에서 이 파일을 다운로드하세요",
+        "nl": "Download dit bestand van CurseForge",
+        "uk": "Завантажте цей файл із CurseForge"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Guárdalo en Descargas. Battly lo comprobará y continuará automáticamente. Si lo guardaste en otra carpeta, elige el archivo.",
+      "translations": {
+        "es": "Guárdalo en Descargas. Battly lo comprobará y continuará automáticamente. Si lo guardaste en otra carpeta, elige el archivo.",
+        "en": "Save it to Downloads. Battly will verify it and continue automatically. If you saved it elsewhere, choose the file.",
+        "pt": "Salve o arquivo em Downloads. O Battly vai verificá-lo e continuar automaticamente. Se salvou em outra pasta, selecione o arquivo.",
+        "fr": "Enregistre-le dans Téléchargements. Battly le vérifiera et poursuivra automatiquement. Si tu l’as enregistré ailleurs, sélectionne le fichier.",
+        "de": "Speichere sie im Ordner „Downloads“. Battly prüft sie und fährt automatisch fort. Hast du sie woanders gespeichert, wähle die Datei aus.",
+        "it": "Salvalo nella cartella Download. Battly lo verificherà e continuerà automaticamente. Se lo hai salvato altrove, seleziona il file.",
+        "ru": "Сохраните файл в папку «Загрузки». Battly проверит его и автоматически продолжит установку. Если файл в другой папке, выберите его вручную.",
+        "ja": "「ダウンロード」フォルダーに保存すると、Battly がファイルを確認して自動で処理を続けます。別のフォルダーに保存した場合はファイルを選択してください。",
+        "ar": "احفظه في مجلد التنزيلات. سيتحقق Battly منه ويتابع تلقائياً. إذا حفظته في مجلد آخر، فاختر الملف.",
+        "zh": "将文件保存到“下载”文件夹，Battly 会自动验证文件并继续。如果保存在其他文件夹，请手动选择文件。",
+        "pl": "Zapisz go w folderze Pobrane. Battly sprawdzi plik i automatycznie wznowi instalację. Jeśli plik jest w innym folderze, wybierz go ręcznie.",
+        "tr": "Dosyayı İndirilenler klasörüne kaydet. Battly dosyayı kontrol edip otomatik olarak devam edecek. Başka bir klasöre kaydettiysen dosyayı seç.",
+        "ko": "다운로드 폴더에 저장하면 Battly가 파일을 확인한 후 자동으로 계속 진행합니다. 다른 폴더에 저장했다면 파일을 선택하세요.",
+        "nl": "Sla het op in Downloads. Battly controleert het bestand en gaat automatisch verder. Heb je het ergens anders opgeslagen, kies dan het bestand.",
+        "uk": "Збережіть його в папці «Завантаження». Battly перевірить файл і автоматично продовжить установлення. Якщо файл в іншій папці, виберіть його вручну."
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Abrir CurseForge",
+      "translations": {
+        "es": "Abrir CurseForge",
+        "en": "Open CurseForge",
+        "pt": "Abrir CurseForge",
+        "fr": "Ouvrir CurseForge",
+        "de": "CurseForge öffnen",
+        "it": "Apri CurseForge",
+        "ru": "Открыть CurseForge",
+        "ja": "CurseForge を開く",
+        "ar": "فتح CurseForge",
+        "zh": "打开 CurseForge",
+        "pl": "Otwórz CurseForge",
+        "tr": "CurseForge’u aç",
+        "ko": "CurseForge 열기",
+        "nl": "CurseForge openen",
+        "uk": "Відкрити CurseForge"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Elegir archivo…",
+      "translations": {
+        "es": "Elegir archivo…",
+        "en": "Choose file…",
+        "pt": "Escolher arquivo…",
+        "fr": "Choisir un fichier…",
+        "de": "Datei auswählen…",
+        "it": "Scegli file…",
+        "ru": "Выбрать файл…",
+        "ja": "ファイルを選択…",
+        "ar": "اختيار ملف…",
+        "zh": "选择文件…",
+        "pl": "Wybierz plik…",
+        "tr": "Dosya seç…",
+        "ko": "파일 선택…",
+        "nl": "Bestand kiezen…",
+        "uk": "Вибрати файл…"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudo abrir CurseForge. Vuelve a intentarlo.",
+      "translations": {
+        "es": "No se pudo abrir CurseForge. Vuelve a intentarlo.",
+        "en": "Couldn’t open CurseForge. Try again.",
+        "pt": "Não foi possível abrir o CurseForge. Tente novamente.",
+        "fr": "Impossible d’ouvrir CurseForge. Réessaie.",
+        "de": "CurseForge konnte nicht geöffnet werden. Versuche es erneut.",
+        "it": "Impossibile aprire CurseForge. Riprova.",
+        "ru": "Не удалось открыть CurseForge. Попробуйте ещё раз.",
+        "ja": "CurseForge を開けませんでした。もう一度お試しください。",
+        "ar": "تعذر فتح CurseForge. حاول مجدداً.",
+        "zh": "无法打开 CurseForge，请重试。",
+        "pl": "Nie udało się otworzyć CurseForge. Spróbuj ponownie.",
+        "tr": "CurseForge açılamadı. Tekrar dene.",
+        "ko": "CurseForge를 열지 못했습니다. 다시 시도하세요.",
+        "nl": "Kan CurseForge niet openen. Probeer het opnieuw.",
+        "uk": "Не вдалося відкрити CurseForge. Спробуйте ще раз."
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Elige el archivo que aparece en esta ventana.",
+      "translations": {
+        "es": "Elige el archivo que aparece en esta ventana.",
+        "en": "Choose the file shown in this window.",
+        "pt": "Escolha o arquivo indicado nesta janela.",
+        "fr": "Choisis le fichier indiqué dans cette fenêtre.",
+        "de": "Wähle die Datei aus, die in diesem Fenster angezeigt wird.",
+        "it": "Scegli il file indicato in questa finestra.",
+        "ru": "Выберите файл, указанный в этом окне.",
+        "ja": "このウィンドウに表示されているファイルを選んでください。",
+        "ar": "اختر الملف الظاهر في هذه النافذة.",
+        "zh": "请选择此窗口中显示的文件。",
+        "pl": "Wybierz plik wskazany w tym oknie.",
+        "tr": "Bu pencerede gösterilen dosyayı seç.",
+        "ko": "이 창에 표시된 파일을 선택하세요.",
+        "nl": "Kies het bestand dat in dit venster staat.",
+        "uk": "Виберіть файл, указаний у цьому вікні."
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "El archivo no coincide con el de la sala. Elige la versión indicada en CurseForge.",
+      "translations": {
+        "es": "El archivo no coincide con el de la sala. Elige la versión indicada en CurseForge.",
+        "en": "The file doesn’t match the one used in this room. Choose the specified version on CurseForge.",
+        "pt": "O arquivo não corresponde ao da sala. Escolha a versão indicada no CurseForge.",
+        "fr": "Le fichier ne correspond pas à celui du salon. Choisis la version indiquée sur CurseForge.",
+        "de": "Die Datei stimmt nicht mit der des Raums überein. Wähle auf CurseForge die angegebene Version aus.",
+        "it": "Il file non corrisponde a quello della stanza. Scegli la versione indicata su CurseForge.",
+        "ru": "Файл не совпадает с тем, который используется в комнате. Выберите указанную версию на CurseForge.",
+        "ja": "ルームで使用しているファイルと一致しません。CurseForge で指定のバージョンを選んでください。",
+        "ar": "الملف لا يطابق الملف المستخدم في الغرفة. اختر الإصدار المحدد على CurseForge.",
+        "zh": "文件与房间使用的文件不匹配。请在 CurseForge 上选择指定版本。",
+        "pl": "Plik nie pasuje do tego używanego w pokoju. Wybierz wskazaną wersję na CurseForge.",
+        "tr": "Dosya odadakiyle eşleşmiyor. CurseForge’da belirtilen sürümü seç.",
+        "ko": "방에서 사용하는 파일과 일치하지 않습니다. CurseForge에서 지정된 버전을 선택하세요.",
+        "nl": "Het bestand komt niet overeen met dat van de kamer. Kies de aangegeven versie op CurseForge.",
+        "uk": "Файл не збігається з тим, що використовується в кімнаті. Виберіть указану версію на CurseForge."
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "No se pudo verificar el archivo.",
+      "translations": {
+        "es": "No se pudo verificar el archivo.",
+        "en": "Couldn’t verify the file.",
+        "pt": "Não foi possível verificar o arquivo.",
+        "fr": "Impossible de vérifier le fichier.",
+        "de": "Die Datei konnte nicht überprüft werden.",
+        "it": "Impossibile verificare il file.",
+        "ru": "Не удалось проверить файл.",
+        "ja": "ファイルを確認できませんでした。",
+        "ar": "تعذر التحقق من الملف.",
+        "zh": "无法验证文件。",
+        "pl": "Nie udało się zweryfikować pliku.",
+        "tr": "Dosya doğrulanamadı.",
+        "ko": "파일을 확인하지 못했습니다.",
+        "nl": "Het bestand kon niet worden gecontroleerd.",
+        "uk": "Не вдалося перевірити файл."
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Copiar dirección",
+      "translations": {
+        "es": "Copiar dirección",
+        "en": "Copy address",
+        "pt": "Copiar endereço",
+        "fr": "Copier l’adresse",
+        "de": "Adresse kopieren",
+        "it": "Copia indirizzo",
+        "ru": "Копировать адрес",
+        "ja": "アドレスをコピー",
+        "ar": "نسخ العنوان",
+        "zh": "复制地址",
+        "pl": "Kopiuj adres",
+        "tr": "Adresi kopyala",
+        "ko": "주소 복사",
+        "nl": "Adres kopiëren",
+        "uk": "Копіювати адресу"
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Si Minecraft se queda en el menú, copia esta dirección y pégala en Multijugador → Conexión directa.",
+      "translations": {
+        "es": "Si Minecraft se queda en el menú, copia esta dirección y pégala en Multijugador → Conexión directa.",
+        "en": "If Minecraft stays on the main menu, copy this address and paste it into Multiplayer → Direct Connection.",
+        "pt": "Se o Minecraft ficar no menu, copie este endereço e cole em Multijogador → Conexão direta.",
+        "fr": "Si Minecraft reste dans le menu, copie cette adresse et colle-la dans Multijoueur → Connexion directe.",
+        "de": "Wenn Minecraft im Menü bleibt, kopiere diese Adresse und füge sie unter Mehrspieler → Direktverbindung ein.",
+        "it": "Se Minecraft rimane nel menu, copia questo indirizzo e incollalo in Multigiocatore → Connessione diretta.",
+        "ru": "Если Minecraft остался в меню, скопируй этот адрес и вставь его в разделе «Сетевая игра» → «Прямое подключение».",
+        "ja": "Minecraft がメニューで止まったら、このアドレスをコピーして「マルチプレイ」→「ダイレクト接続」に貼り付けてください。",
+        "ar": "إذا بقيت في قائمة Minecraft، فانسخ هذا العنوان والصقه في «اللعب الجماعي» ثم «الاتصال المباشر».",
+        "zh": "如果 Minecraft 停留在主菜单，请复制此地址并粘贴到「多人游戏」→「直接连接」。",
+        "pl": "Jeśli Minecraft pozostanie w menu, skopiuj ten adres i wklej go w Tryb wieloosobowy → Połączenie bezpośrednie.",
+        "tr": "Minecraft menüde kalırsa bu adresi kopyalayıp Çok Oyunculu → Doğrudan Bağlan bölümüne yapıştır.",
+        "ko": "Minecraft가 메뉴에 머물러 있다면 이 주소를 복사해서 멀티플레이 → 직접 연결에 붙여넣으세요.",
+        "nl": "Blijft Minecraft in het menu staan? Kopieer dan dit adres en plak het bij Multiplayer → Direct verbinden.",
+        "uk": "Якщо Minecraft залишився в меню, скопіюй цю адресу та встав її в розділі «Мережева гра» → «Пряме підключення»."
+      },
+      "sourceLanguage": "es"
+    },
+    {
+      "source": "Copiado al portapapeles.",
+      "translations": {
+        "es": "Copiado al portapapeles.",
+        "en": "Copied to clipboard.",
+        "pt": "Copiado para a área de transferência.",
+        "fr": "Copié dans le presse-papiers.",
+        "de": "In die Zwischenablage kopiert.",
+        "it": "Copiato negli appunti.",
+        "ru": "Скопировано в буфер обмена.",
+        "ja": "クリップボードにコピーしました。",
+        "ar": "تم النسخ إلى الحافظة.",
+        "zh": "已复制到剪贴板。",
+        "pl": "Skopiowano do schowka.",
+        "tr": "Panoya kopyalandı.",
+        "ko": "클립보드에 복사했어요.",
+        "nl": "Naar het klembord gekopieerd.",
+        "uk": "Скопійовано в буфер обміну."
+      },
+      "sourceLanguage": "es"
     }
   ]
 }

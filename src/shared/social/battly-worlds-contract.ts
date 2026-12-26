@@ -8,6 +8,7 @@ export interface WorldsInvite {
 }
 
 export interface WorldsFilePreview {
+  readonly manual?: true;
   readonly name: string;
   readonly kind: 'mod' | 'pack';
   readonly provider: 'modrinth' | 'curseforge';
@@ -164,6 +165,15 @@ export type WorldsVoiceEvent =
   | { type: 'command'; command: WorldsVoiceCommand }
   | { type: 'status'; status: WorldsVoiceStatus };
 export type WorldsEvent =
+  | {
+      type: 'content-manual';
+      id: string;
+      index: number;
+      name: string;
+      size: number;
+      completed: number;
+      total: number;
+    }
   | { type: 'content-progress'; id: string; completed: number; total: number }
   | { type: 'notice'; message: string }
   | { type: 'closed'; code: string; message: string }

@@ -395,6 +395,21 @@
 .bw-room-code > div {
   min-width: 0;
 }
+.bw-direct-connect:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.bw-direct-connect code {
+  font-size: 13px;
+  color: #b7e5ff;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.bw-session .bw-direct-connect {
+  margin-bottom: 14px;
+}
 .bw-members {
   font-size: 11px;
   color: #98bdab;

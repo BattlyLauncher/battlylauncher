@@ -808,6 +808,23 @@ code {
   scroll-margin-block-end: 110px;
 }
 
+.mod-download-modal [data-pack-mod-option]:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  color: #dbe7f6;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.mod-download-modal [data-pack-mod-loader] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: #66d1ff;
+}
+
 .mod-download-modal [data-mod-loader-section] {
   min-width: 0;
   margin: 10px 0 16px;

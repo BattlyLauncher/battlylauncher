@@ -156,6 +156,7 @@ export const desktopChannels = {
 
   getWorldsSnapshot: 'worlds:snapshot',
   getWorldsFiles: 'worlds:files',
+  worldsManualFile: 'worlds:manual-file',
   prepareWorldsInstance: 'worlds:prepare-instance',
   openWorldsSource: 'worlds:source',
   openWorldsGamePanel: 'worlds:open-game-panel',
@@ -478,6 +479,7 @@ export interface BattlyDesktopApi {
 
   getWorldsSnapshot(): Promise<WorldsSnapshot>;
   getWorldsFiles(contentId: string): Promise<readonly WorldsFilePreview[]>;
+  worldsManualFile(contentId: string, index: number, action: 'open' | 'select'): Promise<void>;
   prepareWorldsInstance(contentId: string, instanceId: string | null): Promise<InstanceSummary>;
   openWorldsSource(): Promise<void>;
   openWorldsGamePanel(): Promise<void>;
@@ -680,7 +682,11 @@ export interface BattlyDesktopApi {
   getModProjectDetails(request: ModInstallRequest): Promise<ModProjectDetail>;
   installMod(
     request: ModInstallRequest,
-  ): Promise<{ readonly installed: readonly string[]; readonly instance?: InstanceSummary }>;
+  ): Promise<{
+    readonly installed: readonly string[];
+    readonly instance?: InstanceSummary;
+    readonly requiredMods?: readonly string[];
+  }>;
   openModrinthProject(id: string, projectType: ModProjectType): Promise<void>;
   getLocalMods(): Promise<readonly LocalModSummary[]>;
   toggleLocalMod(filename: string): Promise<readonly LocalModSummary[]>;

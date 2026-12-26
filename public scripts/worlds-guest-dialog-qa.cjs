@@ -34,6 +34,7 @@ app.setPath('userData', path.join(out, 'electron'));
       .join('\n');
   await app.whenReady();
   for (const [width, height] of [
+    [1024, 600],
     [1280, 720],
     [390, 610],
   ]) {
@@ -89,6 +90,19 @@ app.setPath('userData', path.join(out, 'electron'));
           return new Promise(resolve=>{window.finish=()=>resolve({...instance,id:'new'})});
         }
       };
+      if (${width}!==1024) {
+        base.version='1.18.2-forge-40.3.12';
+        instance={name:'Forge 1.18.2',id:'existing',version:'1.18.2',loader:'forge',loaderVersion:'40.3.12'};
+        window.restricted={name:'c2me_betterlight-1.0.2-all.jar',kind:'mod',provider:'curseforge',size:348987,manual:true};
+        battly.getWorldsFiles=async()=>[{name:'c2meforge-0.2.0-forge.8.3-all.jar',kind:'mod',provider:'curseforge',size:980000},restricted];
+        window.actions=[];
+        battly.worldsManualFile=async(id,index,action)=>{
+          actions.push([id,index,action]);
+          if (action==='select' && actions.length===2) throw new Error('El archivo no coincide con el de la sala.');
+          if (action==='select') return new Promise((resolve,reject)=>{window.rejectLate=()=>reject(new Error('El archivo anterior ya no es válido.'))});
+        };
+        window.needFile=()=>emit({type:'content-manual',id:'files',index:1,name:restricted.name,size:restricted.size,completed:1,total:2});
+      }
       Worlds.bindBattlyWorlds(()=>launches.push('general'),(inst,address)=>launches.push([inst.id,address.port]));
       q('[data-worlds-open]').click();q('[data-tab=join]').click();q('input[name=code]').value='ABC123';
       window.joinRoom=()=>q('[data-join]').requestSubmit();void 0`,
@@ -104,9 +118,19 @@ app.setPath('userData', path.join(out, 'electron'));
     await js("q('.bw-connection-dialog [data-leave]').click();fail=false;joinRoom();void 0");
     await wait(80);
     assert.equal(await js('launches.length+attempts.length'), 0);
+    assert.equal(await js("q('[data-address]').hidden"), true);
     assert.equal(await js("q('#bw-join-instance').options.length"), 2);
     await js("q('[data-shared-files]').open=true;void 0");
     await snap('choice');
+    assert.equal(await js("q('[data-manual-hint]').hidden"), width === 1024);
+    assert.equal(
+      await js("document.querySelectorAll('.bw-manual-label').length"),
+      width === 1024 ? 0 : 1,
+    );
+    if (width !== 1024) {
+      assert.equal(await js("q('.bw-manual-label').textContent"), 'Con Battly Mods');
+      assert.match(await js("q('[data-manual-hint]').textContent"), /descargar automáticamente/);
+    }
     await js("q('[data-launch-choice]').click();void 0");
     await wait(80);
     assert.equal(await js("q('[data-error]').hidden"), false);
@@ -119,10 +143,49 @@ app.setPath('userData', path.join(out, 'electron'));
       ['files', 'existing'],
       ['files', null],
     ]);
+    if (width !== 1024) {
+      await js(`emit({type:'content-manual',id:'stale',index:1});void 0`);
+      assert.equal(await js("q('[data-manual]').hidden"), true);
+      await js(`needFile();emit({type:'snapshot',snapshot:current});void 0`);
+      await snap('manual');
+      assert.equal(
+        await js("q('[data-manual-name]').textContent"),
+        'c2me_betterlight-1.0.2-all.jar',
+      );
+      assert.equal(
+        await js("q('.bw-connection-dialog [data-title]').textContent"),
+        'Descarga este archivo de CurseForge',
+      );
+      assert.equal(
+        await js(
+          "q('[data-manual-open]').getBoundingClientRect().bottom <= q('.bw-connection-dialog footer').getBoundingClientRect().top",
+        ),
+        true,
+      );
+      await js("q('[data-manual-open]').click();void 0");
+      await js("q('[data-manual-select]').click();void 0");
+      assert.deepEqual(await js('actions'), [
+        ['files', 1, 'open'],
+        ['files', 1, 'select'],
+      ]);
+      assert.equal(
+        await js("q('[data-error]').textContent"),
+        'El archivo no coincide con el de la sala.',
+      );
+      assert.equal(await js('launches.length'), 0);
+      await js("q('[data-manual-select]').click();void 0");
+      if (width === 1280) {
+        await js(
+          "emit({type:'content-progress',id:'files',completed:2,total:2});rejectLate();void 0",
+        );
+        assert.equal(await js("q('[data-manual]').hidden && q('[data-error]').hidden"), true);
+        assert.equal(await js("q('[data-game-percent]').textContent"), '2 / 2');
+      }
+    }
     if (width === 390) {
       await js("q('.bw-connection-dialog [data-leave]').click();void 0");
       await wait(50);
-      await js('finish();void 0');
+      await js('rejectLate();needFile();finish();void 0');
       await wait(50);
       assert.deepEqual(await js('launches'), []);
       assert.equal(await js('current.state'), 'idle');
@@ -141,11 +204,29 @@ app.setPath('userData', path.join(out, 'electron'));
       await js('finish();void 0');
       await wait(50);
       assert.deepEqual(await js('launches'), [['new', 53602]]);
+      await js("document.body.dataset.launchState='running';q('[data-worlds-open]').click();void 0");
+      await wait(100);
+      assert.equal(await js("q('[data-address]').hidden"), false);
+      assert.equal(await js("q('[data-connection-open]').hidden"), true);
+      assert.equal(await js("q('[data-address] code').textContent"), '127.0.0.1:53602');
+      await js("q('[data-copy-address]').click();void 0");
+      assert.equal(await js('copied'), '127.0.0.1:53602');
+      await js("q('[data-copy]').click();void 0");
+      assert.equal(await js('copied'), 'ABC123');
+      await wait(300);
+      fs.writeFileSync(
+        path.join(out, 'direct-' + width + '.png'),
+        (await win.webContents.capturePage()).toPNG(),
+      );
+      await js("emit({type:'snapshot',snapshot:{...current,code:'DEF456'}});void 0");
+      assert.equal(await js("q('[data-address]').hidden"), true);
+      await js("q('[data-copy-address]').click();void 0");
+      assert.equal(await js('copied'), 'ABC123');
     }
     win.destroy();
   }
   console.log(
-    'PASS device error, preview, instance mismatch, new instance approval, direct connect and cancellation.',
+    'PASS device error, preview, instance mismatch, manual CurseForge actions, stale events, direct connect and cancellation.',
   );
   app.exit(0);
 })().catch((error) => {

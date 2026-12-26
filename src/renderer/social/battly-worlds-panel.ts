@@ -2,6 +2,7 @@ import { formatPlayVersion } from '../../shared/minecraft/play-version-presentat
 import { worldsPreferences } from './worlds-preferences';
 import { hostStatus } from './worlds-host-status';
 import { prepareWorldsPlayRequest } from './worlds-launch';
+import { directConnectHelp, mountWorldsAddress } from './worlds-direct-connect';
 import { mountWorldsConnectionDialog } from './worlds-connection-dialog';
 import { matchesWorldsVersion, parseWorldsVersion } from '../../shared/social/worlds-version';
 import { mountWorldsCatalog } from './worlds-catalog';
@@ -111,6 +112,49 @@ export function bindBattlyWorlds(
             </button>
           </div>
           <div class="bw-stage">
+            <section
+              class="bw-session"
+              data-session
+              hidden
+            >
+              <div class="bw-status"><span class="bw-dot"></span><strong data-status></strong></div>
+              <p data-instructions></p>
+              <div data-address hidden></div>
+              <div
+                class="bw-room-code"
+                data-code-box
+                hidden
+              >
+                <div><small>CÓDIGO DE SALA</small><strong data-code></strong></div>
+                <button
+                  class="bw-secondary"
+                  data-copy
+                >
+                  ${worldsIcon('copy')} Copiar
+                </button>
+              </div>
+              <p
+                class="bw-hint"
+                data-room-version
+              ></p>
+              <div
+                class="bw-members"
+                data-members
+              ></div>
+              <button
+                class="bw-secondary bw-leave"
+                data-leave
+              >
+                ${worldsIcon('leave')} Salir de la sala
+              </button>
+            </section>
+            <button
+              class="bw-primary"
+              data-connection-open
+              hidden
+            >
+              Abrir conexión e iniciar Minecraft
+            </button>
             <section
               id="bw-host"
               role="tabpanel"
@@ -225,48 +269,6 @@ export function bindBattlyWorlds(
               hidden
             ></section>
             <section
-              class="bw-session"
-              data-session
-              hidden
-            >
-              <div class="bw-status"><span class="bw-dot"></span><strong data-status></strong></div>
-              <p data-instructions></p>
-              <div
-                class="bw-room-code"
-                data-code-box
-                hidden
-              >
-                <div><small>CÓDIGO DE SALA</small><strong data-code></strong></div>
-                <button
-                  class="bw-secondary"
-                  data-copy
-                >
-                  ${worldsIcon('copy')} Copiar
-                </button>
-              </div>
-              <p
-                class="bw-hint"
-                data-room-version
-              ></p>
-              <div
-                class="bw-members"
-                data-members
-              ></div>
-              <button
-                class="bw-secondary bw-leave"
-                data-leave
-              >
-                ${worldsIcon('leave')} Salir de la sala
-              </button>
-            </section>
-            <button
-              class="bw-primary"
-              data-connection-open
-              hidden
-            >
-              Abrir conexión e iniciar Minecraft
-            </button>
-            <section
               id="bw-invites-panel"
               role="tabpanel"
               aria-labelledby="bw-invites-tab"
@@ -309,6 +311,8 @@ export function bindBattlyWorlds(
   let busy = false;
   let launchPending = false;
   let launchAttempt = 0;
+  let preparingFiles: (() => boolean) | undefined;
+  let verifiedRoom: (() => boolean) | undefined;
   let refreshing = false;
   let generation = 0;
   let renderedLists = '';
@@ -353,6 +357,11 @@ export function bindBattlyWorlds(
     el('[data-notice]').textContent = text;
     el('[data-notice]').hidden = !text;
   };
+  const showAddress = mountWorldsAddress(
+    el('[data-address]'),
+    (text) => window.battly.writeClipboardText(text),
+    notice,
+  );
   const readable = (error: unknown): string =>
     error instanceof Error
       ? error.message
@@ -362,7 +371,7 @@ export function bindBattlyWorlds(
   const selectTab = (tab: string): void => {
     dialog.dataset.view = tab;
     host.hidden = tab !== 'host' || (!!snapshot && !['idle', 'error'].includes(snapshot.state));
-    join.hidden = tab !== 'join';
+    join.hidden = tab !== 'join' || snapshot?.state === 'joined' || snapshot?.state === 'hosting';
     el('#bw-public').hidden = tab !== 'public';
     el('#bw-invites-panel').hidden = tab !== 'invites';
     if (tab === 'public' && el('#bw-public').dataset.loaded !== 'true') {
@@ -387,11 +396,17 @@ export function bindBattlyWorlds(
     extras.update(snapshot);
     const target = parseWorldsVersion(snapshot.version);
     connection.update(snapshot, instances, busy);
-    el('[data-connection-open]').hidden = snapshot.state !== 'joined';
+    if (!verifiedRoom?.()) {
+      verifiedRoom = undefined;
+    }
+    const manualAddress = showAddress(verifiedRoom ? snapshot.address : '');
+    el('[data-connection-open]').hidden =
+      snapshot.state !== 'joined' ||
+      (manualAddress && document.body.dataset.launchState === 'running');
     const active = !['idle', 'error'].includes(snapshot.state);
     el('[data-account]').textContent = snapshot.username;
-    el('[data-session]').hidden = !active ||
-      (!snapshot.hostContent && ['starting', 'connecting'].includes(snapshot.state));
+    el('[data-session]').hidden =
+      !active || (!snapshot.hostContent && ['starting', 'connecting'].includes(snapshot.state));
     selectTab(
       dialog.querySelector<HTMLElement>('[data-tab][aria-selected="true"]')?.dataset.tab ||
         'public',
@@ -409,13 +424,16 @@ export function bindBattlyWorlds(
       ],
       hosting: [
         'Tu mundo está listo',
-        sharing?.help ?? 'Comparte el código o invita a un amigo. Mantén el mundo abierto en LAN y Battly en ejecución.',
+        sharing?.help ??
+          'Comparte el código o invita a un amigo. Mantén el mundo abierto en LAN y Battly en ejecución.',
       ],
       joined: [
         'Conexión con la sala preparada',
-        snapshot.sharedContentId
-          ? 'Abre la conexión para comprobar los archivos que comparte el anfitrión.'
-          : 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.',
+        manualAddress
+          ? directConnectHelp
+          : snapshot.sharedContentId
+            ? 'Abre la conexión para comprobar los archivos que comparte el anfitrión.'
+            : 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.',
       ],
     };
     const status = labels[snapshot.state];
@@ -639,9 +657,11 @@ export function bindBattlyWorlds(
     if (['preparing', 'running'].includes(document.body.dataset.launchState || '')) {
       connection.close();
       notice(
-        snapshot?.sharedContentId
-          ? 'Esta sala comparte archivos. Cierra Minecraft y abre la conexión para comprobarlos antes de entrar.'
-          : 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.',
+        verifiedRoom?.()
+          ? directConnectHelp
+          : snapshot?.sharedContentId
+            ? 'Esta sala comparte archivos. Cierra Minecraft y abre la conexión para comprobarlos antes de entrar.'
+            : 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.',
       );
       return;
     }
@@ -694,6 +714,7 @@ export function bindBattlyWorlds(
           }
           if (contentId) {
             try {
+              preparingFiles = current;
               instance = await window.battly.prepareWorldsInstance(contentId, instanceId);
             } catch (error) {
               if (!current()) {
@@ -704,6 +725,10 @@ export function bindBattlyWorlds(
                 connection.chooseInstance(compatible, files, readable(error));
               }
               return;
+            } finally {
+              if (preparingFiles === current) {
+                preparingFiles = undefined;
+              }
             }
           }
           if (!current() || !instance || !matchesWorldsVersion(instance, target)) {
@@ -712,6 +737,7 @@ export function bindBattlyWorlds(
           connection.close();
           dialog.close();
           launchInstance(instance, { host: '127.0.0.1', port });
+          verifiedRoom = current;
           return;
         }
       }
@@ -774,8 +800,16 @@ export function bindBattlyWorlds(
     }
   };
   window.battly.onWorldsEvent((event) => {
-    if (event.type === 'content-progress' && busy && event.id === snapshot?.sharedContentId) {
-      connection.preparingContent(event.completed, event.total);
+    if (event.type === 'content-progress' || event.type === 'content-manual') {
+      if (event.id !== snapshot?.sharedContentId || !preparingFiles?.()) {
+        return;
+      }
+      if (event.type === 'content-manual') {
+        connection.waitForFile(event);
+      } else {
+        connection.preparingContent(event.completed, event.total);
+      }
+      return;
     }
     if (event.type === 'snapshot') {
       if (worldsPreferences().connectionAlerts && event.snapshot.message !== snapshot?.message) {
@@ -804,6 +838,8 @@ export function bindBattlyWorlds(
       notice(event.message);
     }
     if (event.type === 'closed') {
+      verifiedRoom = undefined;
+      showAddress('');
       notice(event.message);
       if (!dialog.open) {
         hideInvitation();

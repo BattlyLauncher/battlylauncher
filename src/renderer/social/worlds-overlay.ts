@@ -1,5 +1,6 @@
 import { mountWorldsFriendPicker } from './worlds-friend-picker';
 import { hostStatus } from './worlds-host-status';
+import { directConnectHelp, mountWorldsAddress } from './worlds-direct-connect';
 import { decorateWorldsButtons } from './worlds-icons';
 import { parseWorldsVersion } from '../../shared/social/worlds-version';
 import type { WorldsOverlayApi } from '../../shared/social/worlds-overlay-api';
@@ -44,6 +45,11 @@ const note = (message: string): void => {
   el('.hud-toast').hidden = !message;
 };
 const hud = mountWorldsHud(api, note);
+const showAddress = mountWorldsAddress(
+  el('[data-address]'),
+  (text) => api.writeClipboardText(text),
+  note,
+);
 let lanPrompt = false;
 let summaryRoom = '';
 let summaryUntil = 0;
@@ -122,20 +128,24 @@ function render(value: WorldsSnapshot): void {
   showCompactRoom();
   const roomVersion = parseWorldsVersion(value.version || version);
   el('[data-version]').textContent = roomVersion?.label || value.version || version;
-  const manualAddress =
-    value.state === 'joined' && roomVersion?.loader === 'forge' && roomVersion.version === '1.18.2'
+  const manualAddress = showAddress(
+    value.state === 'joined' &&
+      (value.sharedContentId ||
+        (roomVersion?.loader === 'forge' && roomVersion.version === '1.18.2'))
       ? value.address
-      : '';
-  el('[data-address]').hidden = !manualAddress;
-  el('[data-address]').textContent = manualAddress;
+      : '',
+  );
   el('[data-public-help]').hidden = value.state === 'hosting';
   el('[data-help]').hidden = value.hostContent === 'failed';
-  el('[data-help]').textContent = sharing?.help ??
-    (value.state === 'joined'
-      ? 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.'
-      : value.state === 'hosting'
-        ? 'Comparte el código o invita a tus amigos. Mantén el mundo abierto.'
-        : 'En Minecraft: Esc → Abrir en LAN → Iniciar mundo LAN. Battly detectará el mundo automáticamente.');
+  el('[data-help]').textContent =
+    sharing?.help ??
+    (manualAddress
+      ? directConnectHelp
+      : value.state === 'joined'
+        ? 'En Multijugador, selecciona «BattlyWorlds - pulsa para entrar» en la lista de mundos LAN.'
+        : value.state === 'hosting'
+          ? 'Comparte el código o invita a tus amigos. Mantén el mundo abierto.'
+          : 'En Minecraft: Esc → Abrir en LAN → Iniciar mundo LAN. Battly detectará el mundo automáticamente.');
   el('[data-host]').hidden = active;
   el('[data-join]').hidden = active;
   el<HTMLButtonElement>('[data-leave]').disabled = !active || busy;

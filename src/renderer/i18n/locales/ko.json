@@ -500,6 +500,8 @@
     "modNeedsLoader": "{mod} 필요 {loader}",
     "modNeedsVersion": "{mod} 필요 Minecraft 필요 {version}",
     "modRequires": "{mod} 요구 {dependency}",
+    "includePackMods": "필요한 모드 중 {0} 호환 모드도 설치",
+    "packRequires": "이 팩을 사용하려면 {0} 모드를 활성화하세요.",
     "noIssuesFound": "문제 찾지 못한!",
     "noIssuesFoundText": "모드에서 호환성 문제가 발견되지 않았습니다.",
     "notFoundOnModrinth": "찾을 수 없음 Modrinth",
@@ -7514,7 +7516,20 @@
     "text1521": "Battly 계정 연결되지 않은.",
     "text1522": "Battly 조회수",
     "text1523": "오르니테",
-    "text1524": "이 구성 파일을 만들 수 있도록 지원을 허용?"
+    "text1524": "이 구성 파일을 만들 수 있도록 지원을 허용?",
+    "text1525": "Battly Mods 이용",
+    "text1526": "인스턴스를 만들면 Battly가 컴퓨터에서 이 파일들을 찾고 Battly 계정으로 누락된 파일을 자동으로 다운로드합니다.",
+    "text1527": "CurseForge에서 이 파일을 다운로드하세요",
+    "text1528": "다운로드 폴더에 저장하면 Battly가 파일을 확인한 후 자동으로 계속 진행합니다. 다른 폴더에 저장했다면 파일을 선택하세요.",
+    "text1529": "CurseForge 열기",
+    "text1530": "파일 선택…",
+    "text1531": "CurseForge를 열지 못했습니다. 다시 시도하세요.",
+    "text1532": "이 창에 표시된 파일을 선택하세요.",
+    "text1533": "방에서 사용하는 파일과 일치하지 않습니다. CurseForge에서 지정된 버전을 선택하세요.",
+    "text1534": "파일을 확인하지 못했습니다.",
+    "text1535": "주소 복사",
+    "text1536": "Minecraft가 메뉴에 머물러 있다면 이 주소를 복사해서 멀티플레이 → 직접 연결에 붙여넣으세요.",
+    "text1537": "클립보드에 복사했어요."
   },
   "startupUpdates": {
     "text1": "Battly 준비 중",
@@ -7789,7 +7804,7 @@
     "oneWorld": "LAN에 하나의 세계만 열고 그 게임에서 다시 공유합니다.",
     "saveFailed": "서버는 파일 목록을 저장하지 않았습니다. 방을 다시 만들기.",
     "catalogUnavailable": "Battly 카탈로그에서 \"{0}\"를 볼 수 없었다. 몇 분 안에 다시 시도해 보세요.",
-    "noDownload": "\"{0}\"에 대한 공개 다운로드가 없습니다. 당신의 세계를 공유하기 전에 그것을 교체하거나 제거하십시오.",
+    "noDownload": "이 버전의 Worlds는 «{0}» 파일을 직접 다운로드할 수 있어야 합니다. 파일을 다시 설치해도 해결되지 않습니다.",
     "gameChanged": "게임이 바뀌었다. 방을 닫고 다시 LAN에 세계를 열어라.",
     "scanning": "모드 및 리소스 패키지 검사…",
     "resolving": "호환되는 다운로드를 찾고 있습니다…",
@@ -7797,6 +7812,7 @@
     "sharing": "손님들은 Modrinth 및 CurseForge에서 모드 및 리소스 패키지를 다운로드할 수 있습니다.",
     "failed": "세상을 공유할 수 없었을 것이다",
     "keepOpen": "Battly 파일을 검사하는 동안 LAN에 대한 세계를 열어주십시오.",
-    "connecting": "방에 연결하는 방법"
+    "connecting": "방에 연결하는 방법",
+    "unknownFile": "Worlds에서 Modrinth와 CurseForge를 통해 «{0}» 파일을 확인할 수 없습니다. 모드팩의 원본 파일인지 확인하세요."
   }
 }

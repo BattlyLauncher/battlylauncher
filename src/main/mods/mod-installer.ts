@@ -5,6 +5,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 import type { ModInstallRequest, ModProjectType } from '../../shared/mods/mod-contract';
 import type { ModrinthClient, ModrinthVersion, ModrinthVersionFile } from './modrinth-client';
 import { modrinthDependencies } from './modrinth-dependencies';
+import { installResourcePack, type PackFile } from './resource-pack-installer';
 import { fileDigest, VerifiedDownloader } from './verified-download';
 import { commitModFiles, modFileSnapshots, type ModFileCommit } from './mod-file-transaction';
 
@@ -19,6 +20,7 @@ const targetDirectory: Record<ModProjectType, string> = {
 
 export interface ModInstallOutcome {
   readonly installed: readonly string[];
+  readonly requiredMods?: readonly string[];
 }
 
 export class ModInstaller {
@@ -63,6 +65,19 @@ export class ModInstaller {
     onProgress?: (current: number, total: number) => void,
     onFile?: (filename: string) => void,
   ): Promise<ModInstallOutcome> {
+    if (request.projectType === 'resourcepack') {
+      const { files, requiredMods } = await this.#resolvePack(request, signal);
+      return installResourcePack({
+        root: this.#rootDirectory,
+        files,
+        loader: request.packModLoader,
+        requiredMods,
+        downloader: this.#downloader,
+        signal,
+        onProgress,
+        onFile,
+      });
+    }
     const versions = await this.#resolveVersions(request, signal);
     const installed: string[] = [];
     let completed = 0;
@@ -133,6 +148,82 @@ export class ModInstaller {
       installed.push(file.filename);
     }
     return { installed: installed.sort((left, right) => left.localeCompare(right)) };
+  }
+
+  // A pack targets Minecraft. Only the optional mod installation targets Fabric,
+  // NeoForge, etc. Required parent packs still have to resolve as ZIPs.
+  async #resolvePack(request: ModInstallRequest, signal?: AbortSignal) {
+    const { gameVersion, packModLoader } = request;
+    const packs = modrinthDependencies(this.#client, gameVersion, request.loader, signal);
+    const mods = packModLoader
+      ? modrinthDependencies(this.#client, gameVersion, packModLoader, signal)
+      : undefined;
+    const files: PackFile[] = [];
+    const requiredMods = new Set<string>();
+    const visited = new Map<string, string | undefined>();
+    const visit = async (
+      id: string | null,
+      pin: string | null,
+      parent: 'root' | 'resourcepack' | 'mod',
+    ): Promise<void> => {
+      signal?.throwIfAborted();
+      const pinned = pin ? await this.#client.version(pin, signal) : undefined;
+      const projectId = id ?? pinned?.projectId;
+      if (!projectId || (pin && (pinned?.id !== pin || pinned.projectId !== projectId))) {
+        throw new Error('No hay versiones compatibles');
+      }
+      if (visited.has(projectId)) {
+        if (pin && visited.get(projectId) !== pin) {
+          throw new Error('No hay versiones compatibles');
+        }
+        return;
+      }
+      if (visited.size >= maxDependencies) {
+        throw new Error('Modrinth dependency limit exceeded');
+      }
+      const project =
+        parent === 'resourcepack' ? await this.#client.project(projectId, signal) : null;
+      const type = project ? project.projectType : parent === 'mod' ? 'mod' : 'resourcepack';
+      if (type !== 'resourcepack' && type !== 'mod') {
+        throw new Error('No hay versiones compatibles');
+      }
+      const resolver = type === 'mod' ? mods : packs;
+      const loader = type === 'mod' ? packModLoader : request.loader;
+      const version = pinned ?? (await resolver?.list(projectId))?.[0];
+      visited.set(projectId, version?.id);
+      if (version && version.projectId !== projectId) {
+        throw new Error('No hay versiones compatibles');
+      }
+      if (
+        !version ||
+        !loader ||
+        !version.gameVersions.includes(gameVersion) ||
+        !version.loaders.includes(loader)
+      ) {
+        if (type === 'mod' && project) {
+          requiredMods.add(project.title);
+          return;
+        }
+        throw new Error('No hay versiones compatibles');
+      }
+      const file = version.files.find((entry) => entry.primary) ?? version.files[0];
+      if (!file) {
+        throw new Error('No se pudo verificar el archivo');
+      }
+      const resolved = type === 'mod' && mods ? await mods.forLoader(version) : version;
+      for (const dep of resolved.dependencies) {
+        if (dep.dependencyType === 'required') {
+          await visit(dep.projectId, dep.versionId, type);
+        }
+      }
+      files.push({
+        filename: file.filename,
+        download: { url: file.url, expectedSize: file.size, expectedSha512: file.sha512 },
+        ...(type === 'mod' ? { modName: project?.title ?? version.name } : {}),
+      });
+    };
+    await visit(request.projectId, request.versionId ?? null, 'root');
+    return { files, requiredMods };
   }
 
   async #resolveVersions(

@@ -1,4 +1,8 @@
-import type { WorldsFilePreview, WorldsSnapshot } from '../../shared/social/battly-worlds-contract';
+import type {
+  WorldsEvent,
+  WorldsFilePreview,
+  WorldsSnapshot,
+} from '../../shared/social/battly-worlds-contract';
 import type { InstalledPlayVersion } from '../../shared/minecraft/play-version-contract';
 import { parseWorldsVersion } from '../../shared/social/worlds-version';
 import type { MinecraftLaunchEvent } from '../../shared/minecraft/launch-contract';
@@ -8,6 +12,12 @@ import type { InstanceSummary } from '../../shared/minecraft/instance';
 import { translateUiText } from '../i18n/dialog-text';
 import { setUserText } from '../i18n/ui-translator';
 import { renderDownloadRetry } from '../ui/launch-guidance';
+import { userErrorMessage } from '../ui/user-error';
+
+type ManualFile = Extract<WorldsEvent, { type: 'content-manual' }>;
+
+const fileSize = (bytes: number) =>
+  bytes < 1024 ** 2 ? Math.ceil(bytes / 1024) + ' KB' : (bytes / 1024 ** 2).toFixed(1) + ' MB';
 
 export function mountWorldsConnectionDialog(
   launch: (version: string, instanceId?: string | null) => void,
@@ -17,7 +27,7 @@ export function mountWorldsConnectionDialog(
   dialog.className = 'bw-connection-dialog';
   dialog.setAttribute('aria-labelledby', 'bw-connection-title');
   dialog.innerHTML = /* HTML */ `<header>
-      <span><img alt="" />Battly <b>Worlds</b></span
+      <span dir="ltr"><img alt="" />Battly <b>Worlds</b></span
       ><button
         data-close
         aria-label="Cerrar conexión"
@@ -104,7 +114,11 @@ export function mountWorldsConnectionDialog(
         aria-label="Progreso de Minecraft"
       >
         <div>
-          <strong data-game-status>Preparando Minecraft…</strong><span data-game-percent></span>
+          <strong data-game-status>Preparando Minecraft…</strong
+          ><span
+            data-game-percent
+            dir="ltr"
+          ></span>
         </div>
         <progress
           data-game-progress-bar
@@ -112,6 +126,40 @@ export function mountWorldsConnectionDialog(
           aria-label="Progreso de Minecraft"
         ></progress>
       </section>
+      <div
+        data-manual
+        hidden
+      >
+        <div
+          class="bw-manual-file"
+          aria-live="polite"
+        >
+          <strong
+            data-manual-name
+            dir="auto"
+          ></strong
+          ><span
+            data-manual-size
+            dir="ltr"
+          ></span>
+        </div>
+        <div class="bw-manual-actions">
+          <button
+            type="button"
+            class="bw-primary"
+            data-manual-open
+          >
+            ${worldsIcon('globe')} Abrir CurseForge
+          </button>
+          <button
+            type="button"
+            class="bw-secondary"
+            data-manual-select
+          >
+            Elegir archivo…
+          </button>
+        </div>
+      </div>
       <p
         data-error
         role="alert"
@@ -136,6 +184,13 @@ export function mountWorldsConnectionDialog(
           <summary></summary>
           <ul></ul>
         </details>
+        <p
+          data-manual-hint
+          hidden
+        >
+          Al crear una instancia, Battly busca estos archivos en tu equipo y usa tu cuenta de Battly
+          para descargar automáticamente los que falten.
+        </p>
         <label for="bw-join-instance">Instancia para jugar</label>
         <select id="bw-join-instance"></select>
         <button
@@ -222,7 +277,49 @@ export function mountWorldsConnectionDialog(
       }
     }
   };
+  const manualPanel = el('[data-manual]');
+  const openButton = el<HTMLButtonElement>('[data-manual-open]');
+  const selectButton = el<HTMLButtonElement>('[data-manual-select]');
+  let waitingFor: ManualFile | undefined;
+  const clearManual = () => {
+    if (!waitingFor) {
+      return;
+    }
+    waitingFor = undefined;
+    manualPanel.hidden = true;
+    el('[data-error]').hidden = true;
+  };
+  const manualAction = async (action: 'open' | 'select') => {
+    const file = waitingFor;
+    if (!file || snapshot?.sharedContentId !== file.id || !dialog.open) {
+      return;
+    }
+    openButton.disabled = selectButton.disabled = true;
+    el('[data-error]').hidden = true;
+    try {
+      await window.battly.worldsManualFile(file.id, file.index, action);
+    } catch (error) {
+      if (file !== waitingFor) {
+        return;
+      }
+      el('[data-error]').textContent = userErrorMessage(
+        error,
+        action === 'open'
+          ? 'No se pudo abrir CurseForge. Vuelve a intentarlo.'
+          : 'Elige el archivo que aparece en esta ventana.',
+      );
+      el('[data-error]').hidden = false;
+      el('[data-error]').scrollIntoView({ block: 'nearest' });
+    } finally {
+      if (file === waitingFor) {
+        openButton.disabled = selectButton.disabled = false;
+      }
+    }
+  };
+  openButton.onclick = () => void manualAction('open');
+  selectButton.onclick = () => void manualAction('select');
   const close = () => {
+    clearManual();
     clearTimeout(completionTimer);
     dialog.close();
   };
@@ -280,11 +377,15 @@ export function mountWorldsConnectionDialog(
     if (minecraftReady || failedLocally || snapshot?.state === 'error') {
       close();
     } else {
+      if (waitingFor) {
+        close();
+      }
       leave();
     }
   };
   function open(room: string) {
     if (code !== room || !dialog.open) {
+      clearManual();
       code = room;
       launched = false;
       failedLocally = false;
@@ -318,19 +419,17 @@ export function mountWorldsConnectionDialog(
       files?: readonly WorldsFilePreview[],
       error?: string,
     ) {
+      clearManual();
       choosingInstance = true;
       receivingProgress = false;
       updateRoute();
       fileList.hidden = !files;
       fileList.open = false;
+      el('[data-manual-hint]').hidden = !files?.some((file) => file.manual);
       if (files) {
         const bytes = files.reduce((total, file) => total + file.size, 0);
-        const size =
-          bytes < 1024 ** 2
-            ? Math.ceil(bytes / 1024) + ' KB'
-            : (bytes / 1024 ** 2).toFixed(1) + ' MB';
         fileList.querySelector('summary')!.textContent =
-          `Archivos del mundo (${files.length}) · ${size}`;
+          `Archivos del mundo (${files.length}) · ${fileSize(bytes)}`;
         fileList.querySelector('ul')!.replaceChildren(
           ...files.map((file) => {
             const item = document.createElement('li');
@@ -338,6 +437,12 @@ export function mountWorldsConnectionDialog(
             setUserText(name, file.name);
             const provider = document.createElement('small');
             provider.textContent = file.provider === 'modrinth' ? 'Modrinth' : 'CurseForge';
+            if (file.manual) {
+              const label = document.createElement('span');
+              label.className = 'bw-manual-label';
+              label.textContent = 'Con Battly Mods';
+              provider.append(label);
+            }
             item.append(name, provider);
             return item;
           }),
@@ -385,7 +490,24 @@ export function mountWorldsConnectionDialog(
         el('[data-game-percent]').textContent = `${completed} / ${total}`;
       }
     },
+    waitForFile(file: ManualFile) {
+      if (!dialog.open || snapshot?.sharedContentId !== file.id) {
+        return;
+      }
+      this.preparingContent(file.completed, file.total);
+      waitingFor = file;
+      el('[data-title]').textContent = 'Descarga este archivo de CurseForge';
+      el('[data-detail]').textContent =
+        'Guárdalo en Descargas. Battly lo comprobará y continuará automáticamente. Si lo guardaste en otra carpeta, elige el archivo.';
+      el('[data-game-status]').textContent = 'Archivos preparados';
+      setUserText(el('[data-manual-name]'), file.name);
+      el('[data-manual-size]').textContent = fileSize(file.size);
+      openButton.disabled = selectButton.disabled = false;
+      manualPanel.hidden = false;
+      openButton.focus();
+    },
     fail(message: string) {
+      clearManual();
       clearTimeout(completionTimer);
       launched = false;
       failedLocally = true;
@@ -399,6 +521,7 @@ export function mountWorldsConnectionDialog(
       el('[data-error]').hidden = false;
     },
     preparing(message = 'Preparando Minecraft…') {
+      clearManual();
       receivingProgress = true;
       updateRoute();
       el('[data-game-progress]').hidden = false;
@@ -471,6 +594,12 @@ export function mountWorldsConnectionDialog(
       }
       const ready = next.state === 'joined' && !!next.address;
       const failed = next.state === 'error';
+      if (waitingFor && (!ready || !sameConnection)) {
+        clearManual();
+        receivingProgress = false;
+        launched = false;
+        el('[data-game-progress]').hidden = true;
+      }
       if (failed) {
         receivingProgress = false;
         el('[data-game-progress]').hidden = true;

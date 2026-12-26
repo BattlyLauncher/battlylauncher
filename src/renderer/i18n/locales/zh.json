@@ -684,6 +684,8 @@
     "versionConflicts": "版本冲突",
     "loaderMismatches": "装载机不兼容",
     "modRequires": "{mod} 需要 {dependency}",
+    "includePackMods": "同时安装与 {0} 兼容的必需模组",
+    "packRequires": "请启用 {0} 以使用此资源包。",
     "modIncompatibleWith": "{mod} 与 {conflict} 不兼容",
     "modNeedsVersion": "{mod} 需要 Minecraft {version}",
     "modNeedsLoader": "{mod} 需要{loader}",
@@ -7515,7 +7517,20 @@
     "text1521": "已解除 Battly 账号关联。",
     "text1522": "Battly Lite",
     "text1523": "Ornithe",
-    "text1524": "允许支持人员创建此配置文件吗？"
+    "text1524": "允许支持人员创建此配置文件吗？",
+    "text1525": "通过 Battly Mods",
+    "text1526": "创建实例时，Battly 会先在你的电脑上查找这些文件，再使用你的 Battly 账号自动下载缺少的文件。",
+    "text1527": "请从 CurseForge 下载此文件",
+    "text1528": "将文件保存到“下载”文件夹，Battly 会自动验证文件并继续。如果保存在其他文件夹，请手动选择文件。",
+    "text1529": "打开 CurseForge",
+    "text1530": "选择文件…",
+    "text1531": "无法打开 CurseForge，请重试。",
+    "text1532": "请选择此窗口中显示的文件。",
+    "text1533": "文件与房间使用的文件不匹配。请在 CurseForge 上选择指定版本。",
+    "text1534": "无法验证文件。",
+    "text1535": "复制地址",
+    "text1536": "如果 Minecraft 停留在主菜单，请复制此地址并粘贴到「多人游戏」→「直接连接」。",
+    "text1537": "已复制到剪贴板。"
   },
   "startupUpdates": {
     "text1": "正在准备 Battly",
@@ -7790,7 +7805,7 @@
     "oneWorld": "请只将一个世界对局域网开放，然后从该游戏中重新分享。",
     "saveFailed": "服务器未保存文件列表。请重新创建房间。",
     "catalogUnavailable": "暂时无法在目录中查询“{0}”。请稍后重试。",
-    "noDownload": "“{0}”没有公开下载链接。请先替换或移除该文件，再分享世界。",
+    "noDownload": "此版本的 Worlds 需要「{0}」的直接下载链接。重新安装该文件无法解决问题。",
     "gameChanged": "游戏会话已更改。请关闭房间，重新将世界对局域网开放。",
     "scanning": "正在检查模组和资源包…",
     "resolving": "正在查找兼容的下载文件…",
@@ -7798,6 +7813,7 @@
     "sharing": "访客可以从 Modrinth 和 CurseForge 下载你的模组和资源包。",
     "failed": "无法分享世界",
     "keepOpen": "Battly 检查文件期间，请保持世界对局域网开放。",
-    "connecting": "正在连接房间"
+    "connecting": "正在连接房间",
+    "unknownFile": "Worlds 无法在 Modrinth 或 CurseForge 上验证「{0}」。请确认这是整合包中的原始文件。"
   }
 }

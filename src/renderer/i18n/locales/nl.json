@@ -500,6 +500,8 @@
     "modNeedsLoader": "{mod} behoeften {loader}",
     "modNeedsVersion": "{mod} behoeften Minecraft {version}",
     "modRequires": "{mod} vereist {dependency}",
+    "includePackMods": "Ook de vereiste mods installeren die met {0} werken",
+    "packRequires": "Schakel {0} in om dit pakket te gebruiken.",
     "noIssuesFound": "Geen problemen gevonden!",
     "noIssuesFoundText": "Er zijn geen compatibiliteitsproblemen gevonden in uw mods.",
     "notFoundOnModrinth": "Niet gevonden op Modrinth",
@@ -7514,7 +7516,20 @@
     "text1521": "Battly rekening niet gekoppeld.",
     "text1522": "Battly Lite",
     "text1523": "Ornithoptera.kgm",
-    "text1524": "Ondersteuning toestaan om dit configuratiebestand aan te maken?"
+    "text1524": "Ondersteuning toestaan om dit configuratiebestand aan te maken?",
+    "text1525": "Via Battly Mods",
+    "text1526": "Wanneer je een instantie maakt, zoekt Battly op je computer naar deze bestanden en downloadt de ontbrekende bestanden automatisch via je Battly-account.",
+    "text1527": "Download dit bestand van CurseForge",
+    "text1528": "Sla het op in Downloads. Battly controleert het bestand en gaat automatisch verder. Heb je het ergens anders opgeslagen, kies dan het bestand.",
+    "text1529": "CurseForge openen",
+    "text1530": "Bestand kiezen…",
+    "text1531": "Kan CurseForge niet openen. Probeer het opnieuw.",
+    "text1532": "Kies het bestand dat in dit venster staat.",
+    "text1533": "Het bestand komt niet overeen met dat van de kamer. Kies de aangegeven versie op CurseForge.",
+    "text1534": "Het bestand kon niet worden gecontroleerd.",
+    "text1535": "Adres kopiëren",
+    "text1536": "Blijft Minecraft in het menu staan? Kopieer dan dit adres en plak het bij Multiplayer → Direct verbinden.",
+    "text1537": "Naar het klembord gekopieerd."
   },
   "startupUpdates": {
     "text1": "Battly voorbereiden",
@@ -7789,7 +7804,7 @@
     "oneWorld": "Open slechts één wereld voor LAN, dan deel het opnieuw uit dat spel.",
     "saveFailed": "De server heeft de bestandslijst niet opgeslagen. De ruimte opnieuw aanmaken.",
     "catalogUnavailable": "Battly kon \"{0}\" niet opzoeken in de catalogus. Probeer het over een paar minuten opnieuw.",
-    "noDownload": "Er is geen publieke download voor \"{0}\". Vervang of verwijder het voordat je je wereld deelt.",
+    "noDownload": "Deze versie van Worlds heeft een directe download voor ‘{0}’ nodig. Het bestand opnieuw installeren helpt niet.",
     "gameChanged": "Het spel is veranderd. Sluit de kamer en open de wereld weer voor LAN.",
     "scanning": "Controle van mods en resource packs…",
     "resolving": "Op zoek naar compatibele downloads…",
@@ -7797,6 +7812,7 @@
     "sharing": "U kunt uw mods en resource packs downloaden vanaf Modrinth en CurseForge.",
     "failed": "Kon de wereld niet delen",
     "keepOpen": "Houd de wereld open voor LAN terwijl Battly de bestanden controleert.",
-    "connecting": "Verbinden met de kamer"
+    "connecting": "Verbinden met de kamer",
+    "unknownFile": "Worlds kon ‘{0}’ niet verifiëren op Modrinth of CurseForge. Controleer of dit het originele bestand uit het modpack is."
   }
 }
