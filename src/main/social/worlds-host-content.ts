@@ -3,6 +3,7 @@ import { constants, type Stats } from 'node:fs';
 import { lstat, open, opendir } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { bypackPath } from '../../shared/minecraft/bypack';
+import { worldsContentLimits as limits } from '../../shared/social/battly-worlds-contract';
 import { pathExists, readBoundedRegularFile } from '../files/atomic-file';
 import { curseForgeFingerprint } from '../minecraft/bypack-sources';
 
@@ -31,6 +32,22 @@ interface Candidate {
 }
 
 export class InventoryError extends Error {}
+
+// Paths and file names stay local, including when a limit is reported by the API.
+export const inventoryLimitError = {
+  count: () =>
+    new InventoryError(
+      `Hay más de ${limits.files} archivos entre los mods y los paquetes de recursos activos.`,
+    ),
+  file: (name: string) =>
+    new InventoryError(
+      `«${name}» supera el límite de ${limits.fileBytes / 1024 ** 2} MB por archivo.`,
+    ),
+  total: () =>
+    new InventoryError(
+      `Los mods y los paquetes de recursos activos superan el límite de ${limits.totalBytes / 1024 ** 3} GB en total.`,
+    ),
+};
 
 function invalid(name: string): never {
   throw new InventoryError(
@@ -94,7 +111,7 @@ async function candidates(directory: string, signal: AbortSignal): Promise<Candi
         continue;
       }
       const order = mod ? -1 : (enabled.get(name) ?? -1);
-      if (order < 0 && !name.toLowerCase().endsWith(mod ? '.jar' : '.zip')) {
+      if (mod ? !name.toLowerCase().endsWith('.jar') : order < 0) {
         continue;
       }
       // Only local directory entries become paths. options.txt controls ordering, never paths.
@@ -119,15 +136,19 @@ async function candidates(directory: string, signal: AbortSignal): Promise<Candi
         invalid(name);
       }
       total += info.size;
-      if (files.length >= 240 || info.size > 256 * 1024 ** 2 || total > 1024 ** 3) {
-        throw new InventoryError(
-          'La sala admite hasta 240 archivos, 256 MB por archivo y 1 GB en total.',
-        );
+      if (files.length >= limits.files) {
+        throw inventoryLimitError.count();
+      }
+      if (info.size > limits.fileBytes) {
+        throw inventoryLimitError.file(name);
+      }
+      if (total > limits.totalBytes) {
+        throw inventoryLimitError.total();
       }
       files.push({ name, path, info, kind: mod ? 'mod' : 'pack', order });
     }
   }
-  // Match Mobile's lexicographic order, with inactive packs before the active stack.
+  // Keep the active stack in Minecraft's order and the mod list deterministic.
   return files.sort((a, b) => {
     if (a.kind !== b.kind) {
       return a.kind === 'mod' ? -1 : 1;

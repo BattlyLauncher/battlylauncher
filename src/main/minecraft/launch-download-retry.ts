@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { EventEmitter } from 'node:events';
-import { basename, resolve } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { MinecraftLaunchEventSink, MinecraftLaunchOptions } from './launcher-adapter';
 import { findWindowsFileHolders } from './windows-file-holders';
@@ -58,6 +58,25 @@ function retryReason(error: unknown): 'network' | 'integrity' | undefined {
 interface Batch {
   readonly published: Set<string>;
   readonly denied: Set<string>;
+}
+
+// Bundled cores may expose only the queue and a wrapped Node rename error.
+// Match against the queue itself, never perform file operations on the error text.
+function interruptedRename(error: unknown, pending: DownloadFile[], batch: Batch): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  const target =
+    /^(?:Failed to download (?:critical )?file: [^\r\n]{1,260} - )?(?:EPERM|EBUSY|EACCES): [^\r\n]{1,160}\brename '[^\r\n"]{1,4096}\.tmp' -> '([^\r\n"]{1,4096})'$/i.exec(
+      message,
+    )?.[1];
+  if (!target || !isAbsolute(target)) {
+    return false;
+  }
+  const key = targetKey(target);
+  return (
+    !batch.denied.has(key) &&
+    !batch.published.has(key) &&
+    pending.some((file) => targetKey(file.path) === key)
+  );
 }
 
 // The core has already checked the temporary file's size, hash and JAR header.
@@ -134,6 +153,7 @@ export function configureDownloadRecovery(
     const batch: Batch = { published: new Set(), denied: new Set() };
     let pending = files;
     let attempt = 0;
+    let lockRetries = 0;
     let integrityRetried = false;
     let total = 0;
     let highWater = 0;
@@ -180,7 +200,9 @@ export function configureDownloadRecovery(
         await batches.run(batch, () => original.call(pass, pending, size, concurrency, wait));
         return;
       } catch (error) {
-        const reason = retryReason(error);
+        const reason =
+          retryReason(error) ??
+          (lockRetries < 2 && interruptedRename(error, pending, batch) ? 'locked' : undefined);
         if (!reason || (reason === 'integrity' && integrityRetried)) {
           if (this.listenerCount('error')) {
             this.emit('error', error);
@@ -225,9 +247,9 @@ export function configureDownloadRecovery(
           throw error;
         }
         size = pending.reduce((sum, file) => sum + (file.length ?? file.size ?? 0), 0);
-        attempt++;
-        emit({ type: 'download-retry', reason, attempt });
-        await sleep(Math.min(30_000, 1000 * 2 ** Math.min(attempt - 1, 5)));
+        const retry = reason === 'locked' ? ++lockRetries : ++attempt;
+        emit({ type: 'download-retry', reason, attempt: retry });
+        await sleep(Math.min(30_000, 1000 * 2 ** Math.min(retry - 1, 5)));
       }
     }
   };

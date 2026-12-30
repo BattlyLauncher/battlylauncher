@@ -4,9 +4,26 @@ const { readFileSync } = require('node:fs');
 const { createRequire } = require('node:module');
 const { runInNewContext } = require('node:vm');
 const { CosmeticsService } = require('../dist/main/skins/cosmetics-service');
+const { normalizePetName } = require('../dist/shared/skins/cosmetics');
 const { remoteOperations } = require('../dist/shared/social/remote-operations');
 
 const endpoint = 'https://api.battlylauncher.com/api/v2/cosmetics/';
+const badges = 'https://api.battlylauncher.com/api/v2/badges/';
+const cat = { kind: 'cat', name: 'León', color: 'mint' };
+const dragon = { kind: 'dragon', name: '星 7', color: 'ember' };
+const pets = {
+  coins: 700,
+  petShopEnabled: true,
+  pet: cat,
+  petCatalog: [
+    { kind: 'cat', price: 0, owned: true },
+    { kind: 'bee', price: 200, owned: false },
+    { kind: 'owl', price: 200, owned: false },
+    { kind: 'fox', price: 300, owned: false },
+    { kind: 'axolotl', price: 300, owned: false },
+    { kind: 'dragon', price: 500, owned: false },
+  ],
+};
 const cap = {
   id: 'cap',
   name: 'Gorra',
@@ -108,6 +125,10 @@ test('preload exposes only typed shop calls and excludes them from remote comman
   await cosmetics.purchase('dragon', 500, 'ignored token');
   await cosmetics.equip(equipped);
   await cosmetics.checkout('plus', 599, 'ignored URL');
+  await cosmetics.pets('ignored account');
+  await cosmetics.purchasePet('dragon', 500, true, 'ignored token');
+  await cosmetics.equipPet(dragon, 'ignored account');
+  await cosmetics.equipPet(null);
   await cosmetics.emotes('ignored token');
   await cosmetics.purchaseEmote('dance', 250, 'ignored account');
   await cosmetics.emoteGroups();
@@ -121,6 +142,10 @@ test('preload exposes only typed shop calls and excludes them from remote comman
     ['cosmetics:purchase', 'dragon', 500],
     ['cosmetics:equip', equipped],
     ['cosmetics:checkout', 'plus', 599],
+    ['cosmetics:pets'],
+    ['cosmetics:pets:purchase', 'dragon', 500, true],
+    ['cosmetics:pets:equip', dragon],
+    ['cosmetics:pets:equip', null],
     ['cosmetics:emotes'],
     ['cosmetics:emotes:purchase', 'dance', 250],
     ['cosmetics:emotes:groups'],
@@ -139,6 +164,9 @@ test('history only exposes dated or legacy coin entries for the active inventory
     { kind: 'purchase', amount: 700, at: null, id: 'plus' },
     { kind: 'cosmetic', amount: -300, at: 1800000000000, id: 'cap' },
     { kind: 'emote', amount: -250, at: 1800000000000, id: 'cheer' },
+    { kind: 'cosmetic', amount: -350, at: 1800000000000, id: 'dragon' },
+    { kind: 'pet', amount: -500, at: 1800000000000, id: 'dragon' },
+    { kind: 'gift', amount: -350, at: 1800000000000, id: 'dragon' },
     { kind: 'credit', amount: 30, at: null },
     { kind: 'debit', amount: -5, at: null },
     { kind: 'plus', amount: 3600, at: 1800000000000 },
@@ -203,12 +231,167 @@ test('history rejects malformed IPC cursors and invalid or unbounded server page
       { at: 'yesterday' },
       { at: Number.MAX_SAFE_INTEGER },
       { kind: 'unknown' },
+      { kind: 'pet', amount: 1 },
+      { kind: 'gift', amount: 0 },
     ].map((fields) => ({
       entries: [{ ...entry, ...fields }],
     })),
   ]) {
     f.reply({ coins: 300, entries: [entry], ...bad });
     await assert.rejects(f.shop.history('7.50'), { message: 'COSMETICS_UNAVAILABLE' });
+  }
+});
+
+test('pet purchases only debit confirmed server prices and never equip as a side effect', async () => {
+  const f = fixture();
+  const catalog = {
+    ...pets,
+    petCatalog: pets.petCatalog.map((item) =>
+      item.kind === 'dragon' ? { ...item, price: 425 } : item,
+    ),
+  };
+  const purchase = { coins: 275, kind: 'dragon', owned: true };
+  f.reply(
+    {
+      ...catalog,
+      username: 'private',
+      badges: ['first_pet'],
+      pet: { ...cat, owner: 'private' },
+      petCatalog: catalog.petCatalog.map((item) => ({ ...item, receipt: 'private' })),
+    },
+    { ...purchase, receipt: 'private' },
+    { pet: { ...dragon, owner: 'private' } },
+    { pet: null },
+    { pet: cat },
+  );
+  assert.deepEqual(await f.shop.pets(), catalog);
+  assert.deepEqual(await f.shop.purchasePet('dragon', 425, true), purchase);
+  assert.equal(f.callers.length, 2);
+  assert.deepEqual(await f.shop.equipPet({ ...dragon, token: 'ignored' }), dragon);
+  assert.equal(await f.shop.equipPet(null), null);
+  assert.deepEqual(await f.shop.equipPet({ ...cat, name: '  Leo\u0301n  ' }), cat);
+  assert.deepEqual(
+    f.callers.map((r) => [r.method, r.href, r.body]),
+    [
+      ['GET', badges + 'me', undefined],
+      ['POST', badges + 'pet/purchase', { kind: 'dragon', price: 425, confirm: true }],
+      ['POST', badges + 'pet', dragon],
+      ['POST', badges + 'pet', { kind: 'off' }],
+      ['POST', badges + 'pet', cat],
+    ],
+  );
+  for (const call of f.callers) {
+    assert.equal(call.headers.Authorization, 'Bearer fixture-only');
+    assert.equal(call.redirect, 'error');
+  }
+  assert.deepEqual(f.opened, []);
+});
+
+test('pet names match the server Unicode rules and malformed IPC never reaches the API', async () => {
+  const f = fixture();
+  const sixteen = '𐐀'.repeat(16);
+  assert.equal(normalizePetName(sixteen), sixteen);
+  assert.equal(normalizePetName('  น Nimbus_2-7 '), 'น Nimbus_2-7');
+  for (const name of ['', ' ', null, 'a  b', 'a\nb', '#bad', '🐝', sixteen + '1']) {
+    assert.equal(normalizePetName(name), null);
+    await assert.rejects(f.shop.equipPet({ ...cat, name }), { message: 'INVALID_PET' });
+  }
+  for (const bad of [
+    undefined,
+    [],
+    { kind: 'off' },
+    { ...cat, kind: 'butterfly' },
+    { ...cat, color: '#123' },
+  ]) {
+    await assert.rejects(f.shop.equipPet(bad), { message: 'INVALID_PET' });
+  }
+  for (const args of [
+    ['owl', 200],
+    ['owl', 200, false],
+    ['owl', 200, 'true'],
+    ['cat', -1, true],
+    ['owl', 1.5, true],
+    ['owl', '200', true],
+    ['off', 100, true],
+    ['../shop', 100, true],
+  ]) {
+    await assert.rejects(f.shop.purchasePet(...args), { message: 'INVALID_PET_PURCHASE' });
+  }
+  assert.equal(f.callers.length, 0);
+});
+
+test('pet flows require the account that fetched the pet inventory', async () => {
+  const f = fixture();
+  await assert.rejects(f.shop.purchasePet('bee', 200, true), { message: 'ACCOUNT_CHANGED' });
+  f.reply(pets, empty);
+  await f.shop.pets();
+  f.user = { token: 'session-two' };
+  await f.shop.library();
+  await assert.rejects(f.shop.purchasePet('bee', 200, true), { message: 'ACCOUNT_CHANGED' });
+  await assert.rejects(f.shop.equipPet(cat), { message: 'ACCOUNT_CHANGED' });
+  await assert.rejects(f.shop.equipPet(null), { message: 'ACCOUNT_CHANGED' });
+  f.reply(() => {
+    f.user = { token: 'session-three' };
+    return Response.json(pets);
+  });
+  await assert.rejects(f.shop.pets(), { message: 'ACCOUNT_CHANGED' });
+  f.user = null;
+  await assert.rejects(f.shop.pets(), { message: 'ACCOUNT_REQUIRED' });
+  assert.equal(f.callers.length, 3);
+});
+
+test('invalid pet catalogs and unexpected purchase or equip replies are rejected', async () => {
+  const f = fixture();
+  const bad = { message: 'COSMETICS_UNAVAILABLE' };
+  const item = pets.petCatalog[0];
+  for (const fields of [
+    { petCatalog: [] },
+    { petCatalog: [item, item] },
+    { coins: 1.5 },
+    { petShopEnabled: 'true' },
+    { pet: dragon },
+    { pet: { ...cat, name: '???' } },
+    { pet: { ...cat, color: 'red' } },
+    ...[{ kind: 'unknown' }, { price: -1 }, { price: 3.5 }, { owned: 1 }].map((fields) => ({
+      petCatalog: [{ ...item, ...fields }],
+    })),
+  ]) {
+    f.reply({ ...pets, ...fields });
+    await assert.rejects(f.shop.pets(), bad);
+  }
+  const paused = { ...pets, pet: null, coins: -12, petShopEnabled: false };
+  f.reply(paused, pets);
+  assert.deepEqual(await f.shop.pets(), paused);
+  await f.shop.pets();
+  for (const fields of [{ kind: 'owl' }, { owned: false }, { coins: '200' }]) {
+    f.reply({ kind: 'bee', coins: 500, owned: true, ...fields });
+    await assert.rejects(f.shop.purchasePet('bee', 200, true), bad);
+  }
+  for (const value of [undefined, null, dragon, { ...cat, name: 'Luna' }]) {
+    f.reply({ pet: value });
+    await assert.rejects(f.shop.equipPet(cat), bad);
+  }
+});
+
+test('badges error codes are localized safely without replaying purchase attempts', async () => {
+  const f = fixture();
+  f.reply(pets);
+  await f.shop.pets();
+  for (const [status, code, message = code] of [
+    [409, 'PRICE_CHANGED'],
+    [409, 'INSUFFICIENT_COINS'],
+    [503, 'PET_SHOP_PAUSED'],
+    [403, 'PET_NOT_OWNED'],
+    [400, 'INVALID_PET'],
+    [400, 'INVALID_PET_PURCHASE'],
+    [401, 'NO_TOKEN', 'ACCOUNT_REQUIRED'],
+    [429, 'TOO_MANY', 'RATE_LIMIT'],
+    [500, 'private details', 'COSMETICS_UNAVAILABLE'],
+  ]) {
+    const before = f.callers.length;
+    f.reply(Response.json({ code }, { status }));
+    await assert.rejects(f.shop.purchasePet('bee', 200, true), { message });
+    assert.equal(f.callers.length, before + 1);
   }
 });
 
@@ -336,7 +519,7 @@ test('anonymous catalog exposes only desktop fields and preserves model geometry
   assert.equal(f.callers.length, 1);
 });
 
-test('history follows availability without sending credentials or reading the wallet', async t => {
+test('history follows availability without sending credentials or reading the wallet', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 10000 });
   const f = fixture();
   const legacy = { ...catalog, historyEnabled: undefined };

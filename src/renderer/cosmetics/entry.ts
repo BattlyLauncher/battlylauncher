@@ -67,7 +67,9 @@ export function bindCosmeticShop(editingSkin: () => string | undefined): void {
           { once: true },
         );
       } catch {
-        button.querySelector('span')!.textContent = cosmeticCopy(uiLocale()).retry;
+        button.querySelector('span')!.textContent = cosmeticCopy(
+          document.documentElement.lang || uiLocale(),
+        ).retry;
       } finally {
         button.disabled = false;
       }
@@ -88,7 +90,9 @@ export function bindCosmeticShop(editingSkin: () => string | undefined): void {
   }
   const localize = () =>
     buttons.forEach((button) => {
-      button.querySelector('span')!.textContent = cosmeticCopy(uiLocale()).title;
+      button.querySelector('span')!.textContent = cosmeticCopy(
+        document.documentElement.lang || uiLocale(),
+      ).title;
     });
   localize();
   new MutationObserver(localize).observe(document.documentElement, {

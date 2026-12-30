@@ -1,4 +1,4 @@
-import type { SupportedLanguage } from '../../../shared/languages';
+import { isSupportedLanguage, type SupportedLanguage } from '../../../shared/languages';
 import { translations } from './copy-locales';
 
 const es = {
@@ -46,10 +46,10 @@ const es = {
   loading: 'Cargando…',
   confirm: 'Confirmar compra',
   balance: 'Saldo actual',
-  remaining: 'Saldo después de la compra',
+  remaining: 'Saldo tras la compra',
   bought: 'Ya está en tu inventario. Ahora puedes equiparlo.',
   saved: 'Conjunto actualizado.',
-  lowFunds: 'Saldo insuficiente. Actualiza tu saldo para comprobar cuántas monedas tienes.',
+  lowFunds: 'No tienes monedas suficientes. Actualiza el saldo para comprobarlo.',
   getCoins: 'Conseguir monedas',
   missing: 'Te faltan {n} Battly Coins.',
   bonus: 'Incluye',
@@ -57,14 +57,15 @@ const es = {
   currency: 'Precios en euros. Stripe mostrará tu moneda local si está disponible.',
   pending: 'Completa el pago en tu navegador. Al volver, actualizaremos tu saldo.',
   disabled: 'La compra de monedas no está disponible en este momento.',
-  account: 'Selecciona una cuenta Battly o vincúlala a Microsoft para usar tu inventario.',
-  changed: 'Ha cambiado tu cuenta. Vuelve a abrir la tienda.',
+  account:
+    'Para usar el inventario, elige una cuenta de Battly o vincula tu cuenta de Microsoft con Battly.',
+  changed: 'Has cambiado de cuenta. Vuelve a abrir la tienda.',
   price: 'El precio ha cambiado. Actualiza la tienda antes de comprar.',
   invalid: 'Actualiza tu inventario y comprueba las piezas de tu conjunto.',
   rate: 'Espera un momento antes de volver a intentarlo.',
-  error: 'No se pudo conectar con la tienda. Comprueba tu conexión.',
+  error: 'No se pudo abrir la tienda. Comprueba tu conexión a internet.',
   uncertain:
-    'No se pudo confirmar la operación. Actualiza tu inventario para comprobar el resultado.',
+    'No se pudo confirmar la operación. Actualiza el inventario antes de volver a intentarlo.',
   unavailable: 'No se pudo iniciar el pago. Vuelve a intentarlo más tarde.',
   fallback: 'Vista previa con skin de ejemplo',
   no3d: 'Vista 3D no disponible',
@@ -128,13 +129,14 @@ const en: CosmeticCopy = {
   currency: 'Prices are in euros. Stripe will show your local currency when available.',
   pending: 'Complete payment in your browser. We’ll refresh your balance when you return.',
   disabled: 'Coin purchases are currently unavailable.',
-  account: 'Select a Battly account or link it to Microsoft to use your inventory.',
+  account:
+    'Choose a Battly account or link your Microsoft account to Battly to use your inventory.',
   changed: 'Your account changed. Reopen the shop.',
   price: 'The price changed. Refresh the shop before buying.',
   invalid: 'Refresh your inventory and check the items in your outfit.',
   rate: 'Wait a moment before trying again.',
   error: 'Couldn’t connect to the shop. Check your connection.',
-  uncertain: 'Couldn’t confirm the transaction. Refresh your inventory to check the result.',
+  uncertain: 'Couldn’t confirm the transaction. Refresh your inventory before trying again.',
   unavailable: 'Couldn’t start checkout. Try again later.',
   fallback: 'Preview with a sample skin',
   no3d: '3D preview unavailable',
@@ -142,6 +144,11 @@ const en: CosmeticCopy = {
   backToShop: 'Back to shop',
 };
 const copy: Record<SupportedLanguage, CosmeticCopy> = { es, en, ...translations };
+export function cosmeticLanguage(locale: string): SupportedLanguage {
+  const language = locale.trim().toLowerCase().split(/[-_]/, 1)[0];
+  return isSupportedLanguage(language) ? language : 'en';
+}
+
 export function cosmeticCopy(lang: string): CosmeticCopy {
-  return copy[lang as SupportedLanguage] ?? en;
+  return copy[cosmeticLanguage(lang)];
 }

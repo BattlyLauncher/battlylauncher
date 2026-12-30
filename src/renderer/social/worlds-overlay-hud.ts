@@ -25,7 +25,7 @@ export function mountWorldsHud(api: WorldsOverlayApi, note: (message: string) =>
   let activity: readonly { userId: string; level: number }[] = [];
   let lastHeight = 0;
   const measure = () => {
-    if (document.body.dataset.expanded !== 'false') {
+    if (api.studio || document.body.dataset.expanded !== 'false') {
       return;
     }
     const height = Math.ceil(
@@ -169,7 +169,7 @@ export function mountWorldsHud(api: WorldsOverlayApi, note: (message: string) =>
       'aria-label',
       status.deafened ? 'Ensordecido' : status.muted ? 'Micrófono silenciado' : 'Hablando',
     );
-    indicator.title = indicator.getAttribute('aria-label')!;
+    indicator.dataset.hudTip = '';
   }
   function renderSpeakers(): void {
     const live = new Set<string>();

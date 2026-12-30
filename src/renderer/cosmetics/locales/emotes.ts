@@ -1,4 +1,5 @@
 import type { SupportedLanguage } from '../../../shared/languages';
+import { cosmeticLanguage } from './copy';
 import { emoteTranslations } from './emotes-locales';
 
 const es = {
@@ -17,7 +18,7 @@ const es = {
   heart: 'Corazón',
   jumpjack: 'Estrella',
   salute: 'Firme',
-  plus: 'Al suscribirte a Battly+ y en cada renovación recibes el emote Victoria y 300 Coins por mes de suscripción. Con el plan anual recibes 3600 Coins de una vez.',
+  plus: 'Al suscribirte a Battly+ y en cada renovación recibes el emote Victoria y 300 Battly Coins por mes. Si eliges el plan anual, recibes las 3600 monedas de una vez.',
   gift: 'Con Battly+',
   preview: 'Vista previa',
   replay: 'Repetir',
@@ -42,18 +43,18 @@ const es = {
   empty: 'No hay grupos disponibles ahora.',
   start: 'Elige un emote para crear un grupo.',
   joinTitle: '¿Unirte al grupo de {host}?',
-  joinHint: 'Tu personaje hará este emote en Minecraft al ritmo del grupo.',
+  joinHint: 'Tu personaje hará el emote en Minecraft a la vez que el resto del grupo.',
   temporary:
     'Puedes usarlo gratis hasta que termine el grupo. El emote no se añadirá a tu inventario.',
   leaveTitle: '¿Salir del grupo?',
   leaveHint: 'Tu personaje dejará de hacer el emote en Minecraft.',
   stopTitle: '¿Detener el emote?',
-  active: 'Termina tu emote actual antes de iniciar otro.',
+  active: 'Detén el emote actual antes de empezar otro.',
   closed: 'El grupo ya ha terminado.',
   friendsOnly: 'Solo pueden unirse los amigos del anfitrión.',
   privacy: 'Los ajustes de privacidad impiden unirte a este grupo.',
   notOwned: 'Necesitas este emote en tu inventario para iniciarlo.',
-  offline: 'No se han podido actualizar los grupos.',
+  offline: 'No se pudo actualizar la lista de grupos.',
   bought: 'Ya puedes usar este emote en Minecraft.',
   unavailable: 'No se pudieron cargar los emotes.',
   pending: 'Espera a que termine la operación.',
@@ -75,7 +76,7 @@ const en: EmoteCopy = {
   heart: 'Heart',
   jumpjack: 'Jumping jack',
   salute: 'Salute',
-  plus: 'Battly+ gives you Victory and 300 Coins per month of your plan when you subscribe and at each renewal. Annual plans get 3,600 Coins at once.',
+  plus: 'When you subscribe to Battly+ or renew your plan, you get the Victory emote and 300 Battly Coins per month. Annual plans include 3,600 coins up front.',
   gift: 'With Battly+',
   preview: 'Preview',
   replay: 'Replay',
@@ -117,5 +118,5 @@ const en: EmoteCopy = {
 };
 const languages: Record<SupportedLanguage, EmoteCopy> = { es, en, ...emoteTranslations };
 export function emoteCopy(lang: string): EmoteCopy {
-  return languages[lang as SupportedLanguage] ?? en;
+  return languages[cosmeticLanguage(lang)];
 }

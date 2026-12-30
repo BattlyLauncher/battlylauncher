@@ -15,7 +15,7 @@ function fixture() {
     root,
     gameDirectory,
     options,
-    cleanup: () => fs.rmSync(root, { recursive: true, force: true }),
+    cleanup: () => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
   };
 }
 
@@ -99,6 +99,93 @@ test('profile junctions cannot redirect the migration', () => {
   } finally {
     fs.unlinkSync(f.gameDirectory);
     f.cleanup();
-    fs.rmSync(outside, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
+});
+
+const fullscreenCrash = [
+  "[00:00:00] [Client thread/ERROR]: Couldn't toggle fullscreen",
+  'org.lwjgl.LWJGLException: Failed to set display mode (-2).',
+  '\tat org.lwjgl.opengl.WindowsDisplay.nSwitchDisplayMode(Native Method)',
+  '\tat ave.am(SourceFile:486) [1.8.9.jar:?]',
+  '\tat net.minecraft.client.main.Main.main(SourceFile:124) [1.8.9.jar:?]',
+  '[00:00:01] [Client thread/FATAL]: Unreported exception thrown!',
+  'java.lang.RuntimeException: No OpenGL context found in the current thread.',
+].join('\r\n');
+
+function fullscreenFixture(t) {
+  const { root, gameDirectory, cleanup } = fixture();
+  t.after(cleanup);
+  fs.mkdirSync(path.join(gameDirectory, 'logs'), { recursive: true });
+  const options = { root, gameDirectory, version: { id: '1.8.9' }, window: { fullscreen: false } };
+  const file = path.join(gameDirectory, 'options.txt');
+  const log = path.join(gameDirectory, 'logs', 'latest.log');
+  const original = 'lang:es_ES\r\nfullscreen:true\r\nkey_key.fullscreen:87\r\nrenderDistance:10';
+  fs.writeFileSync(file, original);
+  fs.writeFileSync(log, fullscreenCrash);
+  const events = [];
+  const run = (changes = {}, args = []) =>
+    prepare({ ...options, ...changes }, (e) => events.push(e), [
+      '--gameDir',
+      gameDirectory,
+      ...args,
+    ]);
+  return { root, run, file, log, original, events };
+}
+
+test('1.8.9 recovers windowed launch after a failed fullscreen switch in the actual game folder', (t) => {
+  const { root, run, file, original, events } = fullscreenFixture(t);
+  fs.writeFileSync(path.join(root, 'options.txt'), original);
+  run({ gameDirectory: root });
+  run();
+  assert.equal(
+    fs.readFileSync(file, 'utf8'),
+    original.replace('fullscreen:true', 'fullscreen:false'),
+  );
+  assert.equal(fs.readFileSync(file + '.battly-before-fullscreen.bak', 'utf8'), original);
+  assert.equal(fs.readFileSync(path.join(root, 'options.txt'), 'utf8'), original);
+  assert.equal(events.length, 1);
+  assert.match(events[0].message, /1\.8\.9/);
+});
+
+test('fullscreen preferences survive other crashes, deliberate settings and later edits', (t) => {
+  const { run, file, log, original, events } = fullscreenFixture(t);
+  run({ installOnly: true });
+  run({ version: { id: '1.21.1' } });
+  run({ core: { loader: { enabled: true } } });
+  run({ window: { fullscreen: true } });
+  run({ gameArguments: ['--fullscreen'] });
+  run({}, ['--fullscreen']);
+  for (const other of [
+    fullscreenCrash.replace('1.8.9.jar', '1.7.10.jar'),
+    fullscreenCrash.replace('ave.am(SourceFile:486)', 'ave.s(SourceFile:1225)'),
+    fullscreenCrash.replace('No OpenGL context', 'Different error'),
+    fullscreenCrash.replace('Failed to set display mode', 'Different error'),
+    fullscreenCrash.replace("Couldn't toggle fullscreen", 'Different error'),
+  ]) {
+    fs.writeFileSync(log, other);
+    run();
+  }
+  fs.writeFileSync(log, fullscreenCrash);
+  fs.utimesSync(log, 1, 1);
+  run();
+  fs.unlinkSync(log);
+  run();
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.equal(fs.existsSync(file + '.battly-before-fullscreen.bak'), false);
+  assert.deepEqual(events, []);
+});
+
+test('a previous fullscreen backup is never replaced, even after another failed start', (t) => {
+  const { run, file, original, events } = fullscreenFixture(t);
+  const backup = file + '.battly-before-fullscreen.bak';
+  fs.writeFileSync(backup, 'fullscreen:true\nrenderDistance:8\n');
+  run();
+  assert.equal(fs.readFileSync(file, 'utf8'), original);
+  assert.equal(fs.readFileSync(backup, 'utf8'), 'fullscreen:true\nrenderDistance:8\n');
+  assert.deepEqual(
+    fs.readdirSync(path.dirname(file)).filter((f) => f.endsWith('.pending')),
+    [],
+  );
+  assert.deepEqual(events, []);
 });

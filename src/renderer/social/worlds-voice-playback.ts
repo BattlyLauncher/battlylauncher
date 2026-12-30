@@ -10,6 +10,8 @@ export class WorldsVoicePlayback {
       delay: DelayNode;
       gain: GainNode;
       output: MediaStreamAudioDestinationNode;
+      decoder: HTMLAudioElement;
+      cancelStart?: () => void;
       data: Float32Array<ArrayBuffer>;
       until: number;
       open: boolean;
@@ -34,12 +36,20 @@ export class WorldsVoicePlayback {
       analyser.connect(delay);
       delay.connect(gain);
       gain.connect(output);
+      // Chromium can receive RTP without pulling any audio frames when the
+      // original track only feeds Web Audio. Keep that track playing silently.
+      // The filtered output below remains the only audible stream.
+      const decoder = new Audio();
+      decoder.muted = true;
+      decoder.srcObject = stream;
       const entry = {
         source,
         analyser,
         delay,
         gain,
         output,
+        decoder,
+        cancelStart: undefined as (() => void) | undefined,
         data: new Float32Array(512),
         until: 0,
         open: false,
@@ -47,8 +57,29 @@ export class WorldsVoicePlayback {
       this.#entries.set(id, entry);
       installed = entry;
       this.#timer ??= setInterval(() => this.#sample(), 20);
-      await context.resume();
-      return this.#entries.get(id) === entry ? output.stream : undefined;
+      // Some devices leave play() or resume() pending instead of rejecting.
+      // In that case use the original remote track rather than losing all audio.
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const started = await Promise.race([
+          Promise.all([context.resume(), decoder.play()]),
+          new Promise<false>((resolve) => {
+            entry.cancelStart = () => resolve(false);
+            timeout = setTimeout(entry.cancelStart, 2500);
+          }),
+        ]);
+        if (this.#entries.get(id) !== entry) {
+          return undefined;
+        }
+        if (!started) {
+          this.remove(id);
+          return stream;
+        }
+        return output.stream;
+      } finally {
+        clearTimeout(timeout);
+        entry.cancelStart = undefined;
+      }
     } catch {
       if (installed && this.#entries.get(id) !== installed) {
         return undefined;
@@ -56,6 +87,17 @@ export class WorldsVoicePlayback {
       this.remove(id);
       // Unsupported audio processing must not prevent listening to the call.
       return stream;
+    }
+  }
+
+  resume(): void {
+    if (this.#context?.state === 'suspended') {
+      void this.#context.resume().catch(() => undefined);
+    }
+    for (const { decoder } of this.#entries.values()) {
+      if (decoder.paused) {
+        void decoder.play().catch(() => undefined);
+      }
     }
   }
 
@@ -88,6 +130,9 @@ export class WorldsVoicePlayback {
     if (!entry) {
       return;
     }
+    entry.cancelStart?.();
+    entry.decoder.pause();
+    entry.decoder.srcObject = null;
     entry.source.disconnect();
     entry.analyser.disconnect();
     entry.delay.disconnect();

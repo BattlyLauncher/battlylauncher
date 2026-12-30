@@ -177,6 +177,26 @@ export function matchesWorldsVersion(instance: InstanceSummary, target: WorldsVe
   );
 }
 
+/** Compare the running game with the room in the same direction as a join.
+ * Matching the version does not imply the mod files match. */
+export function runningWorldsVersionMatches(gameId: string, roomId: string): boolean {
+  try {
+    const room = parseWorldsVersion(worldsVersionId(roomId));
+    const game = parseWorldsVersion(worldsVersionId(gameId));
+    if (!room || !game || game.version !== room.version) {
+      return false;
+    }
+    return (
+      room.loader === 'vanilla' ||
+      (room.loader === game.loader &&
+        (room.loaderVersion === 'latest' || room.loaderVersion === game.loaderVersion))
+    );
+  } catch {
+    // User-defined version labels can be opaque to this build.
+    return false;
+  }
+}
+
 /** IDs consumed by Mobile's VersionResolver and MinecraftDownloader, never display labels. */
 export function worldsVersionId(raw: string): string {
   // The overlay sees the installed profile ID, while Battly Client sends the game ID.

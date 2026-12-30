@@ -3,12 +3,13 @@ import type {
   MinecraftCrashRepair,
 } from '../../shared/minecraft/crash-report-contract';
 import { button, el, option, paragraph } from './crash-components';
-import { affectedMods } from './duplicate-mod-issue';
+import { affectedMods, mixinOptions } from './duplicate-mod-issue';
 import { launchFacts } from './launch-guidance';
 import { driverLink, sodiumOptions } from './sodium-driver-issue';
 
 interface IssueActions {
   select: (repair: MinecraftCrashRepair) => void;
+  applyMixin: (repair: MinecraftCrashRepair) => void;
   retry?: () => void;
   settings?: (page: 'java' | 'ram' | 'accounts') => void;
 }
@@ -16,6 +17,9 @@ interface IssueActions {
 export function solutions(issue: MinecraftCrashIssue, actions: IssueActions, primary: boolean) {
   if (issue.driver) {
     return sodiumOptions(issue, actions.select);
+  }
+  if (issue.id === 'mixin-conflict' && issue.mixinConflict) {
+    return mixinOptions(issue, issue.mixinConflict, actions.applyMixin, primary);
   }
   const options = el('div', 'cr-options');
   const mods = affectedMods(issue, actions.select);
@@ -45,7 +49,13 @@ export function solutions(issue: MinecraftCrashIssue, actions: IssueActions, pri
   }
 
   if (
-    ['vulkan-loader', 'opengl-driver', 'opengl-gpu-fence', 'gpu-native-crash'].includes(issue.id)
+    [
+      'vulkan-loader',
+      'vulkan-device',
+      'opengl-driver',
+      'opengl-gpu-fence',
+      'gpu-native-crash',
+    ].includes(issue.id)
   ) {
     const links = el('div', 'cr-links');
     for (const vendor of ['intel', 'nvidia', 'amd'] as const) {
@@ -92,6 +102,7 @@ export function solutions(issue: MinecraftCrashIssue, actions: IssueActions, pri
           'native-architecture',
           'legacy-launchwrapper',
           'forge-java-module',
+          'optifine-windows-exit-126',
         ].includes(issue.id)
       ) {
         links.append(button('Ajustes de Java', () => actions.settings?.('java')));

@@ -1,3 +1,19 @@
+/** Versions with a matching Java runtime and native game overlay adapter. */
+export const nativeClientVersions: readonly string[] = Object.freeze([
+  '26.4',
+  '26.3',
+  '1.21.11',
+  '1.20.1',
+  '1.16.5',
+  '1.12.2',
+  '1.8.9',
+]);
+
+export function isNativeClientProfile(id: string): boolean {
+  const profile = /^battly(?:-client)?[- ](\d+\.\d+(?:\.\d+)?)$/i.exec(id);
+  return !!profile && nativeClientVersions.includes(profile[1]);
+}
+
 export interface BattlyClientBuild {
   readonly id: string;
   readonly clientVersion: string;

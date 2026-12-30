@@ -1,7 +1,7 @@
 {
   "name": "BattlyLauncher",
   "productName": "Battly Launcher",
-  "version": "3.1.2",
+  "version": "3.1.3",
   "description": "El mejor Launcher Personalizado para Minecraft Premium y No premium",
   "author": "TECNO BROS Studios <contacto@tecnobros.es>",
   "license": "SEE LICENSE IN LICENSE.MD",
@@ -9,13 +9,10 @@
   "main": "bootstrap/entry.cjs",
   "battlyBuild": 1,
   "battlyUpdate": {
-    "type": "patch",
+    "type": "full",
     "channel": "stable",
     "repository": "BattlyLauncher/battlylauncher",
-    "notes": "- Ya puedes compartir tu mundo en Battly Worlds aunque algún mod de CurseForge no tenga enlace de descarga directa.\n- Si creas una instancia para entrar, Battly reutiliza los archivos que coinciden con los del anfitrión. Battly Mods usa tu cuenta de Battly para descargar automáticamente los que falten.\n- Si la descarga falla, abre la página del archivo en CurseForge desde Battly y guárdalo en Descargas. Battly lo comprueba y sigue con la instalación.\n- Ya puedes descargar paquetes de recursos como Translations for Sodium aunque te falte el mod. Si hay una versión compatible, puedes instalar el mod junto con el paquete.",
-    "baseTag": "v3.1.2",
-    "build": 4,
-    "patchVersion": "3.1.2-patch4"
+    "notes": "- Estrenamos el panel de Battly Worlds y el menú dentro de Minecraft. Puedes ver el código de la sala, invitar a amigos y controlar la música y el chat de voz sin salir del juego.\n- Ya puedes compartir hasta 1.000 archivos por sala, con un máximo de 512 MB por archivo y 5 GB en total. Si falta una descarga pública, Battly te indica qué archivos quedarán fuera y te deja continuar.\n- Si el anfitrión pierde la conexión unos segundos, Battly vuelve a intentarlo. Si no puedes entrar, tendrás una referencia para que podamos investigar el fallo.\n- Corregimos un fallo que a veces te dejaba sin escuchar a tus amigos al volver al chat de voz.\n- Ya puedes elegir entre seis mascotas, ponerles nombre y cambiarles el color. El gato es gratis.\n- Cuando dos mods entran en conflicto por un Mixin, Battly puede identificar los implicados y ofrecerte una reparación reversible.\n- Horizon ya admite Minecraft 26.4.1. Las descargas de Horizon y de archivos .bypack pueden durar más de dos minutos mientras sigan avanzando.\n- Hemos renovado el selector de versiones de Battly Client y mejorado las traducciones de los cosméticos.\n- En los ajustes de privacidad puedes desactivar el envío de informes de errores del launcher y de Minecraft."
   },
   "engines": {
     "node": ">=22.13.0"
@@ -243,6 +240,8 @@
     "postinstall": "install-electron",
     "clean": "rimraf dist",
     "dev": "npm run build:local && node \"public scripts/dev-runtime.cjs\"",
+    "dev:worlds": "npm run build:electron && npm run build:renderer && node \"public scripts/dev-runtime.cjs\"",
+    "demo:worlds": "electron \"public scripts/worlds-panel-preview-qa.cjs\" --demo",
     "start": "electron .",
     "build": "npm run build:local && npm run build:bootstrap",
     "build:local": "npm run check:public && npm run i18n:verify && npm run clean && npm run build:electron && npm run build:renderer",
@@ -306,11 +305,14 @@
     "simple-notify": "^1.0.6",
     "skinview3d": "3.0.1",
     "socket.io-client": "4.8.3",
-    "tar": "8.1.3",
+    "tar": "8.2.3",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1"
   },
   "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    },
     "minecraft-launcher-core": {
       "adm-zip": "0.6.1",
       "request": "npm:@cypress/request@4.0.1",

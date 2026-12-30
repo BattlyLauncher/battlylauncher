@@ -1,3 +1,4 @@
+import type { GameHostEvent } from './social/play-overlay';
 import type { AdSlot, BattlyAd } from './battly-ads';
 import type { SupportMirrorCommand, SupportLauncherSnapshot } from './social/support-launcher';
 import type { DriveTransferProgress as ImportedDriveTransferProgress } from './settings/drive-progress';
@@ -281,6 +282,9 @@ export const desktopChannels = {
   cosmeticsPurchase: 'cosmetics:purchase',
   cosmeticsEquip: 'cosmetics:equip',
   cosmeticsCheckout: 'cosmetics:checkout',
+  pets: 'cosmetics:pets',
+  purchasePet: 'cosmetics:pets:purchase',
+  equipPet: 'cosmetics:pets:equip',
   emotes: 'cosmetics:emotes',
   purchaseEmote: 'cosmetics:emotes:purchase',
   emoteGroups: 'cosmetics:emotes:groups',
@@ -470,6 +474,8 @@ export interface BattlyDesktopApi {
   setPrivatePreference(key: string, value: string | null): Promise<void>;
   trackAnalyticsPanel(panel: string): Promise<void>;
   onWorldsEvent(listener: (event: WorldsEvent) => void): () => void;
+  onPlayHost(listener: (event: GameHostEvent) => void): () => void;
+  mutedVoiceWarning(): Promise<void>;
   getWorldsPublicRooms(page: number): Promise<WorldsPublicRoom[]>;
   worldsVoiceCommand(command: WorldsVoiceCommand): Promise<void>;
   worldsVoiceSignal(to: string, signal: Record<string, unknown>): Promise<void>;

@@ -23,8 +23,12 @@ import type {
   CosmeticEquipment,
   CosmeticItem,
   CosmeticSlot,
+  Pet,
+  PetColor,
+  PetKind,
 } from '../../shared/skins/cosmetics';
 import { applyEmotePose, isEmote, type EmoteId } from './emote-pose';
+import { petBoxes } from './pet-model';
 
 // Model pixels are measured down from the neck, with the face towards -Z.
 function voxel([anchor, x, y, z, w, h, d, rgb, tint, motion]: CosmeticBox, color: number) {
@@ -58,12 +62,27 @@ function lit(rgb: number, brightness: number) {
 // The cards share a CPU raster surface. No per-card WebGL context, camera or render loop.
 let surface: CanvasRenderingContext2D | null = null;
 export function drawCosmetic(canvas: HTMLCanvasElement, item: CosmeticItem, color = -1): void {
+  drawBoxes(canvas, item.boxes, color, ...cardAngles[item.slot]);
+}
+
+export function drawPet(canvas: HTMLCanvasElement, kind: PetKind, color: PetColor): void {
+  const yaw = kind === 'fox' || kind === 'axolotl' ? 0.62 : 0.42;
+  drawBoxes(canvas, petBoxes(kind, color, 0.24), -1, yaw, 0.21);
+}
+
+function drawBoxes(
+  canvas: HTMLCanvasElement,
+  model: readonly CosmeticBox[],
+  color: number,
+  yaw: number,
+  pitch: number,
+): void {
   const target = canvas.getContext('2d', { willReadFrequently: true });
   if (!target || !canvas.width || !canvas.height) {
     return;
   }
   target.clearRect(0, 0, canvas.width, canvas.height);
-  if (!item.boxes.length) {
+  if (!model.length) {
     return;
   }
   surface ??= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -80,7 +99,6 @@ export function drawCosmetic(canvas: HTMLCanvasElement, item: CosmeticItem, colo
   }
   const pixels = surface.createImageData(width, height);
   const depth = new Float32Array(width * height).fill(-Infinity);
-  const [yaw, pitch] = cardAngles[item.slot];
   const cy = Math.cos(yaw),
     sy = Math.sin(yaw);
   const cp = Math.cos(pitch),
@@ -99,7 +117,7 @@ export function drawCosmetic(canvas: HTMLCanvasElement, item: CosmeticItem, colo
     bottom = Infinity,
     right = -Infinity,
     top = -Infinity;
-  const boxes = item.boxes.map((box) => {
+  const boxes = model.map((box) => {
     const { x, y, z, w, h, d, rgb } = voxel(box, color);
     const u = ux * x + uz * z,
       v = vx * x + vy * y + vz * z;
@@ -374,6 +392,13 @@ export class CosmeticViewer {
   private readonly events = new AbortController();
   private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
   private layers: Layer[] = [];
+  private pet?: {
+    kind: PetKind;
+    color: PetColor;
+    mesh: InstancedMesh;
+    elapsed: number;
+    sampled: number;
+  };
   private selected: CosmeticSlot | null = null;
   private emote?: Playback;
   private spinning = false;
@@ -452,6 +477,65 @@ export class CosmeticViewer {
     this.fit();
   }
 
+  setPet(pet: Pick<Pet, 'kind' | 'color'> | null): void {
+    if (this.disposed) {
+      return;
+    }
+    if (!pet) {
+      if (!this.pet) {
+        return;
+      }
+      this.pet.mesh.removeFromParent();
+      this.pet.mesh.dispose();
+      this.pet = undefined;
+    } else if (this.pet?.kind === pet.kind) {
+      if (this.pet.color === pet.color) {
+        return;
+      }
+      this.pet.color = pet.color;
+      this.pet.sampled = -1;
+    } else {
+      // The injector reserves 80 boxes, including blinking eyes and the greeting heart.
+      const mesh = this.pet?.mesh ?? new InstancedMesh(this.geometry, this.material, 80);
+      if (!this.pet) {
+        mesh.frustumCulled = false;
+        this.scene.add(mesh);
+      }
+      this.pet = { kind: pet.kind, color: pet.color, mesh, elapsed: 0, sampled: -1 };
+    }
+    this.fit();
+  }
+
+  private posePet(dt: number): boolean {
+    const pet = this.pet;
+    if (!pet?.mesh.visible) {
+      return false;
+    }
+    const { mesh, kind, color } = pet;
+    // Both models turn with the drag, keeping the pet beside the player through a full turn.
+    mesh.rotation.y = this.skin.rotation.y - 2 * framing.full.angle;
+    pet.elapsed += dt;
+    if (pet.elapsed - pet.sampled < 0.033) {
+      return false;
+    }
+    pet.sampled = pet.elapsed;
+    const t = pet.elapsed;
+    const greet = t < 2.8 ? Math.sin((Math.PI * t) / 2.8) : 0;
+    const boxes = petBoxes(kind, color, t, 0, 0, greet);
+    mesh.position.y = -16 + 0.81 * Math.sin(t * 3.25) + greet * (3.3 - 1.45 * Math.cos(t * 10));
+    mesh.count = boxes.length;
+    boxes.forEach((box, i) => {
+      pose(voxel(box, -1), t, this.node, this.color, false);
+      mesh.setMatrixAt(i, this.node.matrix);
+      mesh.setColorAt(i, this.color);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) {
+      mesh.instanceColor.needsUpdate = true;
+    }
+    return true;
+  }
+
   private fit(): void {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     if (this.disposed || !width || !height) {
@@ -493,6 +577,16 @@ export class CosmeticViewer {
       top = Math.max(top, 10);
       span = Math.max(span, gestureWidth[gesture]);
     }
+    let centerX = 0;
+    if (this.pet) {
+      this.pet.mesh.visible = !slot && !gesture;
+      if (this.pet.mesh.visible) {
+        // Reserve the entire turning radius of the tail and unfolded wings.
+        centerX = 9;
+        this.pet.mesh.position.x = span / 2 + centerX;
+        span += 2 * centerX;
+      }
+    }
     const aspect = width / height;
     const size = Math.max(top - bottom, span / aspect) * 0.56;
     const center = (top + bottom) / 2;
@@ -500,8 +594,8 @@ export class CosmeticViewer {
     this.camera.bottom = -size;
     this.camera.left = -size * aspect;
     this.camera.right = size * aspect;
-    this.camera.position.set(0, center + (slot === 'hat' ? 13 : 7), 80);
-    this.camera.lookAt(0, center, 0);
+    this.camera.position.set(centerX, center + (slot === 'hat' ? 13 : 7), 80);
+    this.camera.lookAt(centerX, center, 0);
     this.camera.updateProjectionMatrix();
     this.schedule();
   }
@@ -630,6 +724,13 @@ export class CosmeticViewer {
       }
     }
     const movingGear = this.animated && !this.reduced.matches && playback?.pausedAt === undefined;
+    const movingPet = this.pet?.mesh.visible && !this.reduced.matches;
+    const petChanged = this.posePet(movingPet ? dt : 0);
+    // Match the injector's 33 ms cadence when only the companion is animated.
+    if (movingPet && !petChanged && !movingGear && !easing && !this.spinning && !this.drag) {
+      this.schedule();
+      return;
+    }
     if (movingGear) {
       this.motionTime += dt;
     }
@@ -645,7 +746,13 @@ export class CosmeticViewer {
       }
     }
     this.renderer.render(this.scene, this.camera);
-    if (easing || this.spinning || movingGear || (playback && playback.pausedAt === undefined)) {
+    if (
+      easing ||
+      this.spinning ||
+      movingGear ||
+      movingPet ||
+      (playback && playback.pausedAt === undefined)
+    ) {
       this.schedule();
     }
   };
@@ -667,6 +774,7 @@ export class CosmeticViewer {
     cancelAnimationFrame(this.frame);
     this.resize.disconnect();
     this.clearLayers();
+    this.pet?.mesh.dispose();
     this.geometry.dispose();
     this.material.dispose();
     this.skin.map?.dispose();

@@ -1,0 +1,363 @@
+.cos-shop .pet-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: var(--gap);
+}
+.cos-shop .pet-tools,
+.cos-shop .pet-status,
+.cos-shop .pet-actions,
+.cos-shop .pet-colors,
+.cos-shop .pet-info,
+.cos-shop .pet-price {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.cos-shop .pet-tools button {
+  background: transparent;
+  color: var(--muted);
+}
+.cos-shop .pet-tools [aria-pressed='true'] {
+  background: #1b3d5a;
+  color: #99deff;
+}
+.cos-shop .pet-count,
+.cos-shop .pet-tally {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.cos-shop .pet-count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 13px;
+}
+.cos-shop .pet-status {
+  border-radius: 10px;
+  padding: 10px 14px;
+  background: #17343b;
+  color: #99f2cd;
+  font-size: 13px;
+  justify-content: space-between;
+}
+.cos-shop .pet-status.is-error {
+  color: #ffd0d8;
+  background: #3c2533;
+}
+.cos-shop .pet-status button {
+  flex: none;
+}
+.cos-shop .pet-grid {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(160px, 1fr);
+  grid-template-rows: repeat(2, minmax(160px, 1fr));
+  gap: clamp(10px, 1.15vw, 18px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: #415472 transparent;
+}
+.cos-shop .pet-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 0;
+  gap: 0;
+  border-radius: 15px;
+  overflow: hidden;
+  border: 1px solid #334661;
+  background: var(--tile);
+  color: var(--ink);
+  text-align: start;
+}
+.cos-shop .pet-card[aria-pressed='true'] {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 1px var(--blue);
+  background: #1d344c;
+}
+.cos-shop .pet-card[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  inset-inline-end: 12px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--blue)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10 8 13 15 6' stroke='%230b1d30' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E")
+    center/95% no-repeat;
+}
+.cos-shop .pet-scene,
+.cos-shop .pet-confirm-art {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background:
+    radial-gradient(ellipse at 50% 86%, #0813217a 0 12%, transparent 23%),
+    radial-gradient(
+      ellipse at 50% 62%,
+      color-mix(in srgb, var(--pet-hue) 31%, transparent),
+      transparent 76%
+    ),
+    linear-gradient(172deg, #1d314d, #111b2d);
+}
+.cos-shop .pet-scene::before,
+.cos-shop .pet-scene::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 28%;
+  left: 15%;
+  background: var(--pet-hue);
+  width: 7px;
+  height: 7px;
+  clip-path: polygon(
+    35% 0,
+    65% 0,
+    65% 35%,
+    100% 35%,
+    100% 65%,
+    65% 65%,
+    65% 100%,
+    35% 100%,
+    35% 65%,
+    0 65%,
+    0 35%,
+    35% 35%
+  );
+  opacity: 0.75;
+}
+.cos-shop .pet-scene::after {
+  left: 82%;
+  top: 65%;
+  width: 5px;
+  height: 5px;
+}
+.cos-shop .pet-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+  pointer-events: none;
+}
+.cos-shop :is(.pet-scene, .pet-confirm-art) .pet-art {
+  position: absolute;
+  inset: 10% 7% 14%;
+  width: 86%;
+  height: 76%;
+  transition: transform 200ms ease;
+}
+.cos-shop .pet-card:hover .pet-art {
+  transform: translateY(-3%) scale(1.055);
+}
+.cos-shop .pet-info {
+  flex-wrap: wrap;
+  padding: 12px clamp(10px, 1.2vw, 18px);
+  justify-content: space-between;
+  min-height: 54px;
+  gap: 4px 8px;
+}
+.cos-shop .pet-info strong {
+  font-size: clamp(14px, 1.12vw, 18px);
+  overflow-wrap: anywhere;
+}
+.cos-shop .pet-price {
+  font-size: 12px;
+  color: #c1d5e9;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.cos-shop .pet-price.is-equipped {
+  color: #81ecc0;
+}
+.cos-shop .pet-price .cos-money {
+  color: #ffda80;
+  font-size: 14px;
+}
+.cos-shop .pet-editor {
+  display: grid;
+  gap: clamp(10px, 1.5vh, 16px);
+  padding: clamp(12px, 1.25vw, 19px);
+  border-top: 1px solid var(--line);
+  overflow: auto;
+  flex: none;
+  max-height: 60%;
+  scrollbar-width: thin;
+}
+.cos-shop .pet-label {
+  display: grid;
+  gap: 7px;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  color: #e4edfa;
+  font-weight: 700;
+  font-size: 13px;
+}
+.cos-shop .pet-tally,
+.cos-shop .pet-color-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.cos-shop input.pet-name {
+  grid-column: 1/-1;
+  width: 100%;
+  cursor: text;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid #405776;
+  background: #0f1a2c;
+  text-align: start;
+  user-select: text;
+}
+.cos-shop input.pet-name[aria-invalid='true'] {
+  border-color: #f790a5;
+}
+.cos-shop .pet-hint,
+.cos-shop .pet-cost {
+  font-size: 12px;
+  color: #ffb6c4;
+}
+.cos-shop .pet-cost {
+  color: #ffe0a2;
+}
+.cos-shop .pet-colors {
+  gap: clamp(7px, 0.8vw, 13px);
+  padding: 3px;
+}
+.cos-shop .pet-color-label {
+  margin-inline-end: auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cos-shop .pet-colors button {
+  min-height: 0;
+  flex: 0 0 auto;
+  width: clamp(24px, 2vw, 30px);
+  height: clamp(24px, 2vw, 30px);
+  padding: 0;
+  border-radius: 50%;
+  background: var(--pet-hue);
+  color: #071827;
+  font-size: 12px;
+}
+.cos-shop .pet-colors button:hover:not(:disabled) {
+  background: var(--pet-hue);
+  color: #071827;
+  transform: scale(1.06);
+}
+.cos-shop .pet-colors [aria-pressed='false'] i {
+  visibility: hidden;
+}
+.cos-shop .pet-colors [aria-pressed='true'] {
+  box-shadow:
+    0 0 0 2px var(--tile),
+    0 0 0 4px white;
+}
+.cos-shop .pet-action {
+  flex: 1;
+}
+.cos-shop .pet-remove {
+  background-color: #2d3e56;
+}
+.cos-shop .pet-confirm-art {
+  height: 140px;
+  border-radius: 12px;
+}
+.cos-shop .pet-art.cos-fallback {
+  height: 60%;
+  width: 90%;
+}
+.cos-shop .cos-fitting[data-zoom='pet'] .cos-dais {
+  width: 76%;
+  left: 12%;
+}
+.cos-shop .cos-fitting[data-zoom='pet'] .cos-identity {
+  left: auto;
+  right: 12px;
+}
+.cos-shop .cos-entry-art .pet-art {
+  width: 100%;
+  height: auto;
+}
+.cos-shop .cos-header:has(.pet-tab) {
+  flex-wrap: wrap;
+}
+.cos-shop .cos-tabs button {
+  white-space: nowrap;
+}
+@media (max-width: 1120px) {
+  .cos-shop .cos-header:has(.pet-tab) .cos-heading {
+    display: none;
+  }
+}
+@media (max-width: 945px) {
+  .cos-shop .cos-tabs button i {
+    display: none;
+  }
+  .cos-shop .pet-info {
+    padding: 8px 12px;
+    min-height: 54px;
+  }
+  .cos-shop .pet-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: minmax(154px, 32%);
+  }
+}
+@media (max-width: 820px) {
+  .cos-shop .cos-tabs {
+    max-width: 100%;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+  .cos-shop .cos-tabs button {
+    flex-shrink: 0;
+  }
+  .cos-shop .pet-colors {
+    gap: 7px;
+  }
+}
+@media (max-height: 700px) {
+  .cos-shop .pet-editor {
+    gap: 9px;
+    padding: 12px 14px;
+  }
+  .cos-shop .pet-info {
+    min-height: 44px;
+    padding-block: 8px;
+  }
+}
+@media (max-width: 690px), (max-height: 520px) {
+  .cos-shop .pet-panel {
+    height: max(410px, 100%);
+  }
+  .cos-shop .pet-editor {
+    max-height: 230px;
+  }
+}
+@media (max-width: 560px) {
+  .cos-shop .pet-panel {
+    height: auto;
+  }
+  .cos-shop .pet-grid {
+    grid-auto-rows: 160px;
+    overflow: visible;
+  }
+  .cos-shop .pet-editor {
+    max-height: none;
+  }
+}

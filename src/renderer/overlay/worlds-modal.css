@@ -1,0 +1,243 @@
+.worlds-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  background: #020916ae;
+  pointer-events: auto;
+  color-scheme: dark;
+}
+.worlds-modal {
+  --edge: clamp(14px, 3vw, 22px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: min(460px, calc(100vw - 20px));
+  max-height: min(620px, calc(100dvh - 20px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #405c76 transparent;
+  scrollbar-width: thin;
+  border: 1px solid #a2d4ff42;
+  border-radius: 17px;
+  color: #f3f8ff;
+  background: #0e1929;
+  box-shadow: 0 16px 60px #01081799;
+  font:
+    13px/1.5 Poppins,
+    system-ui,
+    sans-serif;
+
+  p,
+  form,
+  h2 {
+    margin: 0;
+  }
+  p,
+  label {
+    font-size: inherit;
+    line-height: 1.55;
+    color: #bdd0e4;
+  }
+  .worlds-modal-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    padding: 18px var(--edge);
+    background:
+      linear-gradient(90deg, #10243b 5%, #10243bf0 41%, #10243b1f 95%),
+      url('../social/worlds-skyline.svg') right center / auto 100% no-repeat,
+      #10243b;
+    border-bottom: 1px solid #c2dfff22;
+  }
+  .worlds-modal-icon {
+    color: #78d5ff;
+    .worlds-icon {
+      width: 23px;
+      height: 23px;
+    }
+  }
+  h2 {
+    flex: 1;
+    font-size: 17px;
+    line-height: 1.3;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  button:not(.hud-friend-row, .bw-inline-select *) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    border: 1px solid #b5d9ff30;
+    background: #1b2e44;
+    color: inherit;
+    padding: 9px 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    &.primary {
+      background: #74d1ff;
+      color: #071726;
+    }
+    &.danger {
+      background: #582732;
+      color: #ffd2d4;
+      border-color: #fc859352;
+    }
+    &.worlds-modal-close {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      background: #0a162ae6;
+      .worlds-icon {
+        margin: 0;
+      }
+    }
+  }
+  .worlds-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 15px var(--edge);
+    border-top: 1px solid #c2dfff22;
+    background: #0a1524;
+  }
+  .worlds-modal-detail {
+    padding: var(--edge);
+    color: #e4eef9;
+    font-size: 14px;
+  }
+  [role='status'] {
+    padding: 0 var(--edge) 12px;
+    &:empty {
+      display: none;
+    }
+    &[data-error='true'] {
+      color: #ffafb2;
+    }
+  }
+  &[data-worlds-modal='confirm'] {
+    width: min(390px, calc(100vw - 20px));
+  }
+  &[data-worlds-modal='friends'] {
+    form {
+      padding: 16px var(--edge);
+      grid-template-columns: minmax(0, 1fr) auto;
+      @media (max-width: 390px) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .hud-friend-list {
+      min-height: 60px;
+      margin: 0 calc(var(--edge) - 3px);
+      padding: 3px;
+      overscroll-behavior: contain;
+      &:empty {
+        display: none;
+      }
+    }
+    .hud-friend-row {
+      .friend-avatar {
+        position: relative;
+        display: grid;
+        place-items: center;
+        height: 36px;
+        border-radius: 7px;
+        color: #a6deff;
+        background: #294660;
+        font-weight: 600;
+        img {
+          position: absolute;
+          inset: 0;
+        }
+      }
+      &:hover {
+        border-color: #77d1ff9c;
+      }
+      strong {
+        font-size: 13px;
+      }
+      small {
+        font-size: 11px;
+        color: #b1c8dc;
+      }
+      small.is-online {
+        color: #71e1bb;
+      }
+      .worlds-icon {
+        color: #87d4ff;
+      }
+    }
+    [data-refresh] {
+      flex-shrink: 0;
+      margin: 16px var(--edge);
+    }
+  }
+  &[data-worlds-modal='report'] {
+    form {
+      gap: 0;
+    }
+    .report-fields {
+      padding: 16px var(--edge);
+      display: grid;
+      gap: 14px;
+    }
+    .report-target {
+      color: #fff;
+      font-weight: 600;
+    }
+    .report-category {
+      color: #bdd0e4;
+    }
+    .report-description > span {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .report-count {
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    textarea {
+      width: 100%;
+      resize: none;
+      min-height: 65px;
+      border: 1px solid #355168;
+      border-radius: 9px;
+      color: #e7f1fb;
+      font: inherit;
+      background: #081321;
+      padding: 10px;
+      &:focus {
+        outline: 2px solid #79d8ff;
+        outline-offset: 1px;
+      }
+      &[aria-invalid='true'] {
+        outline-color: #ff9097;
+      }
+    }
+    .report-privacy {
+      font-size: 12px;
+    }
+    .report-fields[hidden] + [role='status'] {
+      padding: var(--edge);
+    }
+  }
+  @media (max-height: 520px) {
+    .worlds-modal-header,
+    .worlds-modal-actions {
+      padding-block: 10px;
+    }
+    &[data-worlds-modal='report'] .report-fields {
+      gap: 9px;
+      padding-block: 10px;
+    }
+    textarea {
+      height: 68px;
+    }
+  }
+}

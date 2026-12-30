@@ -1,0 +1,57 @@
+.bw-file-warning[role='status'] {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 12px 14px;
+  margin-block: 10px;
+  text-align: start;
+  border: 1px solid #936635;
+  background: #2c231b;
+  border-radius: 12px;
+  color: #ffe4c2;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.bw-connection-content:has(.bw-file-warning) {
+  gap: 10px;
+  padding-block: 14px;
+}
+.bw-connection-content .bw-file-warning[role='status'] {
+  margin-block: 0;
+  padding-block: 9px;
+  gap: 3px;
+}
+.bw-file-warning[role='status'] > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffcd7a;
+}
+.bw-file-warning[role='status'] strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: inherit;
+}
+.bw-file-warning[role='status'] b {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #58391f;
+  font-variant-numeric: tabular-nums;
+}
+.bw-file-warning[role='status'] > ul {
+  margin: 3px 0;
+  padding: 6px 10px;
+  list-style: none;
+  max-height: 6em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 6px;
+  background: #1d1814;
+  user-select: text;
+  color: #ffdb9d;
+  font:
+    500 13px/1.65 Consolas,
+    monospace;
+}

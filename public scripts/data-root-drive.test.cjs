@@ -30,7 +30,7 @@ test('migration must not recreate an existing destination parent that rejects mk
     assert.equal(await fs.readFile(path.join(destination, 'options.txt'), 'utf8'), 'lang:es_es\n');
   } finally {
     fs.mkdir = mkdir;
-    await fs.rm(root, { recursive: true, force: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
 });
 

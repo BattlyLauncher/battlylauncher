@@ -51,7 +51,8 @@ const v2 = (...files) => ({ ...inventory(...files), version: 2 });
 
 async function stage(t) {
   const root = await mkdtemp(join(tmpdir(), 'battly-worlds-content-'));
-  t.after(() => rm(root, { force: true, recursive: true }));
+  // Windows can briefly report ENOTEMPTY after the final pack handle closes.
+  t.after(() => rm(root, { force: true, recursive: true, maxRetries: 3, retryDelay: 100 }));
   return root;
 }
 
@@ -127,7 +128,7 @@ test('Worlds rejects unsafe names, catalogs, malformed checksums and oversized l
     { sha256: 'z'.repeat(64) },
     { size: 0 },
     { size: 1.1 },
-    { size: 256 * 1024 ** 2 + 1 },
+    { size: 512 * 1024 ** 2 + 1 },
     { url: 'https://cdn.modrinth.com.evil.test/data/f.jar' },
     { url: 'https://cdn.modrinth.com/v2/test' },
     { url: 'https://cdn.modrinth.com/data/../test' },
@@ -145,13 +146,38 @@ test('Worlds rejects unsafe names, catalogs, malformed checksums and oversized l
     inventory(),
     inventory(mod, mod),
     inventory(null),
-    inventory(...Array.from({ length: 241 }, (_, i) => file(String(i)))),
+    inventory(...Array.from({ length: 1001 }, (_, i) => file(String(i)))),
     inventory(
-      ...Array.from({ length: 5 }, (_, i) => ({ ...file(String(i)), size: 256 * 1024 ** 2 })),
+      ...Array.from({ length: 10 }, (_, i) => ({ ...file(String(i)), size: 512 * 1024 ** 2 })),
+      { ...mod, size: 1 },
     ),
   ]) {
     assert.throws(() => parseWorldsContent(invalid), /no es válida/);
   }
+});
+
+test('a guest accepts the exact 5 GiB and 512 MiB boundaries', () => {
+  const files = Array.from({ length: 10 }, (_, i) => ({
+    ...file(String(i)),
+    size: 512 * 1024 ** 2,
+  }));
+  assert.equal(parseWorldsContent(inventory(...files)).files.length, 10);
+});
+
+test('extra inactive ZIPs can stay on the guest, while active packs must still match', async (t) => {
+  const root = await stage(t);
+  const folder = join(root, 'resourcepacks');
+  await mkdir(folder);
+  await writeFile(join(folder, 'spare.zip'), 'unrelated');
+  await writeFile(join(folder, 'local.zip'), 'textures');
+  const options = join(root, 'options.txt');
+  const content = parseWorldsContent(inventory(pack));
+  await writeFile(options, 'resourcePacks:["vanilla","file/local.zip"]');
+  await verifyWorldsContent(content, root);
+  await writeFile(options, 'resourcePacks:["vanilla","file/spare.zip"]');
+  await assert.rejects(verifyWorldsContent(content, root), /no coinciden/);
+  await writeFile(options, 'resourcePacks:["vanilla","file/local.zip","file/spare.zip"]');
+  await assert.rejects(verifyWorldsContent(content, root), /no coinciden/);
 });
 
 test('explicit install uses only CDN downloads, streams both providers and enables requested packs in order', async (t) => {

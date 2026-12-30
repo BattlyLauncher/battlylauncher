@@ -12,7 +12,7 @@ import type { JsonValue } from '../../shared/storage/legacy-storage';
 import { writeFileAtomically } from '../files/atomic-file';
 import { readProfileValuesFile } from '../storage/profile-values-file';
 import { enqueueProfileWrite } from '../storage/profile-write-queue';
-import { horizonMinecraftVersion, horizonPlayVersionId } from '../../shared/minecraft/horizon';
+import { horizonVersions } from '../../shared/minecraft/horizon';
 import { neoForgeMinecraftVersion } from '../../shared/minecraft/play-version-presentation';
 import { installedHorizon } from './horizon-service';
 
@@ -275,22 +275,30 @@ export class PlayVersionService {
   }
 
   async snapshot(catalog: readonly LauncherVersionEntry[]): Promise<PlayVersionSnapshot> {
-    const [entries, values, horizon] = await Promise.all([
+    const [entries, values, horizons] = await Promise.all([
       readdir(this.#versionsRoot, { withFileTypes: true }).catch(() => []),
       readProfileValuesFile(this.#profilePath),
-      installedHorizon(join(this.#versionsRoot, '..')),
+      Promise.all(
+        horizonVersions.map(async (version) => ({
+          version,
+          folder: await installedHorizon(join(this.#versionsRoot, '..'), version),
+        })),
+      ),
     ]);
     const installed: InstalledPlayVersion[] = [];
-    if (horizon) {
+    for (const { folder, version } of horizons) {
+      if (!folder) {
+        continue;
+      }
       installed.push({
         compatibleLoaders: [],
         custom: false,
-        id: horizonPlayVersionId,
-        installedAt: (await stat(horizon).catch(() => null))?.mtimeMs ?? 0,
+        id: `horizon-${version}`,
+        installedAt: (await stat(folder).catch(() => null))?.mtimeMs ?? 0,
         loader: 'horizon',
         loaderVersion: '',
         requiredJavaVersion: null,
-        version: horizonMinecraftVersion,
+        version,
       });
     }
     for (const entry of entries) {

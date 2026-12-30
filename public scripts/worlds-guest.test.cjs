@@ -88,7 +88,7 @@ async function fixture(t, catalog) {
   });
   t.after(async () => {
     await service.stop();
-    await rm(root, { force: true, recursive: true });
+    await rm(root, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
   });
   async function enter(code = 'ABC123') {
     const connecting = await service.act(guest, { type: 'join', code });
@@ -415,11 +415,54 @@ test('leaving during the browser step cancels preparation without reserving the 
   assert.deepEqual(await store.list(), []);
 });
 
+test('large rooms can return 1000 files in a preview over 1 MiB without starting downloads', async (t) => {
+  const { service, room, enter, lookups, download, id } = await fixture(t);
+  room.sharedContent.files = Array.from({ length: 1000 }, (_, i) => ({
+    ...mod,
+    name: `mod-${i}.jar`,
+    url: 'https://cdn.modrinth.com/data/project/versions/id/' + 'a'.repeat(980) + i + '.jar',
+    sha256: createHash('sha256').update(String(i)).digest('hex'),
+  }));
+  assert.ok(Buffer.byteLength(JSON.stringify(room)) > 1024 ** 2);
+  await enter();
+  assert.deepEqual(lookups, [['GET', '?content=1&manual=1&large=1']]);
+  assert.equal(service.guestFiles(guest, id).length, 1000);
+  assert.equal(download.mock.callCount(), 0);
+});
+
+test('a partial room shows only the count and downloads only verified files', async (t) => {
+  const { service, room, enter, store, id, download } = await fixture(t);
+  room.omittedFileCount = 2;
+  room.omittedFileNames = ['do-not-show.jar'];
+  const joined = await enter();
+  assert.equal(joined.omittedFileCount, 2);
+  assert.equal(joined.omittedFileNames, undefined);
+  assert.equal(joined.sharedContentId, id);
+  assert.equal(service.guestFiles(guest, id).length, 1);
+  const instance = await service.prepareGuestInstance(guest, id, null, store);
+  const folder = await store.directoryPathInternal(instance.id);
+  assert.deepEqual(await readdir(join(folder, 'mods')), [mod.sha256 + '.jar']);
+  assert.equal(download.mock.callCount(), 1);
+  await service.leaveRoom();
+  assert.equal(service.current().omittedFileCount, undefined);
+});
+
+test('a fully omitted room informs the guest without creating an empty instance', async (t) => {
+  const { room, enter, store, download } = await fixture(t);
+  room.sharedContent = null;
+  room.omittedFileCount = 1;
+  const joined = await enter();
+  assert.equal(joined.omittedFileCount, 1);
+  assert.equal(joined.sharedContentId, undefined);
+  assert.equal(download.mock.callCount(), 0);
+  assert.deepEqual(await store.list(), []);
+});
+
 test('a guest requests the content contract even in a room without shared files', async (t) => {
   const { service, room, enter, lookups, download } = await fixture(t);
   room.sharedContent = null;
   const joined = await enter();
-  assert.deepEqual(lookups, [['GET', '?content=1&manual=1']]);
+  assert.deepEqual(lookups, [['GET', '?content=1&manual=1&large=1']]);
   assert.equal(joined.sharedContentId, undefined);
   assert.throws(() => service.guestFiles(guest, undefined), /sala cambió/);
   assert.equal(download.mock.callCount(), 0);
@@ -438,7 +481,7 @@ test('Remote can prepare the tunnel, then launch only a verified local instance'
   await service.snapshot(guest);
   t.mock.timers.tick(800);
   assert.equal((await connected).state, 'joined');
-  assert.deepEqual(lookups, [['GET', '?content=1&manual=1']]);
+  assert.deepEqual(lookups, [['GET', '?content=1&manual=1&large=1']]);
   assert.equal(launch.mock.callCount(), 0);
   const wrongVersion = await store.create({ ...draft, version: '1.20.1' });
   await assert.rejects(joinRoom(wrongVersion.id), /remote_world_instance_incompatible/);
@@ -482,9 +525,41 @@ test('joining exposes only a preview, then explicit preparation installs in a ne
   assert.deepEqual(progress, [{ type: 'content-progress', id, completed: 1, total: 1 }]);
   assert.equal(download.mock.callCount(), 1);
   assert.deepEqual(lookups, [
-    ['GET', '?content=1&manual=1'],
-    ['GET', '?content=1&manual=1'],
+    ['GET', '?content=1&manual=1&large=1'],
+    ['GET', '?content=1&manual=1&large=1'],
   ]);
+});
+
+test('play overlay enters only the current compatible guest tunnel with the running files', async (t) => {
+  const { service, room, store, enter, download } = await fixture(t);
+  const { code } = await enter();
+  const local = await store.create(draft);
+  const directory = await store.directoryPathInternal(local.id);
+  const signal = new AbortController().signal;
+  const port = (version = room.version) =>
+    service.localGuestPort(guest, code, version, directory, signal);
+  await assert.rejects(port('1.21.1'), /versión/);
+  await assert.rejects(port('fabric-loader-0.16.9-1.21.1'), /versión/);
+  await assert.rejects(port(), /no coinciden/);
+  const mods = join(directory, 'mods');
+  await mkdir(mods);
+  await writeFile(join(mods, 'same-bytes.jar'), payload);
+  assert.equal(await port(), 25565);
+  await assert.rejects(
+    service.localGuestPort(guest, 'ZZZ000', room.version, directory, signal),
+    /sala cambió/,
+  );
+  await assert.rejects(
+    service.localGuestPort({ ...guest, username: 'other' }, code, room.version, directory, signal),
+    /sala cambió/,
+  );
+  await assert.rejects(
+    service.localGuestPort(guest, code, room.version, directory, AbortSignal.abort()),
+    { name: 'AbortError' },
+  );
+  await writeFile(join(mods, 'unexpected.jar'), 'other content');
+  await assert.rejects(port(), /no coinciden/);
+  assert.equal(download.mock.callCount(), 0);
 });
 
 test('using a local instance verifies the loader and installed files without writing to it', async (t) => {

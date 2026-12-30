@@ -15,15 +15,27 @@ import type {
   EmoteGroup,
   EmoteItem,
   EmoteState,
+  Pet,
+  PetCatalog,
+  PetColor,
+  PetItem,
+  PetKind,
+  PetPurchase,
 } from '../../shared/skins/cosmetics';
+import { normalizePetName, petColors, petKinds } from '../../shared/skins/cosmetics';
 import { readBoundedResponse } from '../network/read-bounded-response';
 
-const endpoint = 'https://api.battlylauncher.com/api/v2/cosmetics/';
+const apiRoot = 'https://api.battlylauncher.com/api/v2/';
+const endpoint = apiRoot + 'cosmetics/';
 const unavailable = 'COSMETICS_UNAVAILABLE';
 const publicErrors = new Set([
   'INVALID_ITEM',
   'INVALID_OUTFIT',
   'INVALID_PACK',
+  'INVALID_PET',
+  'INVALID_PET_PURCHASE',
+  'PET_NOT_OWNED',
+  'PET_SHOP_PAUSED',
   'PRICE_CHANGED',
   'INSUFFICIENT_COINS',
   'NOT_OWNED',
@@ -37,6 +49,7 @@ const publicErrors = new Set([
   'HISTORY_CHANGED',
 ]);
 type Identity = { readonly token: string };
+type Inventory = 'library' | 'emotes' | 'pets';
 type Route =
   | 'catalog'
   | 'library'
@@ -45,6 +58,9 @@ type Route =
   | 'purchase'
   | 'equip'
   | 'checkout'
+  | 'badges/me'
+  | 'badges/pet'
+  | 'badges/pet/purchase'
   | 'emotes'
   | `emotes/${'purchase' | 'groups' | 'play' | 'join' | 'leave'}`;
 
@@ -194,6 +210,8 @@ function coinEntry(value: unknown): CoinEntry {
   if (
     (kind !== 'cosmetic' &&
       kind !== 'emote' &&
+      kind !== 'pet' &&
+      kind !== 'gift' &&
       kind !== 'purchase' &&
       kind !== 'credit' &&
       kind !== 'debit' &&
@@ -201,12 +219,68 @@ function coinEntry(value: unknown): CoinEntry {
       kind !== 'refund') ||
     typeof delta !== 'number' ||
     !Number.isSafeInteger(delta) ||
+    ((kind === 'pet' || kind === 'gift') && delta >= 0) ||
     (at !== null && (!amount(at) || at > 8_640_000_000_000_000)) ||
     (id !== undefined && !validId(id))
   ) {
     throw new Error(unavailable);
   }
   return { kind, amount: delta, at, ...(id !== undefined && { id }) };
+}
+
+function validPetKind(value: unknown): value is PetKind {
+  return petKinds.some((kind) => kind === value);
+}
+
+function validPetColor(value: unknown): value is PetColor {
+  return petColors.some((color) => color === value);
+}
+
+function pet(value: unknown, error = unavailable): Pet | null {
+  if (value === null) {
+    return null;
+  }
+  if (!record(value) || !validPetKind(value.kind) || !validPetColor(value.color)) {
+    throw new Error(error);
+  }
+  const name = normalizePetName(value.name);
+  if (!name) {
+    throw new Error(error);
+  }
+  return { kind: value.kind, color: value.color, name };
+}
+
+function petCatalog(data: Record<string, unknown>): PetCatalog {
+  const { coins, petShopEnabled, petCatalog: items } = data;
+  if (
+    typeof coins !== 'number' ||
+    !Number.isSafeInteger(coins) ||
+    typeof petShopEnabled !== 'boolean' ||
+    !Array.isArray(items) ||
+    !items.length ||
+    items.length > petKinds.length
+  ) {
+    throw new Error(unavailable);
+  }
+  const current = pet(data.pet);
+  const seen = new Set<PetKind>();
+  const catalog = items.map((entry: unknown): PetItem => {
+    if (
+      !record(entry) ||
+      !validPetKind(entry.kind) ||
+      seen.has(entry.kind) ||
+      !amount(entry.price) ||
+      typeof entry.owned !== 'boolean'
+    ) {
+      throw new Error(unavailable);
+    }
+    seen.add(entry.kind);
+    return { kind: entry.kind, price: entry.price, owned: entry.owned };
+  });
+  if (current && !catalog.some((entry) => entry.kind === current.kind && entry.owned)) {
+    throw new Error(unavailable);
+  }
+  return { coins, petShopEnabled, pet: current, petCatalog: catalog };
 }
 
 function validAudience(value: unknown): value is EmoteAudience {
@@ -312,8 +386,7 @@ function stripeUrl(value: unknown): string {
 }
 
 export class CosmeticsService implements CosmeticsApi {
-  #libraryOwner?: string;
-  #emotesOwner?: string;
+  readonly #owners: Partial<Record<Inventory, string>> = {};
   #historyAvailability?: { enabled: boolean; expires: number };
 
   constructor(
@@ -338,7 +411,8 @@ export class CosmeticsService implements CosmeticsApi {
     let response: Response;
     let data: unknown;
     try {
-      response = await this.request(endpoint + route, {
+      const base = route.startsWith('badges/') ? apiRoot : endpoint;
+      response = await this.request(base + route, {
         method: body ? 'POST' : 'GET',
         redirect: 'error',
         signal: AbortSignal.timeout(route === 'checkout' ? 30_000 : 15_000),
@@ -362,7 +436,9 @@ export class CosmeticsService implements CosmeticsApi {
       throw new Error('ACCOUNT_REQUIRED');
     }
     if (response.status === 429) {
-      throw new Error(route.startsWith('emotes') ? 'RATE_LIMIT' : 'RATE_LIMITED');
+      throw new Error(
+        route.startsWith('emotes') || route.startsWith('badges/') ? 'RATE_LIMIT' : 'RATE_LIMITED',
+      );
     }
     if (!record(data)) {
       throw new Error(unavailable);
@@ -429,14 +505,13 @@ export class CosmeticsService implements CosmeticsApi {
   async library(): Promise<CosmeticLibrary> {
     const identity = await this.#identity();
     const snapshot = library(await this.#send('library', identity));
-    this.#libraryOwner = sessionKey(identity);
+    this.#owners.library = sessionKey(identity);
     return snapshot;
   }
 
-  async #owner(scope: 'library' | 'emotes' = 'library'): Promise<Identity> {
+  async #owner(scope: Inventory = 'library'): Promise<Identity> {
     const identity = await this.#identity();
-    const expected = scope === 'emotes' ? this.#emotesOwner : this.#libraryOwner;
-    if (expected !== sessionKey(identity)) {
+    if (this.#owners[scope] !== sessionKey(identity)) {
       throw new Error('ACCOUNT_CHANGED');
     }
     return identity;
@@ -474,10 +549,56 @@ export class CosmeticsService implements CosmeticsApi {
     return library(await this.#send('purchase', await this.#owner(), { id, price }));
   }
 
+  async pets(): Promise<PetCatalog> {
+    const identity = await this.#identity();
+    const snapshot = petCatalog(await this.#send('badges/me', identity));
+    this.#owners.pets = sessionKey(identity);
+    return snapshot;
+  }
+
+  async purchasePet(kind: unknown, price: unknown, confirm: unknown): Promise<PetPurchase> {
+    if (!validPetKind(kind) || !amount(price) || confirm !== true) {
+      throw new Error('INVALID_PET_PURCHASE');
+    }
+    const result = await this.#send('badges/pet/purchase', await this.#owner('pets'), {
+      kind,
+      price,
+      confirm,
+    });
+    const { coins } = result;
+    if (
+      result.kind !== kind ||
+      result.owned !== true ||
+      typeof coins !== 'number' ||
+      !Number.isSafeInteger(coins)
+    ) {
+      throw new Error(unavailable);
+    }
+    return { coins, kind, owned: true };
+  }
+
+  async equipPet(value: unknown): Promise<Pet | null> {
+    const selected = pet(value, 'INVALID_PET');
+    const result = await this.#send(
+      'badges/pet',
+      await this.#owner('pets'),
+      selected ? { ...selected } : { kind: 'off' },
+    );
+    const current = pet(result.pet);
+    if (
+      current?.kind !== selected?.kind ||
+      current?.name !== selected?.name ||
+      current?.color !== selected?.color
+    ) {
+      throw new Error(unavailable);
+    }
+    return current;
+  }
+
   async emotes(): Promise<EmoteCatalog> {
     const identity = await this.#identity();
     const snapshot = emoteCatalog(await this.#send('emotes', identity));
-    this.#emotesOwner = sessionKey(identity);
+    this.#owners.emotes = sessionKey(identity);
     return snapshot;
   }
 
@@ -491,7 +612,7 @@ export class CosmeticsService implements CosmeticsApi {
   }
 
   async emoteGroups(): Promise<EmoteState> {
-    const identity = this.#emotesOwner ? await this.#owner('emotes') : await this.#identity();
+    const identity = this.#owners.emotes ? await this.#owner('emotes') : await this.#identity();
     return emoteState(await this.#send('emotes/groups', identity));
   }
 

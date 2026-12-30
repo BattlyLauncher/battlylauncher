@@ -5,6 +5,7 @@ import type {
   MinecraftLaunchHandle,
 } from '../minecraft/launcher-adapter';
 import { observeLauncherProcesses } from '../minecraft/launcher-process-observer';
+import { isNativeClientProfile } from '../../shared/minecraft/battly-client-contract';
 import type { ClientBridge } from './client-bridge';
 /** Every game gets a separate capability; only Battly Client claims native controls. */
 export class BattlyClientAdapter implements MinecraftLauncherAdapter {
@@ -23,11 +24,7 @@ export class BattlyClientAdapter implements MinecraftLauncherAdapter {
       return this.adapter.launch(options, emit);
     }
     const lease = await this.bridge.lease(options.authorization);
-    if (
-      /^battly(?:-client)?[- ](?:26\.3|1\.8\.9|1\.12\.2|1\.16\.5|1\.20\.1|1\.21\.11)$/i.test(
-        options.version.customId || options.version.id,
-      )
-    ) {
+    if (isNativeClientProfile(options.version.customId || options.version.id)) {
       lease.claim();
     }
     try {

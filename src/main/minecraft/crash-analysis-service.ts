@@ -27,6 +27,7 @@ import { copyFile, lstat, mkdir, open, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { freemem, totalmem } from 'node:os';
 import { readCrashModInventory } from './crash-mod-inventory';
+import { mixinInventoryStamp, readMixinEvidence, resolveMixinConflict } from './mixin-conflicts';
 import { CrashModDetails, dependencyModHints, type CrashModHint } from './crash-mod-details';
 import { inspectLocalMod } from '../mods/local-mod-compatibility';
 import { fabricNamespaceContext } from './fabric-crash-context';
@@ -39,6 +40,7 @@ import {
 import {
   additionalDiagnostics,
   normalizeDiagnosticText,
+  optiFineStartupExit,
   rankDiagnostics,
   diagnosticFingerprint,
 } from './local-crash-diagnostics';
@@ -81,7 +83,7 @@ const invalidHeapSizePattern =
 
 type RepairOperation =
   | { readonly kind: 'adjust-memory'; readonly maximumGb: number }
-  | { readonly kind: 'disable-mod'; readonly path: string }
+  | { readonly kind: 'disable-mod'; readonly path: string; readonly mixinStamp?: string }
   | {
       readonly kind: 'install-mod-dependency';
       readonly dependencyId: string;
@@ -458,6 +460,34 @@ function unrecognizedJvmArgument(content: string): string | null {
   return /^-?[A-Za-z0-9:+._=/-]{1,180}$/.test(argument) ? argument : null;
 }
 
+// FML doesn't print the file name here. Only its own TOML parser stack identifies
+// config/fml.toml. Other NightConfig consumers read unrelated files.
+function failedFmlConfig(source: LoadedSource): boolean {
+  if (!source.content.includes('FMLConfig.loadFrom')) {
+    return false;
+  }
+  let toml = false;
+  let framesLeft = 0;
+  for (const line of source.content.split(/\r?\n/)) {
+    if (/\[CHAT\]/i.test(line)) {
+      framesLeft = 0;
+    } else if (line.includes('com.electronwill.nightconfig.core.io.ParsingException:')) {
+      toml = false;
+      framesLeft = 32;
+    } else if (framesLeft && /^\s*at\s+/.test(line)) {
+      framesLeft--;
+      if (line.includes('com.electronwill.nightconfig.toml.TomlParser.parse(')) {
+        toml = true;
+      } else if (toml && line.includes('net.neoforged.fml.loading.FMLConfig.loadFrom(')) {
+        return true;
+      }
+    } else {
+      framesLeft = 0;
+    }
+  }
+  return false;
+}
+
 function referencedConfigPath(content: string, gameDirectory: string): string | null {
   const patterns = [
     /(?:Failed loading|Failed to load|Parsing error in) config(?:uration)? file[: ]+['"]?([^'"\r\n]+\.(?:toml|json|cfg|properties))/i,
@@ -485,6 +515,8 @@ async function detectIssues(
   const issues: MinecraftCrashIssue[] = [];
   const allRepairs: StoredRepair[] = [];
   const runtime = dependencyRuntime(content);
+  const mixins = readMixinEvidence(sources);
+  const mixinStamp = mixins ? await mixinInventoryStamp(gameDirectory) : undefined;
   const modDetails = new CrashModDetails(
     gameDirectory,
     inventoryLoader ?? runtime.loader ?? undefined,
@@ -504,9 +536,11 @@ async function detectIssues(
   };
   let inventoryPending: Promise<typeof inventory> | undefined;
   const getInventory = (): Promise<typeof inventory> =>
-    (inventoryPending ??= readCrashModInventory(gameDirectory, inventoryLoader).then(
-      (value) => (inventory = value),
-    ));
+    (inventoryPending ??= readCrashModInventory(
+      gameDirectory,
+      inventoryLoader ?? (mixins ? runtime.loader ?? undefined : undefined),
+      mixins?.configs,
+    ).then((value) => (inventory = value)));
   const matchingFiles = async (ids: ReadonlySet<string>): Promise<string[]> => {
     if (!ids.size) {
       return [];
@@ -734,13 +768,26 @@ async function detectIssues(
   const classVersion = Number(content.match(/class file version\s+(\d+)/i)?.[1]);
   const requiredJava = Number.isFinite(classVersion) ? classVersionToJava(classVersion) : null;
   if (/UnsupportedClassVersionError|class file version/i.test(content)) {
+    const kotlin =
+      /UnsupportedClassVersionError:\s*thedarkcolour\/kotlinforforge\/KotlinLanguageProvider\b/i.test(
+        content,
+      );
+    const versions = new Set(
+      [...content.matchAll(/Found mod file (kotlinforforge-[\w.+-]+\.jar)\b/gi)].map(
+        (match) => match[1],
+      ),
+    );
     add(
       issue(
         'wrong-java',
-        'La versión de Java no es compatible',
-        requiredJava
-          ? `Este contenido necesita Java ${requiredJava} o superior. Selecciona esa versión en Ajustes > Java.`
-          : 'El juego o un mod fue compilado para una versión de Java distinta. Revisa Ajustes > Java.',
+        kotlin
+          ? 'Kotlin for Forge necesita otra versión de Java'
+          : 'La versión de Java no es compatible',
+        kotlin && versions.size > 1
+          ? 'Forge encontró varias versiones de Kotlin for Forge. Deja una sola edición compatible con tu versión de Minecraft, Forge y el Java de esta instancia.'
+          : requiredJava
+            ? `Este contenido necesita Java ${requiredJava} o superior. Selecciona esa versión en Ajustes > Java.`
+            : 'El juego o un mod fue compilado para una versión de Java distinta. Revisa Ajustes > Java.',
         'critical',
         'high',
         matchingEvidence(sources, /UnsupportedClassVersionError|class file version/i),
@@ -984,8 +1031,9 @@ async function detectIssues(
     // Fabric repeats solver results in the launch log, latest.log and the crash report.
     // Keep distinct versions and constraints, even for the same mod.
     const requirements = new Set(
-      fabricVersionConflicts.map(([, id, version, range]) =>
-        `${id.toLowerCase()} ${version} necesita Minecraft ${range.trim().replace(/\s*,\s*/g, '–')}`,
+      fabricVersionConflicts.map(
+        ([, id, version, range]) =>
+          `${id.toLowerCase()} ${version} necesita Minecraft ${range.trim().replace(/\s*,\s*/g, '–')}`,
       ),
     );
     const conflictText = requirements.size
@@ -1099,6 +1147,41 @@ async function detectIssues(
     );
   }
 
+  const rendererFailure =
+    /^(?!.*\[CHAT\]).{0,500}NullPointerException:.{0,500}\bnet\.fabricmc\.fabric\.api\.renderer\.v1\.RendererAccess\.getRenderer\(\)" is null/m;
+  const failedRenderer = sources.find((source) => rendererFailure.test(source.content));
+  if (failedRenderer) {
+    const lines = failedRenderer.content.split(/\r?\n/);
+    const failure = lines.findIndex((line) => rendererFailure.test(line));
+    const continuity = /^\s*at (?:knot\/\/)?me\.pepperbell\.continuity\./.test(
+      lines[failure + 1] ?? '',
+    );
+    const files = continuity ? await matchingFiles(new Set(['continuity'])) : [];
+    add(
+      issue(
+        'fabric-missing-renderer',
+        'El renderizador de Fabric no está disponible',
+        continuity
+          ? 'Continuity intentó dibujar un bloque sin un renderizador de Fabric activo. Prueba a desactivar Continuity y vuelve al mismo sitio. Si funciona, revisa la compatibilidad con tus mods gráficos.'
+          : 'Un mod necesita el renderizador de Fabric. Comprueba que Fabric API y tus mods gráficos sean compatibles entre sí y con esta versión de Minecraft.',
+        'critical',
+        'high',
+        evidence(failedRenderer, rendererFailure),
+        files.length === 1
+          ? [
+              repair(
+                'disable-mod',
+                'Desactivar Continuity',
+                'Battly guardará una copia para que puedas volver a activarlo.',
+                { kind: 'disable-mod', path: files[0] },
+              ),
+            ]
+          : [],
+      ),
+      continuity ? ['continuity'] : undefined,
+    );
+  }
+
   if (/Found \d+ non-fabric mods?:/i.test(content)) {
     add(
       issue(
@@ -1113,76 +1196,76 @@ async function detectIssues(
     );
   }
 
-  const modIds = new Set<string>();
-  for (const match of content.matchAll(/Mixin apply for mod\s+([a-z0-9_.-]+)\s+failed/gi)) {
-    modIds.add(match[1].toLowerCase());
-  }
-  for (const line of content.split(/\r?\n/)) {
-    if (
-      !/Mixin.*(?:failed|Error|Exception)|(?:InvalidMixinException|MixinApplyError)/i.test(line)
-    ) {
-      continue;
-    }
-    for (const match of line.matchAll(/from mod\s+([a-z0-9_.-]+)(?:\s|$)/gi)) {
-      modIds.add(match[1].toLowerCase());
-    }
-  }
-  modIds.delete('minecraft');
-  modIds.delete('fabricloader');
-  if (modIds.size || /InvalidMixinException|MixinApplyError/i.test(content)) {
-    const files = await matchingFiles(modIds);
-    const fixes = files.map((path) =>
-      repair(
-        'disable-mod',
-        `Desactivar ${basename(path)}`,
-        'Mueve el mod a la copia de seguridad del reporter; se puede deshacer.',
-        { kind: 'disable-mod', path },
-      ),
+  if (mixins) {
+    const { ids, conflict, evidence, path } = resolveMixinConflict(
+      mixins,
+      mixinStamp ? await getInventory() : { filesById: new Map(), complete: false },
     );
-    add(
-      issue(
-        'mixin-conflict',
-        'Conflicto entre mods o mixins',
-        modIds.size
-          ? `El error señala: ${[...modIds].join(', ')}. Desactiva sólo el mod implicado y vuelve a probar.`
-          : 'Un mixin no pudo aplicarse. Revisa los últimos mods añadidos o actualizados.',
-        'critical',
-        modIds.size ? 'high' : 'medium',
-        matchingEvidence(
-          sources,
-          /Mixin apply|InvalidMixinException|MixinApplyError|Critical injection failure|Mixin transformation.*failed/i,
-        ),
-        fixes,
-      ),
-      modIds,
+    const fixes = path && mixinStamp
+      ? [
+          repair(
+            'disable-mod',
+            `Desactivar ${basename(path)}`,
+            'Battly guardará una copia para que puedas deshacer el cambio.',
+            { kind: 'disable-mod', path, mixinStamp },
+          ),
+        ]
+      : [];
+    const diagnostic = issue(
+      'mixin-conflict',
+      'Conflicto entre mods o mixins',
+      conflict
+        ? `Minecraft no pudo aplicar el cambio de ${conflict.failed}.`
+        : 'Un mixin no pudo aplicarse. Revisa los últimos mods añadidos o actualizados.',
+      'critical',
+      conflict ? 'high' : 'medium',
+      evidence.map(({ file, line }) => ({ file, line: cleanLine(line) })),
+      fixes,
     );
+    add(conflict ? { ...diagnostic, mixinConflict: conflict } : diagnostic, ids);
   }
 
-  const configPath = referencedConfigPath(content, gameDirectory);
+  const fmlSource = sources.find(failedFmlConfig);
+  const configPath = fmlSource
+    ? join(gameDirectory, 'config', 'fml.toml')
+    : referencedConfigPath(content, gameDirectory);
   if (configPath) {
+    const fixes: StoredRepair[] = [];
     try {
+      await safeRepairPath(gameDirectory, configPath);
       const info = await lstat(configPath);
-      if (info.isFile() && !info.isSymbolicLink()) {
-        const fix = repair(
-          'quarantine-file',
-          `Restablecer ${basename(configPath)}`,
-          'Aparta el archivo corrupto para que el mod genere uno nuevo; conserva una copia.',
-          { kind: 'quarantine-file', path: configPath },
-        );
-        add(
-          issue(
-            'broken-config',
-            'Archivo de configuración dañado',
-            'El parser falló al leer una configuración concreta.',
-            'warning',
-            'high',
-            matchingEvidence(sources, /Failed loading|Failed to load|Parsing error/i),
-            [fix],
+      if (info.isFile() && (!fmlSource || info.mtimeMs <= Date.parse(fmlSource.modifiedAt))) {
+        fixes.push(
+          repair(
+            'quarantine-file',
+            `Restablecer ${basename(configPath)}`,
+            'Battly guardará el archivo original para que el juego genere uno nuevo al iniciar.',
+            { kind: 'quarantine-file', path: configPath },
           ),
         );
       }
     } catch {
-      // The referenced file may already have been removed.
+      // Do not suggest moving a missing file or following a link outside the instance.
+    }
+    if (fmlSource || fixes.length) {
+      add(
+        issue(
+          'broken-config',
+          fmlSource ? 'NeoForge no pudo leer fml.toml' : 'Archivo de configuración dañado',
+          fmlSource
+            ? 'El fallo está en config/fml.toml de esta instalación. Restablece solo ese archivo. Puedes conservar tus mundos, mods y demás ajustes.'
+            : 'El juego no pudo leer el archivo de configuración indicado.',
+          fmlSource ? 'critical' : 'warning',
+          'high',
+          fmlSource
+            ? [
+                ...evidence(fmlSource, /ParsingException:/),
+                ...evidence(fmlSource, /FMLConfig\.loadFrom/),
+              ]
+            : matchingEvidence(sources, /Failed loading|Failed to load|Parsing error/i),
+          fixes,
+        ),
+      );
     }
   }
 
@@ -1343,7 +1426,10 @@ async function detectIssues(
     ],
   } as const;
   for (const [kind, [id, title, description]] of Object.entries(expertGuidance)) {
-    const facts = dependencyFacts.filter((fact) => fact.kind === kind && !fact.owner);
+    const facts = dependencyFacts.filter(
+      (fact) => fact.kind === kind && !fact.owner &&
+        !(mixins && fact.rule === 'mixin-target' && !fact.evidence.includes('IllegalAccessError:')),
+    );
     if (!facts.length || issues.some((entry) => entry.id === id)) {
       continue;
     }
@@ -1553,6 +1639,7 @@ export class CrashAnalysisService {
     const hasFatalFailure =
       !!driver ||
       fatalFailurePattern.test(combinedRecentLogs) ||
+      (numericCleanExit && !input.clientReady && recent.some(failedFmlConfig)) ||
       fatalHeapExhaustionPattern.test(combinedRecentLogs) ||
       heapReservationPattern.test(combinedRecentLogs) ||
       invalidHeapSizePattern.test(combinedRecentLogs);
@@ -1606,6 +1693,20 @@ export class CrashAnalysisService {
           matchingEvidence(recent, fatalFailurePattern),
         ),
       );
+    }
+    if (
+      !detected.issues.length &&
+      !input.clientReady &&
+      !input.launchError &&
+      input.exit?.signal === null
+    ) {
+      const observed = optiFineStartupExit(
+        recent.find((source) => source.path === input.launchLogPath),
+        input.exit.code,
+      );
+      if (observed) {
+        detected.issues.push(observed);
+      }
     }
     const abnormalExit =
       input.exit !== null && (input.exit.code !== 0 || input.exit.signal !== null);
@@ -1726,6 +1827,14 @@ export class CrashAnalysisService {
       }
       const expected = repair.restored?.undo;
       const operation = repair.operation;
+      if (operation.kind === 'disable-mod' && operation.mixinStamp) {
+        if (this.historyOptions?.canModifyMods?.(report.gameDirectory) === false) {
+          throw new Error('Cierra Minecraft antes de modificar el contenido de esta instancia');
+        }
+        if ((await mixinInventoryStamp(report.gameDirectory)) !== operation.mixinStamp) {
+          throw new Error('El archivo cambió después del diagnóstico. No se aplicó la reparación.');
+        }
+      }
       let undo: RepairUndo;
       if (operation.kind === 'adjust-memory') {
         undo = await this.#adjustMemory(report, operation.maximumGb, expected);

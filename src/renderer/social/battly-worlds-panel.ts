@@ -1,21 +1,20 @@
 import { formatPlayVersion } from '../../shared/minecraft/play-version-presentation';
 import { worldsPreferences } from './worlds-preferences';
 import { hostStatus } from './worlds-host-status';
+import { mountFileWarning } from './worlds-file-warning';
 import { prepareWorldsPlayRequest } from './worlds-launch';
 import { directConnectHelp, mountWorldsAddress } from './worlds-direct-connect';
 import { mountWorldsConnectionDialog } from './worlds-connection-dialog';
 import { matchesWorldsVersion, parseWorldsVersion } from '../../shared/social/worlds-version';
 import { mountWorldsCatalog } from './worlds-catalog';
-import type {
-  InstalledPlayVersion,
-  PlayVersionLaunchRequest,
-} from '../../shared/minecraft/play-version-contract';
+import type { PlayVersionLaunchRequest } from '../../shared/minecraft/play-version-contract';
 import type { WorldsAction, WorldsSnapshot } from '../../shared/social/battly-worlds-contract';
 import logo from '../assets/icon.png?url';
-import worldsScene from '../assets/instance-banners/vanilla.png?url';
 import { setUserText } from '../i18n/ui-translator';
+import { translateUiText } from '../i18n/dialog-text';
 import './battly-worlds.css';
 import './battly-worlds-panel.css';
+import { createWorldsView } from './battly-worlds-view';
 import { worldsIcon } from './worlds-icons';
 import type { MinecraftLaunchEvent } from '../../shared/minecraft/launch-contract';
 import type { InstanceSummary } from '../../shared/minecraft/instance';
@@ -27,266 +26,18 @@ export function bindBattlyWorlds(
     progress: (event: MinecraftLaunchEvent) => void,
   ) => void,
   launchInstance: (instance: InstanceSummary, address: { host: string; port: number }) => void,
+  serviceAccount?: () => string | undefined,
+  layout: ReturnType<typeof createWorldsView> | { dialog: HTMLDialogElement } = createWorldsView(),
 ): void {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'bw-dialog';
-  dialog.dataset.view = 'public';
-  dialog.setAttribute('aria-labelledby', 'bw-title');
-  dialog.innerHTML = /* HTML */ ` <header class="bw-header">
-      <div class="bw-brand">
-        <img alt="" /><span>Battly <strong>Worlds</strong></span>
-      </div>
-      <div class="bw-header-actions">
-        <span
-          class="bw-account"
-          data-account
-          >Tu cuenta de Battly</span
-        ><button
-          class="bw-icon"
-          data-close
-          aria-label="Cerrar Battly Worlds"
-        >
-          ✕
-        </button>
-      </div>
-    </header>
-    <div class="bw-body">
-      <section class="bw-hero">
-        <h1 id="bw-title">La aventura es mejor con tus amigos.</h1>
-        <p>Comparte tu mundo de Minecraft entre Battly para Windows, Linux y Android.</p>
-      </section>
-      <div
-        class="bw-notice"
-        data-notice
-        role="status"
-        hidden
-      ></div>
-      <div class="bw-layout">
-        <section
-          class="bw-main"
-          aria-label="Jugar en compañía"
-        >
-          <div
-            class="bw-tabs"
-            role="tablist"
-            aria-label="Modo de conexión"
-          >
-            <button
-              role="tab"
-              aria-selected="true"
-              aria-controls="bw-public"
-              id="bw-public-tab"
-              data-tab="public"
-            >
-              ${worldsIcon('globe')}<span>Salas públicas</span>
-            </button>
-            <button
-              role="tab"
-              aria-selected="false"
-              aria-controls="bw-join"
-              id="bw-join-tab"
-              data-tab="join"
-              tabindex="-1"
-            >
-              ${worldsIcon('play')}<span>Unirse a sala</span>
-            </button>
-            <button
-              role="tab"
-              aria-selected="false"
-              aria-controls="bw-host"
-              id="bw-host-tab"
-              data-tab="host"
-              tabindex="-1"
-            >
-              ${worldsIcon('room')}<span>Cómo compartir</span>
-            </button>
-            <button
-              role="tab"
-              aria-selected="false"
-              aria-controls="bw-invites-panel"
-              id="bw-invites-tab"
-              data-tab="invites"
-              tabindex="-1"
-            >
-              ${worldsIcon('invite')}<span>Invitaciones <span data-invite-count>0</span></span>
-            </button>
-          </div>
-          <div class="bw-stage">
-            <section
-              class="bw-session"
-              data-session
-              hidden
-            >
-              <div class="bw-status"><span class="bw-dot"></span><strong data-status></strong></div>
-              <p data-instructions></p>
-              <div data-address hidden></div>
-              <div
-                class="bw-room-code"
-                data-code-box
-                hidden
-              >
-                <div><small>CÓDIGO DE SALA</small><strong data-code></strong></div>
-                <button
-                  class="bw-secondary"
-                  data-copy
-                >
-                  ${worldsIcon('copy')} Copiar
-                </button>
-              </div>
-              <p
-                class="bw-hint"
-                data-room-version
-              ></p>
-              <div
-                class="bw-members"
-                data-members
-              ></div>
-              <button
-                class="bw-secondary bw-leave"
-                data-leave
-              >
-                ${worldsIcon('leave')} Salir de la sala
-              </button>
-            </section>
-            <button
-              class="bw-primary"
-              data-connection-open
-              hidden
-            >
-              Abrir conexión e iniciar Minecraft
-            </button>
-            <section
-              id="bw-host"
-              role="tabpanel"
-              aria-labelledby="bw-host-tab"
-              data-host
-            >
-              <div class="bw-stage-heading">
-                <span class="bw-stage-icon">${worldsIcon('room')}</span>
-                <div>
-                  <h2>Tu aventura empieza en Minecraft.</h2>
-                  <p>Crea la sala desde tu mundo y comparte el código con tus amigos.</p>
-                </div>
-              </div>
-              <ol class="bw-host-steps">
-                <li>
-                  <div
-                    class="bw-step-scene"
-                    aria-hidden="true"
-                  >
-                    <img
-                      src="${worldsScene}"
-                      alt=""
-                    />${worldsIcon('play')}
-                  </div>
-                  <strong>Entra en tu mundo</strong><span>Abre Minecraft desde Jugar.</span>
-                </li>
-                <li>
-                  <div
-                    class="bw-step-scene"
-                    aria-hidden="true"
-                  >
-                    <img
-                      src="${worldsScene}"
-                      alt=""
-                    />${worldsIcon('globe')}
-                  </div>
-                  <strong>Ábrelo en LAN</strong><span>Esc → Abrir en LAN → Iniciar mundo LAN.</span>
-                </li>
-                <li>
-                  <div
-                    class="bw-step-scene"
-                    aria-hidden="true"
-                  >
-                    <img
-                      src="${worldsScene}"
-                      alt=""
-                    />${worldsIcon('invite')}
-                  </div>
-                  <strong>Comparte desde el overlay</strong
-                  ><span>Los invitados podrán descargar tus mods y paquetes de recursos desde Modrinth y CurseForge.</span>
-                </li>
-              </ol>
-              <button
-                class="bw-primary"
-                data-open-game-panel
-                hidden
-              >
-                Abrir panel de Minecraft
-              </button>
-            </section>
-            <form
-              id="bw-join"
-              role="tabpanel"
-              aria-labelledby="bw-join-tab"
-              data-join
-              hidden
-            >
-              <div
-                class="bw-join-art"
-                aria-hidden="true"
-              >
-                <img
-                  src="${worldsScene}"
-                  alt=""
-                /><span>${worldsIcon('globe')}</span>
-              </div>
-              <div class="bw-join-fields">
-                <div class="bw-stage-heading">
-                  <div>
-                    <h2>¿Tienes un código?</h2>
-                    <p>Escríbelo y únete al mundo de tus amigos.</p>
-                  </div>
-                </div>
-                <label
-                  >Código de la sala<input
-                    name="code"
-                    class="bw-code-input"
-                    maxlength="6"
-                    minlength="6"
-                    pattern="[a-zA-Z0-9]{6}"
-                    placeholder="ABC123"
-                    autocomplete="off"
-                    spellcheck="false"
-                    required
-                /></label>
-                <button
-                  class="bw-primary"
-                  type="submit"
-                >
-                  ${worldsIcon('play')} Unirme a la aventura <span aria-hidden="true">→</span>
-                </button>
-                <p class="bw-hint">
-                  Pídeselo al anfitrión o acepta una invitación en la pestaña Invitaciones.
-                </p>
-              </div>
-            </form>
-            <section
-              id="bw-public"
-              data-ad-surface
-              role="tabpanel"
-              aria-labelledby="bw-public-tab"
-              hidden
-            ></section>
-            <section
-              id="bw-invites-panel"
-              role="tabpanel"
-              aria-labelledby="bw-invites-tab"
-              hidden
-            >
-              <div data-invites></div>
-            </section>
-          </div>
-        </section>
-      </div>
-    </div>`;
-  dialog.querySelector('img')!.src = logo;
+  const { dialog } = layout;
+  const view = 'session' in layout ? layout : undefined;
   document.body.append(dialog);
   const el = <T extends HTMLElement = HTMLElement>(selector: string): T =>
     dialog.querySelector<T>(selector)!;
   void window.battly
     .getAppInfo()
     .then((info) => {
+      view?.setPlatform(info.platform);
       el('[data-open-game-panel]').hidden = info.platform !== 'linux';
     })
     .catch(() => undefined);
@@ -298,16 +49,21 @@ export function bindBattlyWorlds(
     });
   };
   const host = el('[data-host]');
+  const fileWarning = mountFileWarning(el('[data-instructions]'));
   const join = el<HTMLFormElement>('[data-join]');
   const code = join.elements.namedItem('code') as HTMLInputElement;
   join.before(el('#bw-public'));
   host.hidden = true;
   el('#bw-public').hidden = false;
-  const extras = mountWorldsCatalog(el('#bw-public'), window.battly, (code) =>
-    act({ type: 'join', code }),
+  const extras = mountWorldsCatalog(
+    el('#bw-public'),
+    window.battly,
+    (code) => act({ type: 'join', code }),
+    () => !serviceAccount || !!serviceAccount(),
+    view?.page,
   );
+  view?.mount();
   let snapshot: WorldsSnapshot | undefined;
-  let instances: readonly InstalledPlayVersion[] = [];
   let busy = false;
   let launchPending = false;
   let launchAttempt = 0;
@@ -315,6 +71,7 @@ export function bindBattlyWorlds(
   let verifiedRoom: (() => boolean) | undefined;
   let refreshing = false;
   let generation = 0;
+  let accountRevision = 0;
   let renderedLists = '';
   let catalogAccount = '';
   let lastRefresh = 0;
@@ -331,6 +88,7 @@ export function bindBattlyWorlds(
     () => {
       void cancelConnection();
     },
+    (room) => void act({ type: 'join', code: room }),
   );
   async function cancelConnection(): Promise<void> {
     launchAttempt++;
@@ -369,12 +127,18 @@ export function bindBattlyWorlds(
           .slice(0, 300)
       : 'No se pudo completar la operación. Vuelve a intentarlo.';
   const selectTab = (tab: string): void => {
+    if (view && tab === 'join' && snapshot && !['idle', 'error'].includes(snapshot.state)) {
+      tab = 'host';
+    }
     dialog.dataset.view = tab;
+    if (view) {
+      el('#bw-host').hidden = tab !== 'host';
+    }
     host.hidden = tab !== 'host' || (!!snapshot && !['idle', 'error'].includes(snapshot.state));
     join.hidden = tab !== 'join' || snapshot?.state === 'joined' || snapshot?.state === 'hosting';
     el('#bw-public').hidden = tab !== 'public';
     el('#bw-invites-panel').hidden = tab !== 'invites';
-    if (tab === 'public' && el('#bw-public').dataset.loaded !== 'true') {
+    if (dialog.open && tab === 'public' && el('#bw-public').dataset.loaded !== 'true') {
       el('#bw-public').dataset.loaded = 'true';
       void extras.loadRooms();
     }
@@ -389,13 +153,13 @@ export function bindBattlyWorlds(
     if (!snapshot) {
       return;
     }
-    if (catalogAccount !== snapshot.username) {
-      catalogAccount = snapshot.username;
+    if (catalogAccount && catalogAccount !== snapshot.username) {
       el('#bw-public').dataset.loaded = '';
     }
+    catalogAccount = snapshot.username;
     extras.update(snapshot);
     const target = parseWorldsVersion(snapshot.version);
-    connection.update(snapshot, instances, busy);
+    connection.update(snapshot, busy);
     if (!verifiedRoom?.()) {
       verifiedRoom = undefined;
     }
@@ -404,13 +168,13 @@ export function bindBattlyWorlds(
       snapshot.state !== 'joined' ||
       (manualAddress && document.body.dataset.launchState === 'running');
     const active = !['idle', 'error'].includes(snapshot.state);
-    el('[data-account]').textContent = snapshot.username;
+    setUserText(el('[data-account]'), snapshot.username);
     el('[data-session]').hidden =
-      !active || (!snapshot.hostContent && ['starting', 'connecting'].includes(snapshot.state));
-    selectTab(
-      dialog.querySelector<HTMLElement>('[data-tab][aria-selected="true"]')?.dataset.tab ||
-        'public',
-    );
+      !active ||
+      (!view && !snapshot.hostContent && ['starting', 'connecting'].includes(snapshot.state));
+    const newSession = view && active && !dialog.hasAttribute('data-in-room');
+    view?.session(snapshot);
+    selectTab(newSession ? 'host' : dialog.dataset.view || 'public');
     const sharing = hostStatus(snapshot.hostContent);
     const labels: Record<string, [string, string]> = {
       starting: ['Preparando BattlyWorlds', 'Estamos preparando la conexión.'],
@@ -439,17 +203,18 @@ export function bindBattlyWorlds(
     const status = labels[snapshot.state];
     el('[data-status]').textContent = status?.[0] || '';
     el('[data-instructions]').textContent = status?.[1] || '';
+    fileWarning(snapshot);
     el('[data-code-box]').hidden = !snapshot.code;
     el('[data-code]').textContent = snapshot.code;
     el('[data-room-version]').textContent = snapshot.version
-      ? `Versión del mundo: ${target?.label || snapshot.version}`
+      ? `Versión del mundo: ${formatPlayVersion(target?.label || snapshot.version)}`
       : '';
     el('[data-members]').textContent = snapshot.members.length
       ? `En la sala: ${snapshot.members.join(', ')}`
       : '';
     el<HTMLButtonElement>('[data-leave]').disabled = busy;
     for (const button of dialog.querySelectorAll<HTMLButtonElement>(
-      '#bw-host button, #bw-join button, [data-invite], [data-accept], [data-dismiss]',
+      '[data-host] button, #bw-join button, [data-invite], [data-accept], [data-dismiss]',
     )) {
       button.disabled = busy || active;
     }
@@ -477,7 +242,7 @@ export function bindBattlyWorlds(
     if (!snapshot.invites.length && !snapshot.inviteError) {
       const empty = document.createElement('div');
       empty.className = 'bw-invite-empty';
-      empty.innerHTML = `${worldsIcon('invite')}<strong>La próxima aventura te espera</strong><p>Cuando te inviten a un mundo, podrás entrar desde aquí.</p>`;
+      empty.innerHTML = `${worldsIcon('invite')}<strong>${view ? 'Sin invitaciones' : 'La próxima aventura te espera'}</strong><p>Cuando te inviten a un mundo, podrás entrar desde aquí.</p>`;
       invites.append(empty);
     }
     for (const invite of snapshot.invites) {
@@ -530,6 +295,7 @@ export function bindBattlyWorlds(
       return;
     }
     busy = true;
+    const revision = accountRevision;
     generation++;
     if (action.type === 'join' || action.type === 'discord-join') {
       connection.open(action.type === 'join' ? action.code : 'Discord');
@@ -537,21 +303,88 @@ export function bindBattlyWorlds(
     notice('');
     render();
     try {
-      snapshot = await window.battly.worldsAction(action);
+      const next = await window.battly.worldsAction(action);
+      if (revision !== accountRevision) {
+        return;
+      }
+      snapshot = next;
       notice(snapshot.message || (action.type === 'invite' ? 'Invitación enviada.' : ''));
     } catch (error) {
+      if (revision !== accountRevision) {
+        return;
+      }
       notice(readable(error));
       if (action.type === 'join' || action.type === 'discord-join') {
         connection.fail(readable(error));
       }
     } finally {
-      busy = false;
-      renderedLists = '';
-      render();
+      if (revision === accountRevision) {
+        busy = false;
+        renderedLists = '';
+        render();
+      }
     }
   }
 
+  function clearSession() {
+    snapshot = undefined;
+    fileWarning();
+    hideInvitation();
+    renderedLists = '';
+    el('[data-invites]').replaceChildren();
+    el('[data-invite-count]').textContent = '0';
+    el('[data-code]').textContent = '';
+    el('[data-members]').textContent = '';
+    showAddress('');
+    for (const badge of document.querySelectorAll<HTMLElement>('[data-worlds-count]')) {
+      badge.hidden = true;
+    }
+    el('[data-account]').textContent = 'Inicia sesión con una cuenta de Battly';
+    el('[data-account]').removeAttribute('translate');
+    el('[data-session]').hidden = true;
+    view?.session();
+    el('[data-connection-open]').hidden = true;
+    if (view) {
+      selectTab(dialog.dataset.view || 'public');
+    }
+  }
+
+  let roomAccount = serviceAccount?.();
+  window.addEventListener('battly:account-changed', () => {
+    const next = serviceAccount?.();
+    if (roomAccount === next) {
+      return;
+    }
+    roomAccount = next;
+    generation++;
+    accountRevision++;
+    launchAttempt++;
+    refreshing = false;
+    busy = false;
+    launchPending = false;
+    lastRefresh = 0;
+    seenInvites.clear();
+    verifiedRoom = undefined;
+    preparingFiles = undefined;
+    connection.close();
+    code.value = '';
+    extras.reset();
+    catalogAccount = '';
+    el('#bw-public').dataset.loaded = '';
+    notice('');
+    clearSession();
+    if (dialog.open && dialog.dataset.view === 'public') {
+      selectTab('public');
+    }
+  });
+
   async function refresh(): Promise<void> {
+    if (serviceAccount && !serviceAccount()) {
+      if (snapshot || dialog.open) {
+        clearSession();
+      }
+      return;
+    }
     if (document.body.dataset.simpleMode === 'true' && !dialog.open) {
       return;
     }
@@ -561,6 +394,7 @@ export function bindBattlyWorlds(
     refreshing = true;
     lastRefresh = Date.now();
     const current = generation;
+    const revision = accountRevision;
     try {
       const next = await window.battly.getWorldsSnapshot();
       if (current !== generation) {
@@ -585,18 +419,14 @@ export function bindBattlyWorlds(
       if (current !== generation) {
         return;
       }
-      snapshot = undefined;
-      hideInvitation();
-      for (const badge of document.querySelectorAll<HTMLElement>('[data-worlds-count]')) {
-        badge.hidden = true;
-      }
-      el('[data-account]').textContent = 'Inicia sesión con una cuenta de Battly';
-      el('[data-session]').hidden = true;
+      clearSession();
       if (dialog.open) {
         notice(readable(error));
       }
     } finally {
-      refreshing = false;
+      if (revision === accountRevision) {
+        refreshing = false;
+      }
     }
   }
 
@@ -605,24 +435,25 @@ export function bindBattlyWorlds(
       return;
     }
     if (!dialog.open) {
+      // Minecraft may have started while the room itself stayed unchanged.
+      if (snapshot && (!serviceAccount || serviceAccount())) {
+        render();
+      }
       dialog.showModal();
     }
     hideInvitation();
     void refresh();
-    void extras.loadRooms();
-    void window.battly
-      .getPlayVersions()
-      .then(({ installed: items }) => {
-        instances = items;
-        render();
-      })
-      .catch(() =>
-        notice('No se pudieron cargar tus versiones. Puedes abrir Minecraft desde Jugar.'),
-      );
+    if (view && event.target.closest('[data-worlds-open="invites"]')) {
+      selectTab('invites');
+    } else if (!dialog.dataset.view || dialog.dataset.view === 'public') {
+      el('#bw-public').dataset.loaded = '';
+      selectTab('public');
+    }
   });
   el('[data-close]').onclick = () => dialog.close();
   dialog.addEventListener('close', () => {
     generation++;
+    el('#bw-public').dataset.loaded = '';
   });
   join.onsubmit = (event) => {
     event.preventDefault();
@@ -638,7 +469,10 @@ export function bindBattlyWorlds(
         return;
       }
       event.preventDefault();
-      const tabs = ['host', 'join', 'public', 'invites'];
+      const tabs = Array.from(
+        dialog.querySelectorAll<HTMLButtonElement>('[data-tab]:enabled'),
+        (tab) => tab.dataset.tab!,
+      );
       const index = tabs.indexOf(button.dataset.tab!);
       const tab =
         event.key === 'Home'
@@ -698,7 +532,10 @@ export function bindBattlyWorlds(
         }
         if (
           instanceId === undefined &&
-          (contentId || compatible.length || target.loader !== 'vanilla')
+          (contentId ||
+            snapshot?.omittedFileCount ||
+            compatible.length ||
+            target.loader !== 'vanilla')
         ) {
           const files = contentId ? await window.battly.getWorldsFiles(contentId) : undefined;
           if (current()) {
@@ -793,13 +630,22 @@ export function bindBattlyWorlds(
     if (value) {
       void window.battly
         .writeClipboardText(value)
-        .then(() => notice('Copiado al portapapeles.'))
+        .then((copied) =>
+          notice(
+            copied
+              ? 'Copiado al portapapeles.'
+              : 'No se pudo copiar. Puedes seleccionar el código y copiarlo manualmente.',
+          ),
+        )
         .catch(() =>
           notice('No se pudo copiar. Puedes seleccionar el código y copiarlo manualmente.'),
         );
     }
   };
   window.battly.onWorldsEvent((event) => {
+    if (serviceAccount && !serviceAccount() && event.type !== 'open') {
+      return;
+    }
     if (event.type === 'content-progress' || event.type === 'content-manual') {
       if (event.id !== snapshot?.sharedContentId || !preparingFiles?.()) {
         return;
@@ -812,6 +658,17 @@ export function bindBattlyWorlds(
       return;
     }
     if (event.type === 'snapshot') {
+      // An earlier poll must not overwrite the room just announced by the service.
+      generation++;
+      if (
+        event.snapshot.diagnosticReference &&
+        event.snapshot.diagnosticReference !== snapshot?.diagnosticReference &&
+        event.snapshot.state !== 'error'
+      ) {
+        notice(
+          translateUiText('Referencia de diagnóstico') + ' · ' + event.snapshot.diagnosticReference,
+        );
+      }
       if (worldsPreferences().connectionAlerts && event.snapshot.message !== snapshot?.message) {
         notice(event.snapshot.message);
       }
@@ -831,6 +688,7 @@ export function bindBattlyWorlds(
       }
       hideInvitation();
       invitationTimer = setTimeout(hideInvitation, 15000);
+      invitation.dataset.worldsOpen = 'invites';
       invitation.textContent = `${event.invite.fromUsername} te invita a jugar · Abrir BattlyWorlds`;
       invitation.hidden = dialog.open;
     }
@@ -843,6 +701,7 @@ export function bindBattlyWorlds(
       notice(event.message);
       if (!dialog.open) {
         hideInvitation();
+        invitation.dataset.worldsOpen = '';
         invitation.textContent = event.message;
         invitation.hidden = false;
         invitationTimer = setTimeout(hideInvitation, 15000);
@@ -872,6 +731,7 @@ export function bindBattlyWorlds(
     'beforeunload',
     () => {
       clearInterval(timer);
+      extras.dispose();
       hideInvitation();
     },
     { once: true },

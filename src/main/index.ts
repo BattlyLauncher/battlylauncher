@@ -4,6 +4,9 @@ import { MusicOverlayDesktop } from './music/music-overlay-desktop';
 import { launcherMaintenance } from './config/launcher-maintenance';
 import { MaintenanceWindow } from './config/maintenance-window';
 import { normalizeMusicOverlayCommand } from '../shared/music/music-overlay';
+import { PlaySession } from './overlay/session';
+import type { WorldsFilePicker } from './social/worlds-local-content';
+import { existsSync } from 'node:fs';
 import type { UsageDay as ImportedUsageDay } from '../shared/mybattly/mybattly-contract';
 import { formatPlayVersion } from '../shared/minecraft/play-version-presentation';
 import { ModBasketInstaller } from './mods/mod-basket-installer';
@@ -19,9 +22,10 @@ import {
 import { ensureMinecraftJava, resolveMinecraftJava } from './minecraft/minecraft-java-selection';
 import { minecraftServerAddress } from '../shared/minecraft/server-address';
 import { BattlyClientUpdates } from './minecraft/battly-client-updates';
-import type {
-  BattlyClientBuild,
-  BattlyClientUpdateNotice,
+import {
+  nativeClientVersions,
+  type BattlyClientBuild,
+  type BattlyClientUpdateNotice,
 } from '../shared/minecraft/battly-client-contract';
 import { BattlyClientAdapter } from './client/client-adapter';
 import { IsolatedCoreAdapter } from './minecraft/isolated-core-adapter';
@@ -263,6 +267,7 @@ import { createLinuxShortcut } from './files/linux-shortcut';
 import { previewMinecraftWindow } from './settings/window-size-preview';
 import { MesaRuntimeService } from './minecraft/mesa-runtime-service';
 import { sanitizeDiagnosticValue } from './diagnostics/redaction';
+import type { DiagnosticCapture } from './diagnostics/diagnostic-reports';
 import { uploadMinecraftLog } from './diagnostics/mclogs';
 import { fetchBattlyAd, recordBattlyAdView } from './network/battly-ads';
 import { UpdateService, patchRuntime } from './updates/update-service';
@@ -446,6 +451,7 @@ import {
   CrashRepairFileRequiredError,
 } from './minecraft/crash-analysis-service';
 import {
+  type MinecraftCrashReport,
   normalizeCrashRepairRequest,
   normalizeCrashRepairRollback,
 } from '../shared/minecraft/crash-report-contract';
@@ -620,6 +626,7 @@ function monitorSodiumDriver(
   log: LaunchLogSession,
   gameDirectory: string,
   instanceId: string | null,
+  reportDiagnostic: (report: MinecraftCrashReport) => void,
   launchRequest?: PlayVersionLaunchRequest,
 ): SodiumDriverMonitor {
   return new SodiumDriverMonitor(async (sodiumDriverLog) => {
@@ -656,6 +663,7 @@ function monitorSodiumDriver(
           senderId: sender.id,
         };
       }
+      reportDiagnostic(report);
       sender.send(desktopChannels.crashReportEvent, { ...report, launchRequest });
       const window = BrowserWindow.fromWebContents(sender);
       if (window?.isMinimized()) {
@@ -689,13 +697,79 @@ function refreshPlayingServer(): void {
   );
 }
 
+function worldsFilePicker(owner?: BrowserWindow): WorldsFilePicker {
+  return {
+    open: (url) => shell.openExternal(url),
+    select: async (name, extension) => {
+      const options: Electron.OpenDialogOptions = {
+        title: name,
+        defaultPath: app.getPath('downloads'),
+        properties: ['openFile'],
+        filters: [{ name: 'Minecraft', extensions: [extension] }],
+      };
+      // The in-game compositor is offscreen. Parenting a system dialog to
+      // it can leave an invisible modal blocking Minecraft after Alt+Tab.
+      const choice = owner
+        ? await dialog.showOpenDialog(owner, options)
+        : await dialog.showOpenDialog(options);
+      return choice.canceled ? undefined : choice.filePaths[0];
+    },
+  };
+}
+
 function bindWorldsGame(id: symbol): void {
   const game = runningMinecraftGames.get(id);
   if (!game || game.nativeHorizon) {
     return;
   }
   worldsLaunchId = id;
-  resolveWorldsDesktop().gameStarted(game.pid, game.version);
+  const ui = resolveWorldsDesktop();
+  if (playSession?.pid === game.pid) {
+    return;
+  }
+  endPlaySession();
+  playSession = new PlaySession({
+    ...game,
+    ui,
+    root: join(app.getPath('userData'), 'play-overlay'),
+    translate: (source) => translateNative(source),
+    player: () => selectedBattlyIdentity(true),
+    theme: async () => (await resolveSettingsStore().snapshot()).visual.buttonColor,
+    host: (event) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('play:host', event);
+      }
+    },
+    music: () => musicPlaybackState,
+    playback: (channel, value) => {
+      const target = musicControlTarget ?? mainWindow?.webContents;
+      if (!target || target.isDestroyed()) {
+        throw new Error('Abre Battly Music para escuchar música.');
+      }
+      target.send(desktopChannels[channel], value);
+    },
+    snapshot: () => worldsService?.current(),
+    guestPort: (identity, code, signal) =>
+      resolveWorldsService().localGuestPort(identity, code, game.version, game.directory, signal),
+    manual: (identity, content, index, action) =>
+      resolveWorldsService().manualFile(identity, content, index, action, worldsFilePicker()),
+    preview: (identity, id, signal) =>
+      resolveWorldsService().previewInvitation(identity, id, game.directory, signal),
+    prepare: async (identity, id, signal) => {
+      const instance = await resolveWorldsService().prepareGuestInstance(
+        identity,
+        id,
+        null,
+        resolveInstanceStore(),
+        signal,
+      );
+      return { name: instance.name };
+    },
+    leave: () => resolveWorldsService().leaveRoom(),
+    releaseRoomVoice: () => worldsService?.voiceState(false, true),
+    social: resolveSocialService,
+  });
+  ui.gameStarted(game.pid, game.version);
   if (game.lan) {
     worldsDesktop?.lanOpened();
   }
@@ -881,7 +955,7 @@ function trackMinecraftGame(
   }
   const measured = analyticsGames.get(id);
   const measuredVersion =
-    version.match(/(?:1\.\d+(?:\.\d+)?|\d{2}\.\d+)(?:-[a-z0-9.-]+)?/i)?.[0] || 'unknown';
+    version.match(/(?:1|\d{2})\.\d+(?:\.\d+)?(?:-[a-z0-9.-]+)?/i)?.[0] || 'unknown';
   const measuredLoader = nativeHorizon
     ? 'horizon'
     : /neoforge|forge|fabric|quilt|optifine|labymod/i.exec(version)?.[0].toLowerCase() || 'vanilla';
@@ -939,7 +1013,7 @@ function trackMinecraftGame(
     setTimeout(runPendingLabyUpdates, 1000);
     if (worldsLaunchId === id) {
       worldsLaunchId = undefined;
-      worldsDesktop?.gameStopped();
+      endPlaySession();
       void resolveSettingsStore()
         .snapshot()
         .then((settings) =>
@@ -2741,6 +2815,10 @@ async function refreshLauncherAnalytics(): Promise<void> {
       (selected.uuid === uuid || selected.linkedBattlyUuid === uuid || selected.name === account?.name);
     launcherAnalytics.configure({
       privacy: settings.privacy,
+      diagnosticSubject:
+        selected && (selected.uuid === uuid || (selected.linkedBattlyUuid && selected.linkedBattlyUuid === uuid))
+          ? selected.uuid
+          : null,
       identity:
         linked && typeof token === 'string' && typeof uuid === 'string'
           ? { token, userId: uuid }
@@ -2814,6 +2892,15 @@ function resolveDiagnosticReportService(): DiagnosticReportService {
 
 let worldsService: BattlyWorldsService | undefined;
 let worldsDesktop: WorldsDesktop | undefined;
+let playSession: PlaySession | undefined;
+function endPlaySession() {
+  if (!playSession) {
+    return;
+  }
+  playSession.close();
+  playSession = undefined;
+  worldsDesktop?.gameStopped();
+}
 let worldsMicAllowedUntil = 0;
 function resolveWorldsDesktop(): WorldsDesktop {
   if (worldsDesktop) {
@@ -2829,10 +2916,28 @@ function resolveWorldsDesktop(): WorldsDesktop {
     async (version) => {
       const service = resolveWorldsService();
       service.configure((await resolveSettingsStore().snapshot()).runtime.worlds);
-      await service.act(await selectedBattlyIdentity(), { type: 'host', version });
+      const room = await service.act(await selectedBattlyIdentity(), { type: 'host', version });
+      if (room.state === 'error') {
+        throw new Error(
+          room.message || 'No se pudo compartir el mundo. Abre Battly Worlds para reintentarlo.',
+        );
+      }
     },
-    overlayRelease(join(app.getPath('userData'), 'battlyworlds', 'overlay-runtime')).prepare,
-    { translate: (source) => translateNative(source) },
+    !packagedApplication &&
+      process.platform === 'win32' &&
+      existsSync(join(app.getAppPath(), 'build-resources', 'worlds-overlay', 'WindowTracker.exe'))
+      ? undefined
+      : overlayRelease(join(app.getPath('userData'), 'battlyworlds', 'overlay-runtime')).prepare,
+    {
+      translate: (source) => translateNative(source),
+      studio: true,
+      avatar: overlayAvatar,
+      action: (key, held) => playSession?.hotkey(key, held),
+      sample: (data) => playSession?.sample(data),
+      prepare: (win) => playSession?.gallery.attach(win),
+      focusLost: () => playSession?.hotkey('talk', false),
+      privateMode: () => !!playSession?.privateMode,
+    },
   );
   void resolveSettingsStore()
     .snapshot()
@@ -2898,6 +3003,10 @@ function resolveWorldsService(): BattlyWorldsService {
       downloads: app.getPath('downloads'),
       contentRoot: contentRootPath,
       curseForge: resolveCurseForgeModpackInstaller,
+      diagnostics: {
+        clientVersion: app.getVersion(),
+        allowed: (token) => launcherAnalytics.diagnostics.sharingSignal(token),
+      },
     },
   );
   void resolveSettingsStore()
@@ -2905,6 +3014,7 @@ function resolveWorldsService(): BattlyWorldsService {
     .then((settings) => worldsService?.configure(settings.runtime.worlds))
     .catch(() => undefined);
   worldsService.subscribe((event) => {
+    playSession?.event(event);
     if (event.type === 'snapshot') {
       worldsLanRoomLease?.update(event.snapshot);
       void updateDiscordWorlds(event.snapshot).catch(() => undefined);
@@ -2918,15 +3028,19 @@ function resolveWorldsService(): BattlyWorldsService {
     ) {
       clientVoiceState = { connected: false, muted: false, deafened: false, error: '' };
     }
-    if (event.type === 'voice' && event.event.type === 'status') {
-      clientVoiceState = { ...event.event.status };
-    }
     if (event.type === 'voice' && event.event.type === 'ready') {
       worldsMicAllowedUntil = Date.now() + 30000;
     }
     resolveWorldsDesktop().emit(event);
   });
   return worldsService;
+}
+
+// Only Battly's local panel and overlay need filenames from the host's disk.
+function worldsStatusForBridge(snapshot: ImportedWorldsSnapshot) {
+  const status = { ...snapshot };
+  delete status.omittedFileNames;
+  return status;
 }
 
 let clientBridge: ClientBridge | undefined;
@@ -2963,6 +3077,14 @@ function resolveClientBridge(): ClientBridge {
       }
     },
     native: (pid, enabled) => resolveWorldsDesktop().setNativeClient(pid, enabled),
+    overlayKeys: () => resolveWorldsDesktop().surfaceKeys(),
+    overlay: (pid, request) => {
+      if (!playSession || playSession.pid !== pid) {
+        throw new Error('Partida no disponible.');
+      }
+      playSession.native = true;
+      return resolveWorldsDesktop().pollSurface(pid, request);
+    },
     dispatch: async (owner, operation, body, pid) => {
       const identity = await clientIdentity(owner);
       switch (operation) {
@@ -2983,7 +3105,7 @@ function resolveClientBridge(): ClientBridge {
             identity.token,
           );
         case 'worlds':
-          return resolveWorldsService().snapshot(identity);
+          return worldsStatusForBridge(await resolveWorldsService().snapshot(identity));
         case 'rooms': {
           const page = body.page ?? 1;
           if (!Number.isSafeInteger(page) || Number(page) < 1 || Number(page) > 1000) {
@@ -2995,15 +3117,16 @@ function resolveClientBridge(): ClientBridge {
           const action = normalizeWorldsAction(body);
           if (
             action.type === 'host' &&
-            (!worldsLaunchId || runningMinecraftGames.get(worldsLaunchId)?.pid !== pid ||
-              !['26.3', '1.8.9', '1.12.2', '1.16.5', '1.20.1', '1.21.11'].includes(action.version))
+            (!worldsLaunchId ||
+              runningMinecraftGames.get(worldsLaunchId)?.pid !== pid ||
+              !nativeClientVersions.includes(action.version))
           ) {
             throw new Error('Versión de cliente no válida');
           }
           resolveWorldsService().configure(
             (await resolveSettingsStore().snapshot()).runtime.worlds,
           );
-          return resolveWorldsService().act(identity, action);
+          return worldsStatusForBridge(await resolveWorldsService().act(identity, action));
         }
         case 'voice-state':
           return worldsService?.current().username === identity.username &&
@@ -3396,9 +3519,15 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     'social:chat-send': 'message:sent',
     'themes:apply': 'theme:applied',
   };
+  // Keep the original account and consent epoch across async IPC work and long-lived JVMs.
+  const captures = new WeakMap<Electron.IpcMainInvokeEvent, DiagnosticCapture>();
   const trackedHandle: typeof ipcMain.handle = (channel, handler) =>
     ipcMain.handle(channel, async (event, ...args: unknown[]) => {
       assertTrustedSender(event.senderFrame?.url);
+      const capture = launcherAnalytics.diagnostics.capture(channel);
+      if (capture) {
+        captures.set(event, capture);
+      }
       const finishPresence = discordPresence.operation(channel);
       const started = performance.now();
       const installation = [desktopChannels.installServer, desktopChannels.installMod].includes(
@@ -3443,11 +3572,15 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
           'ok' in result &&
           result.ok === false
         );
+        const category = success ? undefined : analyticsFailedResultCategory(result, channel);
+        if (category) {
+          capture?.failed(result, category);
+        }
         launcherAnalytics.track(success ? 'operation:completed' : 'operation:failed', {
           operation: channel,
           durationMs: Math.round(performance.now() - started),
           success,
-          ...(!success ? { errorCategory: analyticsFailedResultCategory(result, channel) } : {}),
+          ...(category ? { errorCategory: category } : {}),
         });
         if (success && operationEvents[channel]) {
           launcherAnalytics.track(operationEvents[channel], {
@@ -3493,26 +3626,29 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         }
         return result;
       } catch (error) {
+        const errorCategory = analyticsErrorCategory(error);
+        capture?.failed(error, errorCategory);
         void resolveStructuredLogger()
           .log('error', 'operation.failed', { operation: channel, error })
           .catch(() => undefined);
         launcherAnalytics.log('error', channel + ' failed', {
-          errorCategory: analyticsErrorCategory(error),
+          errorCategory,
         });
         if (installation) {
           launcherAnalytics.track('installation:failed', {
             operation: channel,
             durationMs: Math.round(performance.now() - started),
-            errorCategory: analyticsErrorCategory(error),
+            errorCategory,
           });
         }
         launcherAnalytics.track('operation:failed', {
           operation: channel,
           durationMs: Math.round(performance.now() - started),
-          errorCategory: analyticsErrorCategory(error),
+          errorCategory,
         });
         throw error;
       } finally {
+        captures.delete(event);
         finishPresence();
       }
     });
@@ -3706,6 +3842,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     }
     resolveWorldsDesktop().checkShortcuts(draft.runtime.worlds.shortcuts);
     const snapshot = await resolveSettingsStore().save(draft);
+    playSession?.theme(snapshot.visual.buttonColor);
     translateNative = await nativeTranslator(snapshot.visual.language);
     if (musicControlTarget && !musicControlTarget.isDestroyed()) {
       updateMusicTray(musicPlaybackState, musicControlTarget);
@@ -4880,6 +5017,21 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     assertShopSender(event);
     return cosmetics.checkout(packId, priceCents);
   });
+  ipcMain.handle(desktopChannels.pets, (event) => {
+    assertShopSender(event);
+    return cosmetics.pets();
+  });
+  ipcMain.handle(
+    desktopChannels.purchasePet,
+    (event, kind: unknown, price: unknown, confirm: unknown) => {
+      assertShopSender(event);
+      return cosmetics.purchasePet(kind, price, confirm);
+    },
+  );
+  ipcMain.handle(desktopChannels.equipPet, (event, pet: unknown) => {
+    assertShopSender(event);
+    return cosmetics.equipPet(pet);
+  });
   ipcMain.handle(desktopChannels.emotes, (event) => {
     assertShopSender(event);
     return cosmetics.emotes();
@@ -5189,6 +5341,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   trackedHandle(desktopChannels.installMod, async (event, request: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     const normalized = normalizeModInstallRequest(request);
+    captures.get(event)?.mod(normalized);
     const fromCurseForge = Boolean(curseForgeProjectId(normalized.projectId));
     if (fromCurseForge) {await requireCurseForgeAccount(await usesModrinthOnly());}
     if (
@@ -5797,6 +5950,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       launcherAnalytics.track('music:paused');
     }
     musicPlaybackState = playback;
+    playSession?.playback(playback);
     discordPresence.music(playback);
     musicControlTarget = event.sender;
     updateMusicTray(playback, event.sender);
@@ -6018,6 +6172,25 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     assertTrustedSender(event.senderFrame?.url);
     await confirmExternalLink('https://github.com/BattlyLauncher/Terracotta');
   });
+  ipcMain.handle('play:command', (event, key: unknown, value: unknown) => {
+    if (
+      !worldsDesktop?.trusted(event) ||
+      !playSession ||
+      typeof key !== 'string' ||
+      remoteOperationContext.getStore()
+    ) {
+      throw new Error('Esta función solo está disponible en la partida activa.');
+    }
+    return playSession.run(key, value);
+  });
+  ipcMain.handle('play:muted-warning', (event) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame) {
+      return;
+    }
+    if (playSession?.profile.warnMuted) {
+      playSession.emit({ type: 'voice-warning' });
+    }
+  });
   ipcMain.handle('worlds:overlay-avatar', (event, username: unknown) => {
     if (!worldsDesktop?.trusted(event)) {
       throw new Error('Overlay no válido');
@@ -6087,7 +6260,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       assertTrustedSender(event.senderFrame?.url);
     }
     const command = normalizeVoiceCommand(raw);
-    if (command.type === 'connect') {
+    if (command.type === 'connect' && !playSession?.party) {
       resolveWorldsService().prepareVoice();
     }
     if (command.type === 'connect' || command.type === 'input') {
@@ -6100,6 +6273,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
   });
   ipcMain.handle(desktopChannels.worldsVoiceSignal, (event, to: unknown, signal: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
+    if (playSession?.party) {
+      return playSession.signal(to, signal);
+    }
     resolveWorldsService().voiceSignal(to, signal);
   });
   ipcMain.handle(desktopChannels.worldsVoiceActivity, (event, raw: unknown) => {
@@ -6124,6 +6300,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         speakers.push({ userId: value.userId, level: value.level });
       }
     }
+    playSession?.speakers(speakers);
     resolveWorldsDesktop().emit({ type: 'voice', event: { type: 'activity', speakers } });
   });
   ipcMain.handle(desktopChannels.worldsVoiceState, (event, raw: unknown) => {
@@ -6160,19 +6337,67 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
     }
     const inputDeviceId =
       typeof v.inputDeviceId === 'string' && v.inputDeviceId.length <= 512 ? v.inputDeviceId : '';
-    resolveWorldsService().voiceState(v.connected, v.muted || v.deafened);
+    const outputs = Array.isArray(v.outputs)
+      ? v.outputs.slice(0, 32).flatMap((device: unknown) => {
+          if (!device || typeof device !== 'object') {
+            return [];
+          }
+          const d = device as Record<string, unknown>;
+          return typeof d.deviceId === 'string' &&
+            d.deviceId.length <= 512 &&
+            typeof d.label === 'string' &&
+            d.label.length <= 256
+            ? [{ deviceId: d.deviceId, label: d.label }]
+            : [];
+        })
+      : [];
+    const volumes = Array.isArray(v.volumes)
+      ? v.volumes.slice(0, 128).flatMap((entry: unknown) => {
+          if (!entry || typeof entry !== 'object') {
+            return [];
+          }
+          const { userId, volume } = entry as Record<string, unknown>;
+          return typeof userId === 'string' &&
+            /^[\w-]{1,128}$/.test(userId) &&
+            typeof volume === 'number' &&
+            volume >= 0 &&
+            volume <= 1
+            ? [{ userId, volume }]
+            : [];
+        })
+      : [];
+    const status = {
+      devices,
+      inputDeviceId,
+      outputs,
+      volumes,
+      outputDeviceId: typeof v.outputDeviceId === 'string' ? v.outputDeviceId.slice(0, 512) : '',
+      echo: v.echo !== false,
+      suppression: v.suppression !== false,
+      transmitting: v.transmitting === true,
+      connected: v.connected,
+      muted: v.muted,
+      deafened: v.deafened,
+      error: v.error,
+    };
+    // The renderer sends status directly over IPC, outside the room event stream.
+    // Keep device names, IDs and per-user volumes out of the game bridge.
+    clientVoiceState = {
+      connected: status.connected,
+      muted: status.muted,
+      deafened: status.deafened,
+      error: status.error,
+    };
+    playSession?.voice(status);
+    if (!playSession?.party) {
+      resolveWorldsService().voiceHealth(v.voiceFailed === true && !!status.error, status.connected);
+      resolveWorldsService().voiceState(v.connected, v.muted || v.deafened);
+    }
     resolveWorldsDesktop().emit({
       type: 'voice',
       event: {
         type: 'status',
-        status: {
-          devices,
-          inputDeviceId,
-          connected: v.connected,
-          muted: v.muted,
-          deafened: v.deafened,
-          error: v.error,
-        },
+        status,
       },
     });
   });
@@ -6207,18 +6432,13 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       ) {
         throw new Error('Prepara los archivos desde la ventana principal de Battly.');
       }
-      return resolveWorldsService().manualFile(await selectedBattlyIdentity(), id, index, action, {
-        open: (url) => shell.openExternal(url),
-        select: async (name, extension) => {
-          const choice = await dialog.showOpenDialog(owner, {
-            title: name,
-            defaultPath: app.getPath('downloads'),
-            properties: ['openFile'],
-            filters: [{ name: 'Minecraft', extensions: [extension] }],
-          });
-          return choice.canceled ? undefined : choice.filePaths[0];
-        },
-      });
+      return resolveWorldsService().manualFile(
+        await selectedBattlyIdentity(),
+        id,
+        index,
+        action,
+        worldsFilePicker(owner),
+      );
     },
   );
   ipcMain.handle(desktopChannels.prepareWorldsInstance, async (event, id: unknown, instanceId: unknown) => {
@@ -6405,12 +6625,12 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               }
               return worlds.publicRooms(identity, page);
             }
-            if (supportOperation === 'worlds-room') {return worlds.snapshot(identity);}
+            if (supportOperation === 'worlds-room') {return worldsStatusForBridge(await worlds.snapshot(identity));}
             worlds.configure((await resolveSettingsStore().snapshot()).runtime.worlds);
             if (supportOperation === 'worlds-host') {
               const version = worldsDesktop?.hostingVersion();
               if (!version) {throw new Error('remote_game_unavailable');}
-              return worlds.act(identity, { type: 'host', version });
+              return worldsStatusForBridge(await worlds.act(identity, { type: 'host', version }));
             }
             if (supportOperation === 'worlds-leave') {return worlds.act(identity, { type: 'leave' });}
             const controller = new AbortController();
@@ -6771,25 +6991,33 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       throw new TypeError('Invalid account id');
     }
     await worldsService?.stop();
+    endPlaySession();
     const selected = await accountStore.store.select(uuid);
     void resolveMicrosoftSessions().watch();
     const accounts = await accountPremium.refresh(selected);
     return accounts;
   });
-  trackedHandle(desktopChannels.linkBattlyAccount, async (event, microsoftUuid: unknown, battlyUuid: unknown) => {
-    assertTrustedSender(event.senderFrame?.url);
-    const accountStore = resolveAccountStore();
-    if (!accountStore.writable || typeof microsoftUuid !== 'string' ||
-        (battlyUuid !== null && typeof battlyUuid !== 'string')) {
-      throw new TypeError('Vínculo de cuenta inválido.');
-    }
-    const accounts = await accountStore.store.linkBattly(microsoftUuid, battlyUuid);
-    if (accounts.selectedAccountUuid === microsoftUuid) {
-      socialRealtimeService.stop();
-      await worldsService?.stop().catch(() => undefined);
-    }
-    return accountPremium.refresh(accounts);
-  });
+  trackedHandle(
+    desktopChannels.linkBattlyAccount,
+    async (event, microsoftUuid: unknown, battlyUuid: unknown) => {
+      assertTrustedSender(event.senderFrame?.url);
+      const accountStore = resolveAccountStore();
+      if (
+        !accountStore.writable ||
+        typeof microsoftUuid !== 'string' ||
+        (battlyUuid !== null && typeof battlyUuid !== 'string')
+      ) {
+        throw new TypeError('Vínculo de cuenta inválido.');
+      }
+      const accounts = await accountStore.store.linkBattly(microsoftUuid, battlyUuid);
+      if (accounts.selectedAccountUuid === microsoftUuid) {
+        endPlaySession();
+        socialRealtimeService.stop();
+        await worldsService?.stop().catch(() => undefined);
+      }
+      return accountPremium.refresh(accounts);
+    },
+  );
   trackedHandle(desktopChannels.removeAccount, async (event, uuid: unknown) => {
     assertTrustedSender(event.senderFrame?.url);
     const accountStore = resolveAccountStore();
@@ -6800,6 +7028,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       throw new TypeError('Invalid account id');
     }
     await worldsService?.stop();
+    endPlaySession();
     const removed = await accountStore.store.remove(uuid);
     void resolveMicrosoftSessions().watch();
     const accounts = await accountPremium.refresh(removed);
@@ -6812,6 +7041,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
       throw new Error('Legacy account profile is read-only in development');
     }
     await worldsService?.stop();
+    endPlaySession();
     const accounts = await accountStore.store.removeAll();
     void resolveMicrosoftSessions().watch();
     return accounts;
@@ -7223,6 +7453,16 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         request.version,
       );
       const launchWindow = BrowserWindow.fromWebContents(event.sender);
+      const capture = captures.get(event);
+      const reportDiagnostic = (report: MinecraftCrashReport) => capture?.minecraft({
+        report,
+        gameDirectory,
+        version: request.version,
+        loader: request.loader,
+        loaderVersion: request.loaderVersion,
+        safeMode: request.safeMode,
+        installOnly: request.installOnly,
+      });
       const driverMonitor =
         request.installOnly || request.safeMode
           ? undefined
@@ -7233,13 +7473,16 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               launchLog,
               gameDirectory,
               null,
+              reportDiagnostic,
               request,
             );
+      const worldsLaunch = worldsService?.observeLaunch(request.directConnect);
       const readyObserver = new MinecraftClientReadyObserver((ready) => emit(ready));
       const emit = (launchEvent: MinecraftLaunchEvent): void => {
         if (launchEvent.type === 'client-ready' && driverMonitor?.blocked) {
           return;
         }
+        worldsLaunch?.(launchEvent);
         launchReport.observe(launchEvent);
         driverMonitor?.observe(launchEvent);
         readyObserver.observe(launchEvent);
@@ -7329,6 +7572,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               clientReady: !request.installOnly && launchReport.clientReady,
               ...(launchError ? { launchError } : {}),
             });
+            if (report) {
+              reportDiagnostic(report);
+            }
             if (report && selectedLaunchId === launchId && !event.sender.isDestroyed()) {
               event.sender.send(desktopChannels.crashReportEvent, {
                 ...report,
@@ -7427,6 +7673,7 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               },
               emit,
               controller.signal,
+              request.version,
             );
             controller.signal.throwIfAborted();
             if (request.installOnly) {
@@ -8083,6 +8330,15 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
         `${overlayInstance.version} ${overlayInstance.loader ?? ''}`.trim(),
       );
       const launchWindow = BrowserWindow.fromWebContents(event.sender);
+      const capture = captures.get(event);
+      const reportDiagnostic = (report: MinecraftCrashReport) => capture?.minecraft({
+        report,
+        gameDirectory: instanceDirectory,
+        version: overlayInstance.version,
+        loader: overlayInstance.loader,
+        loaderVersion: overlayInstance.loaderVersion,
+        safeMode: request.safeMode,
+      });
       const driverMonitor = request.safeMode
         ? undefined
         : monitorSodiumDriver(
@@ -8092,12 +8348,15 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
             launchLog,
             instanceDirectory,
             id,
+            reportDiagnostic,
           );
+      const worldsLaunch = worldsService?.observeLaunch(request.directConnect);
       const readyObserver = new MinecraftClientReadyObserver((ready) => emit(ready));
       const emit = (launchEvent: MinecraftLaunchEvent): void => {
         if (launchEvent.type === 'client-ready' && driverMonitor?.blocked) {
           return;
         }
+        worldsLaunch?.(launchEvent);
         launchReport.observe(launchEvent);
         driverMonitor?.observe(launchEvent);
         readyObserver.observe(launchEvent);
@@ -8171,6 +8430,9 @@ function registerDesktopIpc(initialSettings: Awaited<ReturnType<SettingsStore['s
               clientReady: launchReport.clientReady,
               ...(launchError ? { launchError } : {}),
             });
+            if (report) {
+              reportDiagnostic(report);
+            }
             if (report && selectedLaunchId === launchId && !event.sender.isDestroyed()) {
               event.sender.send(desktopChannels.crashReportEvent, report);
             }
@@ -9094,6 +9356,7 @@ if (singleInstanceLock) {
       (ban) => {
         if (ban) {
           socialRealtimeService.stop();
+          endPlaySession();
           worldsDesktop?.stop();
           void worldsService?.stop();
           banWindow.show(ban, translateNative);
@@ -9234,6 +9497,7 @@ app.on('before-quit', (event) => {
   musicOverlay?.dispose();
   clientBridge?.close();
   discordPresence.dispose();
+  endPlaySession();
   worldsDesktop?.stop();
   if (worldsService && !worldsQuitReady) {
     event.preventDefault();

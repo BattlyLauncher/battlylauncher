@@ -36,13 +36,13 @@ export function userErrorMessage(
   if (/EACCES|EPERM|EBUSY|permission denied/i.test(raw)) {
     return 'Battly no tiene acceso a la carpeta. Cierra los programas que la estén usando y comprueba sus permisos.';
   }
-  if (/ENOTFOUND|ECONN|fetch failed|network|timed? ?out|timeout/i.test(raw)) {
+  if (/\bENOTFOUND\b|ECONN|fetch failed|network|timed? ?out|timeout/i.test(raw)) {
     return 'No se pudo conectar con el servidor. Comprueba tu conexión y vuelve a intentarlo.';
   }
   if (/checksum|hash mismatch|size mismatch/i.test(raw)) {
     return 'La descarga está incompleta o dañada. Vuelve a descargar el archivo.';
   }
-  if (/ENOENT|no such file/i.test(raw)) {
+  if (/ENOENT|no such file|FileNotFoundException/i.test(raw)) {
     return 'El archivo o la carpeta ya no existe. Selecciónalo de nuevo.';
   }
   if (/\b429\b/.test(raw)) {

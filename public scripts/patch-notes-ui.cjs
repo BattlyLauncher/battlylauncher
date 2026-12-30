@@ -8,7 +8,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { supportedLanguages } = require('../dist/shared/languages');
 const release = require('../src/renderer/ui/patch-notes.json');
-const { battlyUpdate } = require('../package.json');
+const { battlyUpdate, version } = require('../package.json');
 
 app.disableHardwareAcceleration();
 app
@@ -62,9 +62,8 @@ app
     }).outputFiles[0].text;
     const js = (code) => win.webContents.executeJavaScript(code);
     await js(script + ';void 0');
-    if (battlyUpdate.patchVersion === release.version) {
-      assert.equal(battlyUpdate.notes, release.notes.es);
-    }
+    assert.equal(release.version, battlyUpdate.type === 'full' ? version : battlyUpdate.patchVersion);
+    assert.equal(battlyUpdate.notes, release.notes.es);
     assert.deepEqual(Object.keys(release.notes).sort(), [...supportedLanguages].sort());
     for (const language of supportedLanguages) {
       const pack = require('../src/renderer/i18n/locales/' + language + '.json');

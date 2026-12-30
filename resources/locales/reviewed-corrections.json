@@ -1,5 +1,5 @@
 {
-  "revision": 50,
+  "revision": 52,
   "englishKeys": {
     "startup.errorConnectingServer": "Could not connect to the Battly server",
     "tooltips.music": "Listen to your favorite music whenever you want",

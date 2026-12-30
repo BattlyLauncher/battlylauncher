@@ -1,5 +1,7 @@
 /** Local audio analysis only: no audio or metering data is uploaded to Battly. */
 export class WorldsVoiceMeter {
+  constructor(private readonly onMuted?: () => void) {}
+  static readonly localOnly = ':muted-local:';
   #context: AudioContext | undefined;
   #silent: GainNode | undefined;
   #sources = new Map<
@@ -62,6 +64,13 @@ export class WorldsVoiceMeter {
         energy += ((value - 128) / 128) ** 2;
       }
       const level = Math.sqrt(energy / item.data.length);
+      if (userId === WorldsVoiceMeter.localOnly) {
+        if (level > 0.042 && Date.now() > item.until) {
+          item.until = Date.now() + 10000;
+          this.onMuted?.();
+        }
+        continue;
+      }
       if (level > 0.012) {
         item.until = Date.now() + 450;
       }

@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self' data:; font-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Battly</title>
+    <link
+      rel="stylesheet"
+      href="./overlay/capture-consent.css"
+    />
+  </head>
+  <body>
+    <main
+      class="worlds-modal"
+      role="dialog"
+      aria-labelledby="question"
+      aria-describedby="description"
+    >
+      <header class="worlds-modal-header">
+        <img
+          src="./assets/icon.png"
+          alt=""
+          width="26"
+          height="26"
+        />
+        <h2>Battly</h2>
+      </header>
+      <section>
+        <h1 id="question"></h1>
+        <p id="description"></p>
+      </section>
+      <div class="worlds-modal-actions">
+        <button
+          id="cancel"
+          autofocus
+        ></button>
+        <button
+          id="allow"
+          class="primary"
+        ></button>
+      </div>
+    </main>
+  </body>
+</html>

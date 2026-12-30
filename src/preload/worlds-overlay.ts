@@ -1,3 +1,4 @@
+import type { StudioEvent } from '../shared/social/play-overlay';
 import type { SocialFriend } from '../shared/social/social-contract';
 import type { WorldsOverlayPreferences } from '../shared/social/worlds-overlay-preferences';
 import { contextBridge, ipcRenderer } from 'electron';
@@ -16,18 +17,39 @@ import type {
 } from '../shared/social/battly-worlds-contract';
 const invokeDesktop = createIpcInvoker(ipcRenderer.invoke.bind(ipcRenderer));
 const applyShortcuts = bindWorldsShortcutHints(defaultWorldsShortcuts);
-ipcRenderer.on('worlds:shortcuts', (_event, value: unknown) =>
-  applyShortcuts(normalizeWorldsShortcuts(value)),
-);
+let shortcuts = defaultWorldsShortcuts;
+const shortcutListeners = new Set<(value: typeof shortcuts) => void>();
+ipcRenderer.on('worlds:shortcuts', (_event, value: unknown) => {
+  shortcuts = normalizeWorldsShortcuts(value);
+  applyShortcuts(shortcuts);
+  for (const listener of shortcutListeners) {
+    listener(shortcuts);
+  }
+});
 const api: WorldsOverlayApi = {
+  onShortcuts(listener) {
+    shortcutListeners.add(listener);
+    listener(shortcuts);
+    return () => {
+      shortcutListeners.delete(listener);
+    };
+  },
+  studio: {
+    call: (key, ...args) => invokeDesktop('play:command', key, ...args) as never,
+    onEvent(listener) {
+      const relay = (_event: Electron.IpcRendererEvent, value: StudioEvent) => listener(value);
+      ipcRenderer.on('play:event', relay);
+      return () => ipcRenderer.removeListener('play:event', relay);
+    },
+  },
   writeClipboardText: (value) =>
     invokeDesktop(desktopChannels.writeClipboardText, value) as Promise<boolean>,
   language: () => invokeDesktop('settings:language') as Promise<string>,
   respondLan: (accept) => invokeDesktop('worlds:lan-response', accept) as Promise<void>,
   onLanPrompt: (listener) => {
-    ipcRenderer.on('worlds:lan-prompt', (_event, visible: unknown) => {
+    ipcRenderer.on('worlds:lan-prompt', (_event, visible: unknown, preparing: unknown) => {
       if (typeof visible === 'boolean') {
-        listener(visible);
+        listener(visible, preparing === true);
       }
     });
   },

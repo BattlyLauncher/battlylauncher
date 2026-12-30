@@ -50,11 +50,12 @@ export interface CosmeticLibrary {
 }
 
 export interface CoinEntry {
-  readonly kind: 'cosmetic' | 'emote' | 'purchase' | 'credit' | 'debit' | 'plus' | 'refund';
+  readonly kind:
+    'cosmetic' | 'emote' | 'pet' | 'gift' | 'purchase' | 'credit' | 'debit' | 'plus' | 'refund';
   readonly amount: number;
   /** Unix milliseconds. Older records may have no date. */
   readonly at: number | null;
-  /** Catalog ID of an item, emote or pack, when known. */
+  /** Item, emote, pet species or pack ID, scoped to the entry kind. */
   readonly id?: string;
 }
 
@@ -62,6 +63,49 @@ export interface CoinHistory {
   readonly coins: number;
   readonly entries: readonly CoinEntry[];
   readonly nextCursor: string | null;
+}
+
+export const petKinds = ['cat', 'bee', 'owl', 'fox', 'axolotl', 'dragon'] as const;
+export const petColors = ['mint', 'ember', 'frost', 'lilac', 'sun'] as const;
+export type PetKind = (typeof petKinds)[number];
+export type PetColor = (typeof petColors)[number];
+
+export interface Pet {
+  readonly kind: PetKind;
+  readonly color: PetColor;
+  readonly name: string;
+}
+
+export interface PetItem {
+  readonly kind: PetKind;
+  readonly price: number;
+  readonly owned: boolean;
+}
+
+export interface PetCatalog {
+  readonly coins: number;
+  readonly pet: Pet | null;
+  readonly petCatalog: readonly PetItem[];
+  readonly petShopEnabled: boolean;
+}
+
+export interface PetPurchase {
+  readonly coins: number;
+  readonly kind: PetKind;
+  readonly owned: true;
+}
+
+/** Match the badges API's NFC normalization and Unicode code-point limit. */
+export function normalizePetName(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const name = value.trim().normalize('NFC');
+  return name.length <= 32 &&
+    [...name].length <= 16 &&
+    /^[\p{L}\p{N}_-]+(?: [\p{L}\p{N}_-]+)*$/u.test(name)
+    ? name
+    : null;
 }
 
 export type EmoteAudience = 'solo' | 'friends' | 'open';
@@ -106,6 +150,9 @@ export interface CosmeticsApi {
   purchase(id: string, price: number): Promise<CosmeticLibrary>;
   equip(equipped: CosmeticEquipment): Promise<CosmeticLibrary>;
   checkout(packId: string, priceCents: number): Promise<void>;
+  pets(): Promise<PetCatalog>;
+  purchasePet(kind: PetKind, price: number, confirm: true): Promise<PetPurchase>;
+  equipPet(pet: Pet | null): Promise<Pet | null>;
   emotes(): Promise<EmoteCatalog>;
   purchaseEmote(id: string, price: number): Promise<EmoteCatalog>;
   emoteGroups(): Promise<EmoteState>;

@@ -20,6 +20,8 @@ export function crashArt(issueId: string): string {
     case 'opengl-gpu-fence':
     case 'gpu-native-crash':
     case 'vulkan-loader':
+    case 'vulkan-device':
+    case 'legacy-fullscreen':
     case 'x11-display':
       return graphics;
     case 'java-heap':
@@ -58,10 +60,14 @@ export function crashArt(issueId: string): string {
     case 'duplicate-mods':
     case 'binary-mod-conflict':
     case 'mixin-conflict':
+    case 'fabric-missing-renderer':
+    case 'friendsandfoes-crown':
     case 'missing-class':
+    case 'libloader-file-missing':
     case 'loader-inheritance':
     case 'optifine-forge-unavailable':
     case 'optifine-service-load':
+    case 'optifine-windows-exit-126':
     case 'fabric-class-tweaker':
     case 'fabric-incompatible-mods':
     case 'fabric-ignored-jars':

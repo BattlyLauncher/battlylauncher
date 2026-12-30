@@ -6,6 +6,8 @@ const os = require('node:os');
 const { InstanceStore } = require('../dist/main/minecraft/instance-store');
 const { InstanceContentService } = require('../dist/main/minecraft/instance-content-service');
 const { buildInstanceLaunchOptions } = require('../dist/main/minecraft/instance-launch-profile');
+const { prepareOfflineLaunch } = require('../dist/main/minecraft/offline-launch');
+const { configureConnectivity } = require('../dist/main/network/connectivity');
 
 const legacy = {
   id: 'old123',
@@ -17,6 +19,40 @@ const legacy = {
   image: 'old/icon.png',
   extraLegacyValue: 'preserve',
 };
+
+test('the injector receives only the selected account type, even with saved JVM overrides', (t) => {
+  t.after(() => configureConnectivity(() => true));
+  for (const type of ['microsoft', 'battly', 'offline']) {
+    const launch = buildInstanceLaunchOptions({
+      account: { type, uuid: '123456781234123412341234567890ab', name: 'QA', token: 'test-only' },
+      config: {
+        gameArguments: [],
+        raw: {
+          libraries: {
+            package_mimbpyzw_s52o: {
+              version: 'qa',
+              sha256: 'a'.repeat(64),
+              url: 'https://cdn.battlylauncher.com/qa.zip',
+            },
+          },
+        },
+      },
+      instanceDirectory: path.resolve('old123'),
+      instanceMetadata: legacy,
+      profileValues: { 'jvm-args-instance': '-Dcustom=1 -Dbattly.accountType=stale' },
+    });
+    configureConnectivity(() => true);
+    const online = prepareOfflineLaunch(launch);
+    assert.deepEqual(
+      online.javaArguments.filter((arg) => arg.startsWith('-Dbattly.accountType=')),
+      [`-Dbattly.accountType=${type}`],
+    );
+    assert.ok(online.javaArguments.some((arg) => arg.startsWith('-javaagent:authlib-injector.jar')));
+    assert.ok(!online.javaArguments.some((arg) => arg.includes('test-only')));
+    configureConnectivity(() => false);
+    assert.deepEqual(prepareOfflineLaunch(launch).javaArguments, ['-Dcustom=1']);
+  }
+});
 
 async function fixture(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'battly-legacy-instances-'));

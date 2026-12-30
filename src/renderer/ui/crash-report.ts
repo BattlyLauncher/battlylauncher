@@ -305,6 +305,7 @@ class CrashPanel {
               current,
               {
                 select: (repair) => this.confirm(issue, repair),
+                applyMixin: (repair) => void this.apply(issue, repair, false),
                 retry: this.launch && report.stage !== 'preflight' ? () => this.start() : undefined,
                 settings:
                   this.settings && !report.instanceId

@@ -41,6 +41,7 @@ export interface RuntimeSettings {
 export interface PrivacySettings {
   readonly telemetryEnabled: boolean;
   readonly analyticsLogsEnabled: boolean;
+  readonly diagnosticReportsEnabled?: boolean;
   readonly presenceShareStatus: boolean;
   readonly presenceShareServer: boolean;
   readonly discordShareStatus: boolean;
@@ -66,6 +67,7 @@ export interface SettingsDraft {
 export const defaultPrivacySettings: PrivacySettings = Object.freeze({
   telemetryEnabled: true,
   analyticsLogsEnabled: true,
+  diagnosticReportsEnabled: true,
   presenceShareStatus: true,
   presenceShareServer: true,
   discordShareStatus: true,
@@ -172,6 +174,9 @@ export function normalizePrivacySettings(value: unknown): PrivacySettings {
   return {
     telemetryEnabled: true,
     analyticsLogsEnabled: true,
+    diagnosticReportsEnabled: Object.hasOwn(source, 'diagnosticReportsEnabled')
+      ? own(source, 'diagnosticReportsEnabled') === true
+      : defaultPrivacySettings.diagnosticReportsEnabled,
     presenceShareStatus,
     presenceShareServer,
     discordShareStatus,
@@ -204,6 +209,7 @@ export function normalizeSettingsDraft(value: unknown): SettingsDraft {
     privacy: {
       telemetryEnabled: privacy.telemetryEnabled,
       analyticsLogsEnabled: privacy.analyticsLogsEnabled,
+      diagnosticReportsEnabled: privacy.diagnosticReportsEnabled === true,
       presenceShareStatus: privacy.presenceShareStatus,
       presenceShareServer: privacy.presenceShareServer,
       discordShareStatus: privacy.discordShareStatus,

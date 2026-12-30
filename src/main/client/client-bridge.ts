@@ -12,6 +12,8 @@ export interface ClientBackend {
     pid: number,
   ): Promise<unknown>;
   native(pid: number, enabled: boolean): void;
+  overlay?(pid: number, body: Record<string, unknown>): Promise<Buffer>;
+  overlayKeys?(): Record<string, string>;
 }
 interface Lease {
   owner: ClientOwner;
@@ -19,6 +21,10 @@ interface Lease {
   claimed: boolean;
   busy: number;
   requests: number;
+  frames: number;
+  bindingRevision: number;
+  bindings?: string;
+  drawing: boolean;
   window: number;
   revoked: boolean;
 }
@@ -42,16 +48,20 @@ export class ClientBridge {
     return (this.#starting ??= new Promise((resolve, reject) => {
       const server = (this.#server = createServer((req, res) => {
         void this.#request(req).then(
-          ({ status, data }) => {
+          ({ status, data, bindings }) => {
             if (res.destroyed) {
               return;
             }
+            const binary = Buffer.isBuffer(data);
             res.writeHead(status, {
-              'content-type': 'application/json; charset=utf-8',
+              ...(bindings ? { 'x-battly-bindings': bindings } : {}),
+              'content-type': binary
+                ? 'application/octet-stream'
+                : 'application/json; charset=utf-8',
               'cache-control': 'no-store',
               'x-content-type-options': 'nosniff',
             });
-            res.end(JSON.stringify(data));
+            res.end(binary ? data : JSON.stringify(data));
           },
           () => {
             if (!res.destroyed) {
@@ -87,6 +97,9 @@ export class ClientBridge {
       claimed: false,
       busy: 0,
       requests: 0,
+      frames: 0,
+      bindingRevision: 0,
+      drawing: false,
       window: Date.now(),
       revoked: false,
     };
@@ -123,7 +136,9 @@ export class ClientBridge {
       },
     };
   }
-  async #request(req: IncomingMessage): Promise<{ status: number; data: unknown }> {
+  async #request(
+    req: IncomingMessage,
+  ): Promise<{ status: number; data: unknown; bindings?: string }> {
     const fail = (status: number, error: string) => ({ status, data: { error } });
     if (
       req.socket.remoteAddress !== '127.0.0.1' ||
@@ -149,8 +164,13 @@ export class ClientBridge {
     if (Date.now() - lease.window > 60000) {
       lease.window = Date.now();
       lease.requests = 0;
+      lease.frames = 0;
     }
-    if (++lease.requests > 180 || lease.busy >= 3) {
+    const surface = req.url === '/v1/overlay';
+    if (
+      (surface ? ++lease.frames > 3600 || lease.drawing : ++lease.requests > 180) ||
+      lease.busy >= 3
+    ) {
       return fail(429, 'Espera antes de volver a intentarlo');
     }
     let bytes = 0;
@@ -177,6 +197,46 @@ export class ClientBridge {
     } catch {
       return fail(400, 'Solicitud no válida');
     }
+    if (lease.revoked) {
+      return fail(401, 'Sesión del launcher caducada');
+    }
+    if (surface && this.backend.overlay) {
+      if (!lease.claimed || !lease.pid) {
+        return fail(403, 'Partida no disponible');
+      }
+      if (lease.drawing || lease.busy >= 3) {
+        return fail(429, 'Espera antes de volver a intentarlo');
+      }
+      // The game has its own frame budget. Never read the account store on the render path.
+      lease.drawing = true;
+      lease.busy++;
+      const pid = lease.pid;
+      try {
+        const data = await this.backend.overlay(pid, body);
+        if (lease.revoked || lease.pid !== pid) {
+          return fail(401, 'Partida cerrada');
+        }
+        // Keep hotkeys in step with the overlay, independent of the slower account
+        // refresh. Only resend after a change or an unacknowledged response.
+        if (this.backend.overlayKeys && Number.isSafeInteger(body.bindingRevision)) {
+          const current = JSON.stringify(this.backend.overlayKeys());
+          if (current !== lease.bindings) {
+            lease.bindingRevision++;
+            lease.bindings = current;
+          }
+          if (body.bindingRevision !== lease.bindingRevision) {
+            const bindings = `{"revision":${lease.bindingRevision},"keys":${current}}`;
+            return { status: 200, data, bindings };
+          }
+        }
+        return { status: 200, data };
+      } catch {
+        return fail(409, 'El overlay todavía no está disponible');
+      } finally {
+        lease.drawing = false;
+        lease.busy--;
+      }
+    }
     const operation = req.url?.replace(/^\/v1\//, '');
     if (!operation || (!routes.has(operation) && operation !== 'session')) {
       return fail(404, 'Operación no disponible');
@@ -197,6 +257,9 @@ export class ClientBridge {
           data: {
             protocol: 1,
             rpcOwner: 'launcher',
+            ...(this.backend.overlay
+              ? { playOverlay: 1, overlayEscape: 1, overlayKeys: this.backend.overlayKeys?.() }
+              : {}),
             account: account ? { username: account.username, premium: account.premium } : null,
           },
         };

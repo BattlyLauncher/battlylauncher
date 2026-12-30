@@ -4,8 +4,12 @@ import { lstat, mkdir, open, readdir, unlink } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import { bypackDownloadUrl, bypackPath } from '../../shared/minecraft/bypack';
-import type { WorldsFilePreview } from '../../shared/social/battly-worlds-contract';
+import {
+  worldsContentLimits as limits,
+  type WorldsFilePreview,
+} from '../../shared/social/battly-worlds-contract';
 import { pathExists, readBoundedRegularFile, writeExclusiveAndSync } from '../files/atomic-file';
+import { withTransferDeadline } from '../mods/modpack-transfer';
 import { VerifiedDownloader } from '../mods/verified-download';
 
 interface FileMetadata extends WorldsFilePreview {
@@ -92,7 +96,7 @@ export function parseWorldsContent(raw: unknown): WorldsContent | undefined {
     !isWorldsContentId(id) ||
     !Array.isArray(files) ||
     !files.length ||
-    files.length > 240
+    files.length > limits.files
   ) {
     invalid();
   }
@@ -112,8 +116,8 @@ export function parseWorldsContent(raw: unknown): WorldsContent | undefined {
       !(file.provider === 'modrinth' ? /^[a-f0-9]{128}$/ : /^[a-f0-9]{40}$/).test(file.digest) ||
       !Number.isSafeInteger(file.size) ||
       file.size < 1 ||
-      file.size > 256 * 1024 ** 2 ||
-      (total += file.size) > 1024 ** 3
+      file.size > limits.fileBytes ||
+      (total += file.size) > limits.totalBytes
     ) {
       invalid();
     }
@@ -280,16 +284,19 @@ export async function populateWorldsContent(
     }
     if (!copied && !file.manual) {
       try {
-        await downloader.download(
-          {
-            url: file.url,
-            expectedSize: file.size,
-            ...(file.provider === 'modrinth'
-              ? { expectedSha512: file.digest }
-              : { expectedSha1: file.digest }),
-          },
-          target,
-          AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
+        await withTransferDeadline(signal, 120_000, (attempt, progress) =>
+          downloader.download(
+            {
+              url: file.url,
+              expectedSize: file.size,
+              ...(file.provider === 'modrinth'
+                ? { expectedSha512: file.digest }
+                : { expectedSha1: file.digest }),
+            },
+            target,
+            attempt,
+            progress,
+          ),
         );
         await identifyWorldsFile(target, [file], signal);
       } catch {
@@ -333,6 +340,44 @@ async function activePacks(directory: string): Promise<string[]> {
 }
 
 /** Existing installations can use the original catalog names or a player's own names. */
+/** A read-only preflight. Compare bytes, not filenames (packs can rename the same mod). */
+export async function compareWorldsContent(
+  content: WorldsContent,
+  directory: string,
+  signal?: AbortSignal,
+) {
+  await checkDirectory(directory);
+  const missing: string[] = [];
+  let extra = 0;
+  for (const kind of ['mod', 'pack'] as const) {
+    const folder = join(directory, kind === 'mod' ? 'mods' : 'resourcepacks');
+    const expected = content.files.filter((f) => f.kind === kind);
+    if (await pathExists(folder)) {
+      await checkDirectory(folder);
+      for (const entry of await readdir(folder, { withFileTypes: true })) {
+        signal?.throwIfAborted();
+        if (
+          !entry.isFile() ||
+          !entry.name.toLowerCase().endsWith(kind === 'mod' ? '.jar' : '.zip')
+        ) {
+          continue;
+        }
+        const found = await identifyWorldsFile(join(folder, entry.name), expected, signal).catch(
+          () => null,
+        );
+        signal?.throwIfAborted();
+        if (found) {
+          expected.splice(expected.indexOf(found), 1);
+        } else if (kind === 'mod') {
+          extra++;
+        }
+      }
+    }
+    missing.push(...expected.map((f) => f.name));
+  }
+  return { missing, extra };
+}
+
 export async function verifyWorldsContent(
   content: WorldsContent,
   directory: string,
@@ -341,9 +386,17 @@ export async function verifyWorldsContent(
   signal?.throwIfAborted();
   await checkDirectory(directory);
   const names = new Map<string, string>();
+  const active = await activePacks(directory);
+  const activeNames = new Set(active);
+  const enabled = content.files.filter((file) => file.enabled);
+  if (active.length !== enabled.length || activeNames.size !== active.length) {
+    mismatch();
+  }
   for (const kind of ['mod', 'pack'] as const) {
     const folder = join(directory, kind === 'mod' ? 'mods' : 'resourcepacks');
     const expected = content.files.filter((file) => file.kind === kind);
+    // Older hosts also list inactive ZIPs. Verify those inventories as before.
+    const activeOnly = kind === 'pack' && expected.every((file) => file.enabled);
     if (!(await pathExists(folder))) {
       if (expected.length) {
         mismatch();
@@ -353,6 +406,9 @@ export async function verifyWorldsContent(
     await checkDirectory(folder);
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       signal?.throwIfAborted();
+      if (activeOnly && !activeNames.has(entry.name)) {
+        continue;
+      }
       if (entry.isSymbolicLink()) {
         mismatch();
       }
@@ -367,13 +423,8 @@ export async function verifyWorldsContent(
       mismatch();
     }
   }
-  const enabled = content.files.filter((file) => file.enabled);
-  const active = await activePacks(directory);
   signal?.throwIfAborted();
-  if (
-    active.length !== enabled.length ||
-    enabled.some((file, i) => names.get(file.sha256) !== active[i])
-  ) {
+  if (enabled.some((file, i) => names.get(file.sha256) !== active[i])) {
     mismatch();
   }
 }

@@ -14,6 +14,7 @@ export function prepareOfflineLaunch(options: MinecraftLaunchOptions): Minecraft
       (argument) =>
         !/^-javaagent:(?:.*[/\\])?authlib-injector\.jar(?:=|$)/i.test(argument) &&
         !/^-Dauthlibinjector\./i.test(argument) &&
+        !/^-Dbattly\.accountType(?:=|$)/.test(argument) &&
         !/^-Xbootclasspath\/a:(?:.*[/\\])?authlib-injector\.jar$/i.test(argument),
     ),
     ...(options.core ? { core: { ...options.core, resourceUrl: null, beforeLaunch: null } } : {}),

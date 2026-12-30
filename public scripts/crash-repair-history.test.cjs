@@ -100,6 +100,71 @@ async function apply(service, report, kind) {
 const configFailure = 'Failed loading config file: config/example.toml';
 const memoryFailure = 'Could not reserve enough space for object heap';
 
+const fmlError = [
+  'Failed to start FML: com.electronwill.nightconfig.core.io.ParsingException: Not enough data available',
+  '\tat com.electronwill.nightconfig.toml.TomlParser.parse(TomlParser.java:62)',
+  '\tat net.neoforged.fml.loading.FMLConfig.loadFrom(FMLConfig.java:125)',
+].join('\n');
+
+test('NeoForge parser failure offers an opt-in reset of only fml.toml and supports undo', async (t) => {
+  const f = await fixture(t);
+  const service = f.restart();
+  const file = join(f.root, 'config', 'fml.toml');
+  await writeFile(file, '[invalid');
+  const report = await f.analyze(service, fmlError, 'demo');
+  assert.equal(report.issues[0].id, 'broken-config');
+  assert.equal(report.issues[0].repairs[0].label, 'Restablecer fml.toml');
+  assert.equal(await readFile(file, 'utf8'), '[invalid');
+  const id = await apply(service, report, 'quarantine-file');
+  await assert.rejects(readFile(file), { code: 'ENOENT' });
+  assert.equal(await readFile(f.config, 'utf8'), 'broken config');
+  assert.equal((await f.restart().rollback(id)).ok, true);
+  assert.equal(await readFile(file, 'utf8'), '[invalid');
+});
+
+test('only a consecutive FML parser stack qualifies, including modular NeoForge 4', async (t) => {
+  const f = await fixture(t);
+  const service = f.restart();
+  const modular = fmlError.replace(
+    'at net.neoforged',
+    'at MC-BOOTSTRAP/fml_loader@4.0.45/net.neoforged',
+  );
+  const report = await f.analyze(service, modular);
+  assert.equal(report.issues[0].id, 'broken-config');
+  assert.deepEqual(report.issues[0].repairs, []);
+  await writeFile(join(f.root, 'config', 'fml.toml'), 'example=true');
+  for (const log of [
+    '[CHAT] ' + fmlError,
+    fmlError.replace('FMLConfig', 'ModConfig'),
+    fmlError.replace('at net.', 'other exception\n at net.'),
+  ]) {
+    assert.ok(
+      !(await f.analyze(service, log)).issues.some((issue) => issue.id === 'broken-config'),
+    );
+  }
+});
+
+test('Continuity can be disabled only for its own renderer failure with one local match', async (t) => {
+  const f = await fixture(t);
+  const service = f.restart();
+  const path = await f.mod('continuity');
+  const log =
+    'java.lang.NullPointerException: Cannot invoke "net.fabricmc.fabric.api.renderer.v1.Renderer.meshBuilder()" because the return value of "net.fabricmc.fabric.api.renderer.v1.RendererAccess.getRenderer()" is null\n\tat knot//me.pepperbell.continuity.impl.client.ProcessingContextImpl.<init>(ProcessingContextImpl.java:20)';
+  for (const unrelated of [
+    '[CHAT] ' + log,
+    log.replace('pepperbell.continuity', 'example.another'),
+  ]) {
+    assert.ok(!(await f.analyze(service, unrelated)).issues.some((issue) => issue.repairs.length));
+  }
+  const report = await f.analyze(service, log);
+  assert.equal(report.issues[0].id, 'fabric-missing-renderer');
+  assert.equal(report.issues[0].mods[0].id, 'continuity');
+  const id = await apply(service, report, 'disable-mod');
+  await assert.rejects(readFile(path), { code: 'ENOENT' });
+  assert.equal((await service.rollback(id)).ok, true);
+  assert.ok((await readFile(path)).length);
+});
+
 test('repair history survives restart, has no logs or paths and records an undo exactly once', async (t) => {
   const f = await fixture(t);
   const service = f.restart();

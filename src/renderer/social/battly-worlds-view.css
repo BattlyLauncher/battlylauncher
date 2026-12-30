@@ -1,0 +1,542 @@
+/* Launcher panel. All overrides stay inside this dialog, away from the game overlay. */
+#battly-worlds {
+  --sky-bg: #0c1421;
+  --sky-row: #141f30;
+  --sky-line: #27374b;
+  --sky-muted: #a7bad1;
+  --sky-text: #f3f8ff;
+  --sky-blue: #7cd7ff;
+  --sky-gutter: clamp(16px, 2.1vw, 28px);
+  --sky-height: clamp(114px, 20dvh, 176px);
+  width: min(1060px, calc(100vw - 52px));
+  height: min(744px, calc(100dvh - 54px));
+  max-height: calc(100dvh - 20px);
+  min-height: 0;
+  border: 1px solid #344862;
+  border-radius: 20px;
+  background: var(--sky-bg);
+  color: var(--sky-text);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.45;
+  color-scheme: dark;
+  box-shadow: 0 24px 80px #020711a6;
+  text-align: start;
+}
+#battly-worlds[open] {
+  display: flex;
+  flex-direction: column;
+  animation: worlds-arrive 0.2s ease-out;
+}
+#battly-worlds::backdrop {
+  background: #02060fbd;
+  backdrop-filter: blur(5px);
+}
+#battly-worlds :where(h1, h2, h3, p, ol) {
+  margin: 0;
+  padding: 0;
+}
+#battly-worlds :where(input, select, button) {
+  font: inherit;
+}
+#battly-worlds :where(select, button) {
+  cursor: pointer;
+}
+#battly-worlds :focus-visible {
+  outline: 2px solid var(--sky-blue);
+  outline-offset: 2px;
+}
+#battly-worlds :where(.sky-body, [data-notice], .bw-public-list) {
+  scrollbar-width: thin;
+  scrollbar-color: #3a536f transparent;
+  overscroll-behavior: contain;
+}
+#battly-worlds .worlds-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+#battly-worlds button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  border-radius: 9px;
+  min-width: 0;
+  padding: 8px 15px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+#battly-worlds button:active:enabled {
+  transform: scale(0.97);
+}
+#battly-worlds button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+#battly-worlds .bw-primary {
+  background: #73cffa;
+  color: #08243b;
+  border: 1px solid #9edeff;
+}
+#battly-worlds .bw-primary:enabled:hover {
+  background: #9cdfff;
+  border-color: #c3ecff;
+}
+#battly-worlds .bw-primary .worlds-icon {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+#battly-worlds .bw-secondary {
+  color: var(--sky-text);
+  background: #1b2b40;
+  border: 1px solid #344860;
+}
+#battly-worlds .bw-secondary:enabled:hover {
+  background: #293e56;
+  border-color: #517291;
+}
+#battly-worlds .sky {
+  isolation: isolate;
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--sky-height);
+  flex: none;
+  overflow: hidden;
+  padding-inline: var(--sky-gutter);
+  background:
+    linear-gradient(90deg, #0d1930 0%, #101e38ed 23%, #11204075 52%, transparent 77%),
+    linear-gradient(177deg, #111936 8%, #324885 44%, #5695b9 74%, #224a69);
+}
+#battly-worlds .sky::before,
+#battly-worlds .sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+#battly-worlds .sky::before {
+  background:
+    radial-gradient(1.6px 1.6px at 24% 40%, #fff 45%, transparent 100%) 0 0 / 107px 97px,
+    radial-gradient(1px 1px at 20% 30%, #fff 40%, transparent 100%) 0 0 / 59px 64px,
+    radial-gradient(1.2px 1.2px at 76% 18%, #aae1ff 45%, transparent 100%) 0 0 / 133px 73px;
+  opacity: 0.64;
+  animation: worlds-stars 5s ease-in-out infinite alternate;
+}
+#battly-worlds .sky::after {
+  top: 55%;
+  background: #10203b69;
+  clip-path: polygon(
+    0 60%,
+    9% 37%,
+    16% 65%,
+    21% 40%,
+    26% 64%,
+    34% 31%,
+    39% 61%,
+    46% 15%,
+    53% 66%,
+    60% 41%,
+    64% 59%,
+    82% 55%,
+    88% 18%,
+    93% 53%,
+    100% 10%,
+    100% 100%,
+    0 100%
+  );
+}
+#battly-worlds .sky-scene {
+  position: absolute;
+  inset: 0 7.5% 0 auto;
+  width: 55%;
+  pointer-events: none;
+  background: url('./worlds-skyline.svg') center bottom / contain no-repeat;
+  image-rendering: pixelated;
+}
+#battly-worlds #bw-title {
+  color: white;
+  font-size: clamp(28px, 3.25vw, 42px);
+  line-height: 1.1;
+  letter-spacing: -0.043em;
+  font-weight: 700;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.22em;
+  text-shadow: 0 2px 8px #0003;
+}
+#battly-worlds #bw-title img {
+  width: 1.48em;
+  height: 1.48em;
+  margin-inline: -0.23em -0.04em;
+}
+#battly-worlds #bw-title span {
+  color: var(--sky-blue);
+}
+#battly-worlds .sky-actions {
+  position: absolute;
+  right: 16px;
+  top: 15px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#battly-worlds .sky-profile,
+#battly-worlds [data-close] {
+  display: flex;
+  align-items: center;
+  background: #081324bf;
+  border: 1px solid #daeaff2e;
+  color: white;
+  height: 36px;
+  border-radius: 10px;
+}
+#battly-worlds .sky-profile {
+  gap: 9px;
+  font-size: 12px;
+  padding: 4px 12px 4px 6px;
+  font-weight: 500;
+}
+#battly-worlds .sky-profile span {
+  overflow: hidden;
+  white-space: nowrap;
+  max-width: 118px;
+  text-overflow: ellipsis;
+}
+#battly-worlds .sky-profile img {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  image-rendering: pixelated;
+}
+#battly-worlds .sky-profile:has(img[hidden]) {
+  padding-inline-start: 12px;
+}
+#battly-worlds [data-close] {
+  width: 36px;
+  padding: 0;
+}
+#battly-worlds [data-close]:hover {
+  background: #2c4363;
+}
+#battly-worlds .sky-tabs {
+  flex: none;
+  display: flex;
+  gap: clamp(12px, 2vw, 28px);
+  border-bottom: 1px solid var(--sky-line);
+  padding-inline: var(--sky-gutter);
+  background: #101a2a;
+  align-items: stretch;
+}
+#battly-worlds .sky-tabs button {
+  background: transparent;
+  position: relative;
+  border: 0;
+  border-radius: 0;
+  color: var(--sky-muted);
+  font-size: 14px;
+  padding: 15px 3px;
+  min-height: 54px;
+  font-weight: 500;
+}
+#battly-worlds .sky-tabs button::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  border-radius: 3px;
+  height: 3px;
+  background: var(--sky-blue);
+  transform: scaleX(0);
+  transition: transform 0.18s ease-out;
+}
+#battly-worlds .sky-tabs button:enabled:hover {
+  color: #fff;
+}
+#battly-worlds .sky-tabs button[aria-selected='true'] {
+  color: var(--sky-blue);
+}
+#battly-worlds .sky-tabs button[aria-selected='true']::after {
+  transform: scaleX(1);
+}
+#battly-worlds .sky-tabs [data-invite-count] {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 1;
+  color: #07192b;
+  background: var(--sky-blue);
+  border-radius: 8px;
+}
+#battly-worlds[data-in-room] [data-tab='host']::before,
+#battly-worlds [data-status]::before {
+  display: inline-block;
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6ce4b5;
+  box-shadow: 0 0 0 4px #65e6ab15;
+}
+#battly-worlds [data-notice] {
+  padding: 10px var(--sky-gutter);
+  font-size: 13px;
+  color: #d0e6ff;
+  background: #183452;
+  max-height: 20%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
+}
+#battly-worlds .sky-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+#battly-worlds .sky-body > [role='tabpanel'] {
+  animation: worlds-section 0.18s ease-out;
+}
+#battly-worlds #bw-public {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 18px var(--sky-gutter) 16px;
+}
+#battly-worlds .sky-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 205px) minmax(0, 177px) 42px;
+  align-items: stretch;
+  gap: 10px;
+  flex: none;
+}
+#battly-worlds .sky-toolbar label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0;
+  flex-direction: row;
+}
+#battly-worlds .sky-toolbar :is(input, select, [data-refresh]) {
+  margin: 0;
+  width: 100%;
+  height: 42px;
+  padding: 0 14px;
+  min-height: 0;
+  background: #111e2f;
+  color: #e3efff;
+  border: 1px solid #31445d;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  appearance: none;
+}
+#battly-worlds .sky-toolbar input[type='search'] {
+  background: #0b1524;
+  padding-inline-start: 42px;
+  font-weight: 400;
+}
+#battly-worlds .sky-toolbar input::placeholder {
+  color: #9baec5;
+}
+#battly-worlds .sky-toolbar select {
+  padding-inline-end: 36px;
+  text-overflow: ellipsis;
+}
+#battly-worlds .sky-toolbar [data-room-sort] {
+  padding-inline-start: 40px;
+}
+#battly-worlds .sky-toolbar label svg {
+  position: absolute;
+  color: #a6c0dc;
+  inset-inline-start: 14px;
+  pointer-events: none;
+}
+#battly-worlds .sky-dropdown > svg:last-child {
+  width: 15px;
+  inset-inline: auto 14px;
+}
+#battly-worlds .sky-toolbar :is(input, select, [data-refresh]):hover {
+  border-color: #5c7899;
+}
+#battly-worlds .sky-toolbar :is(input, select):focus {
+  outline: 0;
+  border-color: var(--sky-blue);
+  box-shadow: 0 0 0 2px #69c9ff1a;
+}
+#battly-worlds .sky-toolbar [data-refresh]:hover {
+  background: #233b56;
+}
+#battly-worlds [aria-busy='true'] [data-refresh] svg {
+  animation: worlds-spin 1s linear infinite;
+}
+#battly-worlds .bw-public-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 2px 2px;
+  border: 0;
+  border-radius: 0;
+}
+#battly-worlds .bw-public-list:empty {
+  display: none;
+}
+#battly-worlds .bw-public-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1.26fr) minmax(0, 0.95fr) minmax(92px, 0.42fr) minmax(
+      104px,
+      auto
+    );
+  align-items: center;
+  column-gap: 16px;
+  row-gap: 5px;
+  background: var(--sky-row);
+  border: 1px solid var(--sky-line);
+  border-radius: 12px;
+  padding: 11px 15px;
+  flex: none;
+  min-height: 68px;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+#battly-worlds .bw-public-room:is(:hover, :focus-within),
+#battly-worlds .bw-invite:is(:hover, :focus-within) {
+  border-color: #3c6180;
+  background: #192a40;
+}
+#battly-worlds .bw-room-identity {
+  grid-template-columns: 42px minmax(0, 1fr);
+  column-gap: 14px;
+  row-gap: 3px;
+}
+#battly-worlds .bw-room-identity :is(.bw-host-face, .bw-host-face-fallback) {
+  width: 42px;
+  height: 42px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: #24354e;
+  color: var(--sky-blue);
+  font-size: 15px;
+  box-shadow: 0 2px 4px #050e1d55;
+}
+#battly-worlds .bw-room-identity strong span:not(.bw-host-face-fallback) {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f5f9ff;
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#battly-worlds .bw-room-identity small,
+#battly-worlds .bw-invite small {
+  font-size: 12px;
+  color: var(--sky-muted);
+  line-height: 1.4;
+}
+#battly-worlds .bw-room-version,
+#battly-worlds .bw-room-players {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0;
+  color: #ccdaea;
+  font-size: 12.5px;
+  font-weight: 500;
+  min-width: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#battly-worlds .bw-room-version img {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+  object-fit: contain;
+  flex: none;
+  border-radius: 4px;
+}
+#battly-worlds .bw-room-players {
+  white-space: normal;
+  gap: 7px;
+}
+#battly-worlds .bw-room-players svg {
+  color: #7ee5c2;
+  width: 17px;
+}
+#battly-worlds .bw-public-room button {
+  margin: 0;
+  min-height: 36px;
+  grid-row: auto;
+  grid-column: auto;
+  width: auto;
+  justify-self: stretch;
+}
+#battly-worlds .bw-pagination {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  margin: 0;
+}
+#battly-worlds [data-page] {
+  font-size: 13px;
+  color: #b1c8e1;
+}
+#battly-worlds [data-public-message]:empty {
+  display: none;
+}
+#battly-worlds .sky-no-matches,
+#battly-worlds [data-public-message]:not(:empty),
+#battly-worlds .bw-invite-empty {
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  border: 0;
+  background: transparent;
+  text-align: center;
+  padding: 24px 8px;
+  max-width: 50ch;
+  font-size: 15px;
+  color: #bfd0e4;
+  overflow-wrap: anywhere;
+}
+#battly-worlds #bw-public:has(.bw-public-room) [data-public-message]:not(:empty) {
+  padding: 0;
+  font-size: 13px;
+  margin: 0;
+}
+#battly-worlds #bw-public:not(:has(.bw-public-room)) [data-public-message]:not(:empty)::before {
+  content: '';
+  height: 92px;
+  width: 150px;
+  background: url('../assets/crash/unknown.svg') center / contain no-repeat;
+}

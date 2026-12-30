@@ -41,6 +41,13 @@ export interface MinecraftCrashMod {
 
 export interface MinecraftCrashIssue {
   readonly mods?: readonly MinecraftCrashMod[];
+  /** Local mod IDs only. Other participants can be involved without being at fault. */
+  readonly mixinConflict?: {
+    readonly failed: string;
+    readonly participants: readonly string[];
+    readonly target?: string;
+    readonly disable: readonly string[];
+  };
   readonly driver?: SodiumDriverFailure;
   readonly guidance?: {
     readonly file?: string;

@@ -10,6 +10,7 @@ const { EventEmitter } = require('node:events');
 const { configureDownloadRecovery } = require('../dist/main/minecraft/launch-download-retry');
 const { isMinecraftLaunchEvent } = require('../dist/shared/minecraft/launch-contract');
 const { launchDiagnostics } = require('../dist/main/minecraft/launch-diagnostics');
+const { optiFineStartupExit } = require('../dist/main/minecraft/local-crash-diagnostics');
 const { isMinecraftCrashReport } = require('../dist/shared/minecraft/crash-report-contract');
 
 const timeout =
@@ -30,7 +31,7 @@ async function fixture(t) {
     {},
   );
   const log = join(root, 'game.log');
-  const analyze = async (data, error, code = 1) => {
+  const analyze = async (data, error, code = 1, clientReady = false) => {
     await fs.writeFile(log, data);
     return service.analyze({
       gameDirectory: root,
@@ -38,11 +39,55 @@ async function fixture(t) {
       launchLogPath: log,
       instanceId: null,
       exit: error ? null : { code, signal: null },
+      clientReady,
       launchError: error,
     });
   };
   return { root, analyze };
 }
+
+const forgeJava =
+  '[main/INFO] ModLauncher 6.1.1 starting: java version 1.8.0_51 by Oracle Corporation';
+const optiFineInit =
+  '[main/INFO] [optifine.OptiFineTransformationService] OptiFineTransformationService.initialize';
+
+test('Windows exit 126 gives comparison steps only for a matching startup trace', () => {
+  const diagnostic = (content, code = 126, platform = 'win32') =>
+    optiFineStartupExit({ name: 'launch.jsonl', content }, code, platform);
+  const log = forgeJava + '\n' + optiFineInit;
+  const issue = diagnostic(log);
+  assert.equal(issue.id, 'optifine-windows-exit-126');
+  assert.equal(issue.confidence, 'medium');
+  assert.equal(issue.severity, 'warning');
+  assert.deepEqual(issue.repairs, []);
+  assert.match(issue.description, /Java 1\.8\.0_51/);
+  assert.match(issue.description, /sin OptiFine/);
+  assert.doesNotMatch(issue.description, /\.dll|controlador/i);
+  assert.equal(diagnostic(log, 126, 'linux'), null);
+  assert.equal(diagnostic(log + '\nSALIDA código=126', 1), null);
+  assert.equal(diagnostic(optiFineInit), null);
+  assert.equal(diagnostic(forgeJava + '\n[CHAT] ' + optiFineInit), null);
+  assert.equal(diagnostic(log + '\n[Render thread/INFO]: Loading textures'), null);
+  assert.equal(diagnostic(log + '\nUnexpected error after startup'), null);
+});
+
+test('exit 126 uses this launch only and yields to specific errors', async (t) => {
+  const { root, analyze } = await fixture(t);
+  const log = [{ message: forgeJava }, { message: optiFineInit }, { type: 'exit', code: 126 }]
+    .map((event) => JSON.stringify({ event }))
+    .join('\n');
+  const report = await analyze(log, undefined, 126);
+  assert.ok(isMinecraftCrashReport(report));
+  assert.deepEqual(ids(report), process.platform === 'win32' ? ['optifine-windows-exit-126'] : []);
+  assert.deepEqual(ids(await analyze(log, undefined, 126, true)), []);
+  assert.deepEqual(
+    ids(await analyze(log + '\njava.lang.UnsatisfiedLinkError: example.dll', undefined, 126)),
+    ['native-library'],
+  );
+  await fs.mkdir(join(root, 'logs'));
+  await fs.writeFile(join(root, 'logs', 'latest.log'), log);
+  assert.deepEqual(ids(await analyze('', undefined, 126)), []);
+});
 
 test('the Java command was prepared but spawn EPERM prevented startup', async (t) => {
   const { analyze } = await fixture(t);
@@ -151,6 +196,79 @@ test('Vulkan probe is advisory unless fatal, and ignored after OpenGL recovery',
     ids(await analyze(recovered + '[LWJGL] Failed to load a library. Possible solutions:')),
     [],
   );
+});
+
+test('invalid Vulkan devices are not missing drivers or a failed OpenGL fallback', async (t) => {
+  const { analyze } = await fixture(t);
+  const failure =
+    'ERROR: vkGetPhysicalDeviceProperties: Invalid physicalDevice [VUID-vkGetPhysicalDeviceProperties-physicalDevice-parameter]';
+  const report = await analyze(failure, undefined, 3221226505);
+  assert.deepEqual(ids(report), ['vulkan-device']);
+  assert.match(report.issues[0].description, /preferredGraphicsBackend:"opengl"/);
+  assert.deepEqual(ids(await analyze('[CHAT] ' + failure)), []);
+  assert.equal(await analyze(failure, undefined, 0), null);
+  assert.deepEqual(
+    ids(
+      await analyze(
+        failure + '\nUsing graphics backend OpenGL\njava.lang.OutOfMemoryError: Java heap space',
+      ),
+    ),
+    ['java-heap'],
+  );
+});
+
+test('a missing Java file or class is not a DNS error', async (t) => {
+  const { analyze } = await fixture(t);
+  assert.deepEqual(ids(await analyze('java.io.FileNotFoundException: config/data.json')), []);
+  assert.deepEqual(ids(await analyze('java.lang.ClassNotFoundException: game.Test')), [
+    'missing-class',
+  ]);
+  assert.deepEqual(ids(await analyze('getaddrinfo ENOTFOUND example.test')), ['dns-failure']);
+  const lib =
+    'Caused by: java.io.FileNotFoundException: [REDACTED_URL]\n\tat org.minimallycorrect.libloader.LibLoaderChained$Library.openStream(LibLoaderChained.java:208)';
+  assert.deepEqual(ids(await analyze(lib)), ['libloader-file-missing']);
+  assert.ok(
+    !ids(await analyze(lib.replace('openStream', 'different'))).includes('libloader-file-missing'),
+  );
+});
+
+test('explain the vanilla 1.8.9 display mode crash without blaming other OpenGL failures', async (t) => {
+  const { analyze } = await fixture(t);
+  const crash = [
+    "[04:08:58] [Client thread/ERROR]: Couldn't toggle fullscreen",
+    'org.lwjgl.LWJGLException: Failed to set display mode (-2).',
+    '\tat ave.am(SourceFile:486) [1.8.9.jar:?]',
+    '[04:08:59] [Client thread/FATAL]: Unreported exception thrown!',
+    'java.lang.RuntimeException: No OpenGL context found in the current thread.',
+  ].join('\r\n');
+  assert.deepEqual(ids(await analyze(crash)), ['legacy-fullscreen']);
+  assert.deepEqual(ids(await analyze(crash.replace('1.8.9.jar', 'other.jar'))), []);
+  assert.deepEqual(ids(await analyze(crash.replace("Couldn't", "[CHAT] Couldn't"))), []);
+});
+
+test('distinguish Kotlin provider duplicates from repeated logs of the same version', async (t) => {
+  const { analyze } = await fixture(t);
+  const error =
+    'Caused by: java.lang.UnsupportedClassVersionError: thedarkcolour/kotlinforforge/KotlinLanguageProvider has been compiled by a more recent version of the Java Runtime (class file version 65.0)';
+  const discovered = (version) =>
+    'Found mod file kotlinforforge-' + version + '-all.jar of type LIBRARY\n';
+  const report = await analyze(discovered('5.13.0') + discovered('6.5.0') + error);
+  assert.deepEqual(ids(report), ['wrong-java']);
+  assert.match(report.issues[0].description, /una sola/);
+  assert.match(
+    (await analyze(discovered('6.5.0').repeat(2) + error)).issues[0].description,
+    /Java 21/,
+  );
+});
+
+test('missing Friends and Foes registry entry does not suggest removing world content', async (t) => {
+  const { analyze } = await fixture(t);
+  const log =
+    'java.lang.NullPointerException: Registry Object not present: friendsandfoes:wildfire_crown';
+  const report = await analyze(log);
+  assert.deepEqual(ids(report), ['friendsandfoes-crown']);
+  assert.deepEqual(report.issues[0].repairs, []);
+  assert.deepEqual(ids(await analyze('[CHAT] ' + log)), []);
 });
 
 test('environment memory limit is actionable only with an associated heap error', async (t) => {

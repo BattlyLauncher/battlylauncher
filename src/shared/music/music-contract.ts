@@ -69,6 +69,7 @@ export function normalizeMusicQuality(value: unknown): MusicQuality {
 export type MusicControlAction = 'next' | 'play-pause' | 'previous';
 
 export interface MusicPlaybackState {
+  readonly trackId?: string;
   readonly overlay?: MusicOverlayPlayback;
   readonly artist: string;
   readonly currentTime?: number;
@@ -125,6 +126,7 @@ export function normalizeMusicPlaybackState(value: unknown): MusicPlaybackState 
     }
   }
   return {
+    ...(typeof source.trackId==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(source.trackId)?{trackId:source.trackId}:{}),
     ...(source.overlay !== undefined
       ? { overlay: normalizeMusicOverlayPlayback(source.overlay) }
       : {}),

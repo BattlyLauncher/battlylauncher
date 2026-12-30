@@ -1,3 +1,4 @@
+import type { GameHostEvent } from '../shared/social/play-overlay';
 import type { AdSlot, BattlyAd } from '../shared/battly-ads';
 import type { SupportMirrorCommand, SupportLauncherSnapshot } from '../shared/social/support-launcher';
 import { createIpcInvoker } from '../shared/ipc-errors';
@@ -19,6 +20,9 @@ import type {
   CosmeticsApi,
   EmoteCatalog,
   EmoteState,
+  Pet,
+  PetCatalog,
+  PetPurchase,
 } from '../shared/skins/cosmetics';
 import type { UpdateAction, UpdateSettings, UpdateSnapshot } from '../shared/updates';
 import type { ServerSoftwareAvailability } from '../shared/servers/server-contract';
@@ -230,6 +234,12 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
     invokeDesktop('storage:renderer-set', key, value) as Promise<void>,
   trackAnalyticsPanel: (panel: string) =>
     invokeDesktop(desktopChannels.analyticsPanel, panel) as Promise<void>,
+  onPlayHost: (listener: (value: GameHostEvent) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, value: GameHostEvent) => listener(value);
+    ipcRenderer.on('play:host', handler);
+    return () => ipcRenderer.removeListener('play:host', handler);
+  },
+  mutedVoiceWarning: () => invokeDesktop('play:muted-warning') as Promise<void>,
   onWorldsEvent: (listener: (event: WorldsEvent) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, value: WorldsEvent): void =>
       listener(value);
@@ -733,6 +743,10 @@ const desktopApi: BattlyDesktopApi = Object.freeze({
       invokeDesktop(desktopChannels.cosmeticsEquip, equipped) as Promise<CosmeticLibrary>,
     checkout: (packId, priceCents) =>
       invokeDesktop(desktopChannels.cosmeticsCheckout, packId, priceCents) as Promise<void>,
+    pets: () => invokeDesktop(desktopChannels.pets) as Promise<PetCatalog>,
+    purchasePet: (kind, price, confirm) =>
+      invokeDesktop(desktopChannels.purchasePet, kind, price, confirm) as Promise<PetPurchase>,
+    equipPet: (pet) => invokeDesktop(desktopChannels.equipPet, pet) as Promise<Pet | null>,
     emotes: () => invokeDesktop(desktopChannels.emotes) as Promise<EmoteCatalog>,
     purchaseEmote: (id, price) =>
       invokeDesktop(desktopChannels.purchaseEmote, id, price) as Promise<EmoteCatalog>,

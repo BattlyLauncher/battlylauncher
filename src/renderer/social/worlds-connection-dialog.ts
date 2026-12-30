@@ -3,10 +3,10 @@ import type {
   WorldsFilePreview,
   WorldsSnapshot,
 } from '../../shared/social/battly-worlds-contract';
-import type { InstalledPlayVersion } from '../../shared/minecraft/play-version-contract';
 import { parseWorldsVersion } from '../../shared/social/worlds-version';
 import type { MinecraftLaunchEvent } from '../../shared/minecraft/launch-contract';
 import { worldsIcon } from './worlds-icons';
+import { mountFileWarning } from './worlds-file-warning';
 import logo from '../assets/icon.png?url';
 import type { InstanceSummary } from '../../shared/minecraft/instance';
 import { translateUiText } from '../i18n/dialog-text';
@@ -16,12 +16,19 @@ import { userErrorMessage } from '../ui/user-error';
 
 type ManualFile = Extract<WorldsEvent, { type: 'content-manual' }>;
 
-const fileSize = (bytes: number) =>
-  bytes < 1024 ** 2 ? Math.ceil(bytes / 1024) + ' KB' : (bytes / 1024 ** 2).toFixed(1) + ' MB';
+function fileSize(bytes: number): string {
+  if (bytes >= 1024 ** 3) {
+    return (bytes / 1024 ** 3).toFixed(2) + ' GB';
+  }
+  return bytes < 1024 ** 2
+    ? Math.ceil(bytes / 1024) + ' KB'
+    : (bytes / 1024 ** 2).toFixed(1) + ' MB';
+}
 
 export function mountWorldsConnectionDialog(
   launch: (version: string, instanceId?: string | null) => void,
   leave: () => void,
+  retry: (room: string) => void,
 ) {
   const dialog = document.createElement('dialog');
   dialog.className = 'bw-connection-dialog';
@@ -165,14 +172,36 @@ export function mountWorldsConnectionDialog(
         role="alert"
         hidden
       ></p>
-      <button
-        type="button"
-        class="bw-secondary"
-        data-diagnostic
+      <div
+        class="bw-incident"
         hidden
       >
-        Copiar diagnóstico
-      </button>
+        <div
+          data-reference
+          hidden
+        >
+          <span data-reference-label>Referencia para soporte</span>
+          <code data-reference-value translate="no"></code>
+        </div>
+        <div class="bw-incident-actions">
+          <button
+            type="button"
+            class="bw-secondary"
+            data-diagnostic
+            hidden
+          >
+            Copiar diagnóstico
+          </button>
+          <button
+            type="button"
+            class="bw-primary"
+            data-retry-room
+            hidden
+          >
+            Reintentar ahora
+          </button>
+        </div>
+      </div>
       <div
         data-instance-choice
         hidden
@@ -210,6 +239,7 @@ export function mountWorldsConnectionDialog(
   document.body.append(dialog);
   const el = <T extends HTMLElement = HTMLElement>(selector: string) =>
     dialog.querySelector<T>(selector)!;
+  const fileWarning = mountFileWarning(el('[data-detail]'));
   let snapshot: WorldsSnapshot | undefined;
   let code = '',
     launched = false,
@@ -345,11 +375,32 @@ export function mountWorldsConnectionDialog(
     }
   };
   const diagnostic = el<HTMLButtonElement>('[data-diagnostic]');
+  const retryRoom = el<HTMLButtonElement>('[data-retry-room]');
+  const reportActions = (show: boolean, canRetry = false) => {
+    el('.bw-incident').hidden = !show;
+    diagnostic.hidden = !show;
+    el('[data-reference]').hidden = !snapshot?.diagnosticReference;
+    el('[data-reference-label]').textContent =
+      snapshot?.diagnosticDelivery === 'local'
+        ? 'Diagnóstico local'
+        : snapshot?.diagnosticDelivery === 'sending'
+          ? 'Enviando diagnóstico…'
+          : 'Referencia para soporte';
+    el('[data-reference-value]').textContent = snapshot?.diagnosticReference ?? '';
+    retryRoom.hidden = !canRetry || !/^[A-Z0-9]{6}$/.test(code);
+  };
+  retryRoom.onclick = () => {
+    if (!retryRoom.hidden && snapshot?.state === 'error') {
+      retry(code);
+    }
+  };
   diagnostic.onclick = async () => {
     diagnostic.disabled = true;
     try {
       const report = await window.battly.worldsDiagnostics('report');
-      await window.battly.writeClipboardText(report);
+      if (!(await window.battly.writeClipboardText(report))) {
+        throw new Error();
+      }
       diagnostic.textContent = 'Diagnóstico copiado.';
     } catch {
       diagnostic.textContent = 'No se pudo copiar. Reintentar';
@@ -358,7 +409,7 @@ export function mountWorldsConnectionDialog(
     }
   };
   const dismiss = () => {
-    if (snapshot?.sharedContentId && receivingProgress && !minecraftReady) {
+    if ((snapshot?.sharedContentId && receivingProgress && !minecraftReady) || snapshot?.retry) {
       leave();
     }
     close();
@@ -384,7 +435,8 @@ export function mountWorldsConnectionDialog(
     }
   };
   function open(room: string) {
-    if (code !== room || !dialog.open) {
+    if (code !== room || !dialog.open || snapshot?.state === 'error') {
+      fileWarning();
       clearManual();
       code = room;
       launched = false;
@@ -401,7 +453,7 @@ export function mountWorldsConnectionDialog(
       clearTimeout(completionTimer);
       el('[data-game-progress]').hidden = true;
       el('[data-error]').hidden = true;
-      diagnostic.hidden = true;
+      reportActions(false);
       diagnostic.textContent = 'Copiar diagnóstico';
       dialog.dataset.state = 'connecting';
       updateRoute();
@@ -460,6 +512,7 @@ export function mountWorldsConnectionDialog(
         ),
       );
       if (error) {
+        reportActions(true);
         instanceSelect.value = '';
         el('[data-error]').textContent = error;
         el('[data-error]').hidden = false;
@@ -474,7 +527,10 @@ export function mountWorldsConnectionDialog(
         : 'Si el mundo usa mods, elige la instancia con el mismo modpack que el anfitrión.';
       el('[data-instance-choice]').hidden = false;
       el<HTMLButtonElement>('[data-leave]').disabled = false;
-      instanceSelect.focus();
+      instanceSelect.focus({ preventScroll: !!snapshot?.omittedFileCount && !error });
+      if (snapshot?.omittedFileCount && !error) {
+        el('.bw-connection-content').scrollTop = 0;
+      }
     },
     preparingContent(completed?: number, total?: number) {
       this.preparing();
@@ -516,6 +572,7 @@ export function mountWorldsConnectionDialog(
       el<HTMLButtonElement>('[data-leave]').disabled = false;
       el('[data-leave]').textContent = 'Cerrar';
       dialog.dataset.state = 'error';
+      reportActions(true);
       el('[data-title]').textContent = 'No se pudo completar la conexión';
       el('[data-error]').textContent = message;
       el('[data-error]').hidden = false;
@@ -581,7 +638,7 @@ export function mountWorldsConnectionDialog(
         this.fail('No se pudo iniciar Minecraft');
       }
     },
-    update(next: WorldsSnapshot, _installed: readonly InstalledPlayVersion[], busy: boolean) {
+    update(next: WorldsSnapshot, busy: boolean) {
       const sameConnection =
         next.code === snapshot?.code &&
         next.username === snapshot?.username &&
@@ -589,10 +646,21 @@ export function mountWorldsConnectionDialog(
         next.version === snapshot?.version &&
         next.sharedContentId === snapshot?.sharedContentId;
       snapshot = next;
-      if (!dialog.open || failedLocally) {
+      if (!dialog.open) {
+        return;
+      }
+      if (failedLocally) {
+        reportActions(true);
+        return;
+      }
+      if (busy && next.state === 'error' && !next.retry) {
+        reportActions(false);
+        el('[data-title]').textContent = 'Conectando con el mundo…';
+        el('[data-detail]').textContent = 'Consultando la sala…';
         return;
       }
       const ready = next.state === 'joined' && !!next.address;
+      fileWarning(ready ? next : undefined);
       const failed = next.state === 'error';
       if (waitingFor && (!ready || !sameConnection)) {
         clearManual();
@@ -611,7 +679,7 @@ export function mountWorldsConnectionDialog(
         next.serviceReady === true || ['connecting', 'joined', 'hosting'].includes(next.state);
       hostReady = ready;
       deviceFailed = failed && !!next.deviceFailed;
-      diagnostic.hidden = !deviceFailed;
+      reportActions(failed || (choosingInstance && !!next.diagnosticReference), failed && !busy);
       networkFailed = failed;
       updateRoute();
       if (choosingInstance && ready && sameConnection) {
@@ -627,7 +695,7 @@ export function mountWorldsConnectionDialog(
         parseWorldsVersion(next.version)?.label ||
         next.version ||
         'Identificando la versión de Minecraft…';
-      el<HTMLButtonElement>('[data-leave]').disabled = busy && !receivingProgress;
+      el<HTMLButtonElement>('[data-leave]').disabled = busy && !receivingProgress && !next.retry;
       el('[data-leave]').textContent = failed ? 'Cerrar' : 'Cancelar conexión';
       if (next.state === 'idle' && !busy) {
         close();
@@ -643,7 +711,13 @@ export function mountWorldsConnectionDialog(
         : 'Conectando con el mundo…';
       el('[data-detail]').textContent = failed
         ? next.message
-        : 'Estableciendo la conexión con el anfitrión.';
+        : next.retry
+          ? translateUiText(next.message) +
+            ' · ' +
+            translateUiText('Intento') +
+            ' ' +
+            (next.retry.attempt + 1)
+          : 'Estableciendo la conexión con el anfitrión.';
       if (ready && !busy && !launched) {
         launched = true;
         this.preparing();

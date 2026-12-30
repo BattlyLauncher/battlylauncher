@@ -345,7 +345,11 @@ export class InstanceStore {
       await populate?.(staging);
       await rename(staging, target);
     } catch (error) {
-      await rm(staging, { recursive: true, force: true });
+      // Windows can briefly retain directory entries after a cancelled download.
+      // A cleanup error must not hide the reason the installation failed.
+      await rm(staging, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(
+        () => undefined,
+      );
       throw error;
     }
     return { id, ...draft };

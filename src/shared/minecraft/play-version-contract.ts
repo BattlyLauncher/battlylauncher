@@ -1,5 +1,5 @@
 import { normalizeDirectConnectServer, type MinecraftDirectConnectServer } from './launch-contract';
-import { horizonMinecraftVersion } from './horizon';
+import { horizonVersions } from './horizon';
 export interface LauncherVersionEntry {
   readonly folderName: string | null;
   readonly name: string;
@@ -104,7 +104,7 @@ export function normalizePlayVersionLaunchRequest(value: unknown): PlayVersionLa
   }
   if (
     loader === 'horizon' &&
-    (version !== horizonMinecraftVersion ||
+    (!horizonVersions.includes(version) ||
       custom ||
       installedVersionId ||
       instanceId ||

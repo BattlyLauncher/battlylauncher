@@ -20,7 +20,11 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { promisify } from 'node:util';
 import AdmZip from 'adm-zip';
 import * as tar from 'tar';
-import { horizonArchive, horizonMinecraftVersion } from '../../shared/minecraft/horizon';
+import {
+  horizonArchive,
+  horizonMinecraftVersion,
+  horizonVersions,
+} from '../../shared/minecraft/horizon';
 import type { MinecraftLaunchWindow } from '../../shared/minecraft/launch-contract';
 import type { MinecraftLaunchEventSink } from './launcher-adapter';
 import { systemArchitecture } from '../settings/system-architecture';
@@ -45,7 +49,6 @@ const releaseKey = createPublicKey({
   format: 'der',
   type: 'spki',
 });
-const manifestUrl = 'https://piston-meta.mojang.com/mc/game/version_manifest_v2.json';
 const playerName = /^[A-Za-z0-9_]{1,16}$/;
 
 interface RemoteFile {
@@ -154,9 +157,9 @@ async function digest(path: string, algorithm: 'sha1' | 'sha256'): Promise<strin
   return hash.digest('hex');
 }
 
-async function response(url: string, signal: AbortSignal, timeout = 120_000): Promise<Response> {
+async function response(url: string, signal: AbortSignal, timeout?: number): Promise<Response> {
   const result = await fetch(url, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(timeout)]),
+    signal: timeout ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : signal,
   });
   if (!result.ok || !result.body) {
     await result.body?.cancel().catch(() => undefined);
@@ -199,25 +202,39 @@ async function download(
   progress?: (size: number) => void,
 ): Promise<void> {
   const algorithm = expected.length === 40 ? 'sha1' : 'sha256';
-  const reply = await response(url, signal);
   const hash = createHash(algorithm);
+  // Large archives can take several minutes. Only time out a stalled transfer.
+  const idle = new AbortController();
+  const transfer = AbortSignal.any([signal, idle.signal]);
+  const timer = setTimeout(() => {
+    idle.abort(new Error('Horizon lleva dos minutos sin recibir datos. Vuelve a intentarlo.'));
+  }, 120_000);
   let size = 0;
-  await pipeline(
-    Readable.fromWeb(reply.body! as NodeReadableStream),
-    new Transform({
-      transform(chunk: Buffer, _encoding, done) {
-        size += chunk.length;
-        if (size > max) {
-          return done(new Error('La descarga de Horizon supera el tamaño esperado.'));
-        }
-        hash.update(chunk);
-        progress?.(size);
-        done(null, chunk);
-      },
-    }),
-    createWriteStream(target, { flags: 'wx' }),
-    { signal },
-  );
+  try {
+    const reply = await response(url, transfer);
+    await pipeline(
+      Readable.fromWeb(reply.body! as NodeReadableStream),
+      new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+          timer.refresh();
+          size += chunk.length;
+          if (size > max) {
+            return done(new Error('La descarga de Horizon supera el tamaño esperado.'));
+          }
+          hash.update(chunk);
+          progress?.(size);
+          done(null, chunk);
+        },
+      }),
+      createWriteStream(target, { flags: 'wx' }),
+      { signal: transfer },
+    );
+  } catch (error) {
+    transfer.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   if (hash.digest('hex') !== expected) {
     throw new Error('La descarga de Horizon no coincide con su suma de verificación.');
   }
@@ -284,9 +301,15 @@ export const horizonGameDirectory = (root: string) => join(root, 'horizon', 'gam
 const activeRoot = (root: string) =>
   join(root, 'horizon', 'installed', `${process.platform}-${systemArchitecture()}`);
 
-export async function installedHorizon(root: string): Promise<string | null> {
+export async function installedHorizon(
+  root: string,
+  version = horizonMinecraftVersion,
+): Promise<string | null> {
+  if (!horizonVersions.includes(version)) {
+    return null;
+  }
   try {
-    const tag = (await readFile(join(activeRoot(root), '26.3'), 'utf8')).trim();
+    const tag = (await readFile(join(activeRoot(root), version), 'utf8')).trim();
     if (!/^nightly-\d{4}-\d{2}-\d{2}-[a-f\d]{7,12}$/.test(tag)) {
       return null;
     }
@@ -301,6 +324,15 @@ interface HorizonRelease {
   tag_name?: string;
   name?: string;
   assets?: { name: string; size: number }[];
+}
+
+class MissingHorizonBuild extends Error {}
+
+async function discardStage(stage: string): Promise<void> {
+  // Windows can briefly retain handles after inspection. Cleanup must not mask a launch error.
+  await rm(stage, { recursive: true, force: true, maxRetries: 6, retryDelay: 150 }).catch(
+    () => undefined,
+  );
 }
 
 async function fetchBuild(
@@ -325,7 +357,9 @@ async function fetchBuild(
     asset.size < 1 ||
     asset.size > 512 * 1024 ** 2
   ) {
-    throw new Error('No se encontró una compilación de Horizon para esta plataforma.');
+    throw new MissingHorizonBuild(
+      'No se encontró una compilación de Horizon para esta plataforma.',
+    );
   }
   const tag = `nightly-${build[1]}-${build[2]}`;
   const folder = join(activeRoot(root), tag);
@@ -333,10 +367,10 @@ async function fetchBuild(
     return { folder, tag };
   }
   const [sums, signatures] = await Promise.all([
-    response(`${source.assets}/SHA256SUMS`, signal).then(async (file) =>
+    response(`${source.assets}/SHA256SUMS`, signal, 120_000).then(async (file) =>
       Buffer.from(await file.arrayBuffer()),
     ),
-    response(`${source.assets}/SHA256SUMS.v2.sig`, signal).then((file) => file.text()),
+    response(`${source.assets}/SHA256SUMS.v2.sig`, signal, 120_000).then((file) => file.text()),
   ]);
   const hash = verifyHorizonRelease(tag, sums, signatures, archive);
   const file = join(stage, archive);
@@ -363,11 +397,19 @@ async function installBuild(root: string, emit: MinecraftLaunchEventSink, signal
       folder: destination,
       tag,
       file,
-    } = await fetchBuild(root, stage, archive, githubRelease, emit, signal).catch(async () => {
-      signal.throwIfAborted();
-      await rm(join(stage, archive), { force: true });
-      return fetchBuild(root, stage, archive, mirrorRelease, emit, signal);
-    });
+    } = await fetchBuild(root, stage, archive, githubRelease, emit, signal).catch(
+      async (original: unknown) => {
+        signal.throwIfAborted();
+        await rm(join(stage, archive), { force: true });
+        try {
+          return await fetchBuild(root, stage, archive, mirrorRelease, emit, signal);
+        } catch (error) {
+          signal.throwIfAborted();
+          // The mirror sometimes lists only Horizon Launcher, even when GitHub has the game.
+          throw error instanceof MissingHorizonBuild ? original : error;
+        }
+      },
+    );
     if (!file) {
       await inspectBuild(destination, signal);
       return { folder: destination, tag };
@@ -384,7 +426,7 @@ async function installBuild(root: string, emit: MinecraftLaunchEventSink, signal
     });
     return { folder: destination, tag };
   } finally {
-    await rm(stage, { recursive: true, force: true });
+    await discardStage(stage);
   }
 }
 
@@ -410,7 +452,7 @@ async function inspectBuild(folder: string, signal: AbortSignal): Promise<void> 
     }
     return api;
   };
-  const [prepare] = await Promise.all([
+  const [prepare, client] = await Promise.allSettled([
     inspect('horizon-prepare', [
       '--check',
       '--output',
@@ -435,7 +477,18 @@ async function inspectBuild(folder: string, signal: AbortSignal): Promise<void> 
       '--quickPlayMultiplayer',
     ]),
   ]);
-  if (prepare.minecraft !== horizonMinecraftVersion || prepare.java_major !== 25) {
+  // Wait for both processes to release the staging directory, even if one of them failed.
+  if (prepare.status === 'rejected') {
+    throw prepare.reason;
+  }
+  if (client.status === 'rejected') {
+    throw client.reason;
+  }
+  if (
+    prepare.value.minecraft !== horizonMinecraftVersion ||
+    (client.value.minecraft !== undefined && client.value.minecraft !== horizonMinecraftVersion) ||
+    prepare.value.java_major !== 25
+  ) {
     throw new Error('Esta compilación de Horizon requiere otra versión de Minecraft o Java.');
   }
 }
@@ -476,24 +529,36 @@ async function verifiedFile(
     }
     await rename(pending, target);
   } finally {
-    await rm(stage, { recursive: true, force: true });
+    await discardStage(stage);
   }
 }
 
 async function prepareMinecraft(
   root: string,
-  working: string,
+  folder: string,
+  version: string,
   emit: MinecraftLaunchEventSink,
   signal: AbortSignal,
 ) {
-  const version = horizonMinecraftVersion;
-  const { versions } = (await (await response(manifestUrl, signal)).json()) as {
-    versions: (RemoteFile & { id: string })[];
+  // Mojang republishes version JSONs under the same game version. Horizon checks the
+  // exact manifest from its signed archive, even when both jars are unchanged.
+  const { minecraft } = JSON.parse(await readFile(join(folder, 'research-lock.json'), 'utf8')) as {
+    minecraft?: { version: string; manifest_sha1: string; java_major: number };
   };
-  const selected = versions.find(({ id }) => id === version);
-  if (!selected) {
-    throw new Error('Minecraft 26.3 no está disponible en el catálogo oficial.');
+  if (
+    minecraft?.version !== version ||
+    minecraft.java_major !== 25 ||
+    typeof minecraft.manifest_sha1 !== 'string' ||
+    !/^[a-f\d]{40}$/.test(minecraft.manifest_sha1)
+  ) {
+    throw new Error('Manifiesto de Minecraft no válido.');
   }
+  const sha1 = minecraft.manifest_sha1;
+  const selected = {
+    sha1,
+    url: `https://piston-meta.mojang.com/v1/packages/${sha1}/${version}.json`,
+  };
+  const working = join(root, 'horizon', 'minecraft');
   const meta = ['piston-meta.mojang.com', 'launchermeta.mojang.com'];
   const data = ['piston-data.mojang.com', 'launcher.mojang.com'];
   const versionPath = join(working, `${version}.json`);
@@ -564,7 +629,7 @@ async function prepareMinecraft(
       const { file, dest, hosts, cached } = work[next++];
       await verifiedFile(file, dest, signal, hosts, cached);
       if (++done % 25 === 0 || done === work.length) {
-        progress(emit, 'Minecraft 26.3', done, work.length, 'files');
+        progress(emit, `Minecraft ${version}`, done, work.length, 'files');
       }
     }
   });
@@ -590,8 +655,14 @@ export async function prepareHorizon(
   javaHome: () => Promise<string>,
   emit: MinecraftLaunchEventSink,
   signal: AbortSignal,
+  version = horizonMinecraftVersion,
 ): Promise<string> {
-  const installed = await installedHorizon(root);
+  const installed = await installedHorizon(root, version);
+  if (!installed && version !== horizonMinecraftVersion) {
+    throw new Error(
+      `No se encontró la instalación anterior de Horizon. Descarga Horizon ${horizonMinecraftVersion} para jugar.`,
+    );
+  }
   await mkdir(activeRoot(root), { recursive: true });
   emit({ type: 'phase', phase: 'files-check' });
   const build = installed
@@ -616,7 +687,8 @@ export async function prepareHorizon(
     emit({ type: 'phase', phase: 'preparing' });
     const { server, client, versionPath, libraries, assets } = await prepareMinecraft(
       root,
-      join(root, 'horizon', 'minecraft'),
+      folder,
+      version,
       emit,
       signal,
     );
@@ -670,14 +742,14 @@ export async function prepareHorizon(
     }
   }
   signal.throwIfAborted();
-  const pointer = join(activeRoot(root), horizonMinecraftVersion);
+  const pointer = join(activeRoot(root), version);
   const stage = await mkdtemp(join(activeRoot(root), '.activate-'));
   try {
     const pending = join(stage, 'version');
     await writeFile(pending, tag);
     await rename(pending, pointer);
   } finally {
-    await rm(stage, { recursive: true, force: true });
+    await discardStage(stage);
   }
   return folder;
 }

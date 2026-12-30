@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { PrivacySettings } from '../../shared/settings/settings-contract';
 import { sanitizeDiagnosticValue } from './redaction';
+import { DiagnosticReports } from './diagnostic-reports';
 
 export interface AnalyticsContext {
   privacy: PrivacySettings;
   identity: { userId: string; token: string } | null;
   metadata: Record<string, unknown>;
+  /** Local account marker. A name match alone never authorizes detailed reports. */
+  diagnosticSubject?: string | null;
 }
 interface QueuedEvent {
   eventId: string;
@@ -53,7 +56,7 @@ const fields = new Set([
   'safeMode',
 ]);
 
-/** Only a fixed category leaves the process; raw messages, URLs and tokens stay local. */
+/** Ordinary metrics only receive a fixed category, independently of diagnostics consent. */
 export function analyticsErrorCategory(error: unknown): string {
   const object = error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
   const value = [
@@ -98,7 +101,7 @@ export function analyticsErrorCategory(error: unknown): string {
   ) {
     return 'authentication';
   }
-  if (/fetch|network|ECONN|ENOTFOUND|ETIMEDOUT|timeout|timed out|\b50[0234]\b/i.test(value)) {
+  if (/fetch|network|ECONN|\bENOTFOUND\b|ETIMEDOUT|timeout|timed out|\b50[0234]\b/i.test(value)) {
     return 'network';
   }
   if (/checksum|hash mismatch|integrity/i.test(value)) {
@@ -162,6 +165,9 @@ export class LauncherAnalytics {
   #operations = new Map<string, { at: number; pending?: QueuedEvent }>();
   #logWindowAt = 0;
   #logWindowCount = 0;
+  readonly diagnostics = new DiagnosticReports((body, signal) =>
+    this.#post('/diagnostics', body, this.#context!, signal),
+  );
   constructor(private readonly request: typeof fetch = fetch) {}
 
   configure(context: AnalyticsContext): void {
@@ -172,6 +178,7 @@ export class LauncherAnalytics {
       this.#context?.identity?.userId !== context.identity?.userId ||
       this.#context?.privacy.telemetryEnabled !== context.privacy.telemetryEnabled;
     this.#context = context;
+    this.diagnostics.configure(context);
     if (!changed && logsChanged) {
       this.#generation++;
       this.#abort.abort();
@@ -337,6 +344,7 @@ export class LauncherAnalytics {
     path: string,
     body: unknown,
     context: AnalyticsContext,
+    signal: AbortSignal = this.#abort.signal,
   ): Promise<Record<string, unknown>> {
     const response = await this.request(`https://api.battlylauncher.com/api/analytics${path}`, {
       method: 'POST',
@@ -346,7 +354,7 @@ export class LauncherAnalytics {
         Authorization: `Bearer ${context.identity!.token}`,
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(8000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
     });
     if (!response.ok) {
       throw Object.assign(new Error('Analytics request failed'), {
@@ -474,6 +482,7 @@ export class LauncherAnalytics {
       }
       this.#failures = 0;
       this.#retryAt = 0;
+      void this.diagnostics.flush();
     } catch (error) {
       if (!current()) {
         return;
@@ -481,6 +490,7 @@ export class LauncherAnalytics {
       const status = (error as { status?: number }).status;
       if (status === 401 || status === 403) {
         this.#blocked = true;
+        this.diagnostics.reset();
         this.#queue = [];
         this.#logs = [];
       } else {
@@ -505,6 +515,7 @@ export class LauncherAnalytics {
     }
   }
   async close(): Promise<void> {
+    this.diagnostics.reset();
     if (this.#timer) {
       clearInterval(this.#timer);
     }

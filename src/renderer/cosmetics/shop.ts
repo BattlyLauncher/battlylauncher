@@ -7,7 +7,9 @@ import type {
   CosmeticSlot,
 } from '../../shared/skins/cosmetics';
 import { uiLocale } from '../i18n/locale';
-import { cosmeticCopy, type CosmeticCopy } from './locales/copy';
+import { cosmeticCopy, cosmeticLanguage, type CosmeticCopy } from './locales/copy';
+import { petPanel } from './pets';
+import { petCopy } from './locales/pets';
 import { cosmeticName } from './locales/names';
 import { button, coin, el, icon, itemArt, pressed, slots, symbols, thumbnail } from './parts';
 import { CosmeticViewer } from './voxel';
@@ -18,7 +20,7 @@ import { walletCopy } from './locales/wallet';
 import { coinHistory } from './history';
 import { cosmeticFavorites } from './favorites';
 
-type Page = 'shop' | 'inventory' | 'wallet' | 'history' | 'emotes';
+type Page = 'shop' | 'inventory' | 'wallet' | 'history' | 'emotes' | 'pets';
 const featured = [
   'aurora',
   'cat',
@@ -49,6 +51,7 @@ const failures: Record<string, keyof CosmeticCopy> = {
   CHECKOUT_EXPIRED: 'unavailable',
   CHECKOUT_UNAVAILABLE: 'unavailable',
   RATE_LIMITED: 'rate',
+  RATE_LIMIT: 'rate',
 };
 
 function normalize(text: string, locale: string) {
@@ -57,7 +60,7 @@ function normalize(text: string, locale: string) {
 
 export function openShop(account?: AccountSummary): HTMLDialogElement {
   const api = window.battly.cosmetics;
-  const locale = uiLocale();
+  const locale = cosmeticLanguage(document.documentElement.lang || uiLocale());
   const t = cosmeticCopy(locale);
   const w = walletCopy(locale);
   const favorites = account?.uuid ? cosmeticFavorites(account.uuid) : undefined;
@@ -101,7 +104,8 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
     () => switchPage('emotes'),
     'person-running',
   );
-  tabs.append(shop, emoteTab, inventory);
+  const petTab = button('pet-tab', petCopy(locale).title, () => switchPage('pets'), 'paw');
+  tabs.append(shop, emoteTab, petTab, inventory);
   const wallet = button('cos-wallet', t.wallet, () => switchPage('wallet'));
   wallet.title = t.getCoins;
   const history = button(
@@ -115,7 +119,15 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
   const refresh = button(
     'cos-square cos-refresh',
     t.refresh,
-    () => (page === 'emotes' ? emotes.refresh() : void reload(true)),
+    () => {
+      if (page === 'pets') {
+        void pets.refresh();
+      } else if (page === 'emotes') {
+        void emotes.refresh();
+      } else {
+        void reload(true);
+      }
+    },
     'arrows-rotate',
     true,
   );
@@ -215,7 +227,7 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
   main.append(fitting, browse, packs);
   dialog.append(header, banner, main, confirmation);
   document.body.append(dialog);
-  const emotes = emotePanel({
+  const panelOptions = {
     locale,
     signedIn: !!account,
     dialog,
@@ -223,7 +235,7 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
     stage,
     main,
     viewer: () => viewer,
-    balance: (coins) => {
+    balance: (coins: number) => {
       if (library) {
         library = { ...library, coins };
       }
@@ -231,7 +243,9 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
     },
     wallet: () => switchPage('wallet'),
     lock,
-  });
+  };
+  const emotes = emotePanel(panelOptions);
+  const pets = petPanel({ ...panelOptions, confirmation });
 
   function tell(message = '', retry = false, autoHide = false): void {
     window.clearTimeout(messageTimer);
@@ -300,8 +314,9 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
       packs.replaceChildren();
       packs.scrollTop = 0;
     }
-    if (page === 'emotes') {
+    if (page === 'emotes' || page === 'pets') {
       emotes.close();
+      pets.close();
       fitting.dataset.zoom = selected?.slot ?? 'full';
       viewer?.focus(selected?.slot ?? null);
     }
@@ -334,16 +349,22 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
     history.hidden = !account || !catalog?.historyEnabled;
     history.disabled = busy || !library;
     pressed(emoteTab, page === 'emotes');
+    pressed(petTab, page === 'pets');
     updateWallet(library?.coins);
     packs.hidden = page !== 'wallet' && page !== 'history';
     fitting.hidden = !packs.hidden;
-    browse.hidden = !packs.hidden || page === 'emotes';
-    gear.hidden = details.hidden = zoomOut.hidden = page === 'emotes';
-    if (page === 'emotes') {
-      fitting.dataset.zoom = 'emote';
+    const special = page === 'emotes' || page === 'pets';
+    browse.hidden = !packs.hidden || special;
+    gear.hidden = details.hidden = zoomOut.hidden = special;
+    if (special) {
+      fitting.dataset.zoom = page === 'pets' ? 'pet' : 'emote';
       viewer?.focus(null);
       viewer?.wear(catalog?.items ?? [], library?.equipped ?? {});
-      emotes.open();
+      if (page === 'pets') {
+        pets.open();
+      } else {
+        emotes.open();
+      }
       return;
     }
     if (!packs.hidden) {
@@ -386,7 +407,9 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
       (i) =>
         (!favoritesOnly || favorites?.has(i.id)) &&
         (filter === 'all' || i.slot === filter) &&
-        normalize([title(i), i.id, t[i.slot], t[i.rarity]].join(' '), locale).includes(query),
+        normalize([title(i), i.name, i.id, t[i.slot], t[i.rarity]].join(' '), locale).includes(
+          query,
+        ),
     );
     const rank = (i: CosmeticItem) => {
       const n = featured.indexOf(i.id);
@@ -746,7 +769,7 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
     refresh.disabled = value;
     history.disabled = value || !library;
     main.inert = value;
-    for (const node of [shop, inventory, wallet, emoteTab]) {
+    for (const node of [shop, inventory, wallet, emoteTab, petTab]) {
       node.disabled = value;
     }
     if (!value && deferredReturn) {
@@ -826,11 +849,13 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
   function renderPacks() {
     const back = button(
       '',
-      walletBack === 'emotes'
-        ? emoteCopy(locale).title
-        : walletBack === 'inventory'
-          ? t.inventory
-          : t.backToShop,
+      walletBack === 'pets'
+        ? petCopy(locale).title
+        : walletBack === 'emotes'
+          ? emoteCopy(locale).title
+          : walletBack === 'inventory'
+            ? t.inventory
+            : t.backToShop,
       () => switchPage(walletBack),
       'arrow-left',
     );
@@ -962,6 +987,9 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
       if (page === 'emotes' && dialog.open) {
         emotes.refresh();
       }
+      if (page === 'pets' && dialog.open) {
+        void pets.refresh();
+      }
     });
   }
 
@@ -998,6 +1026,7 @@ export function openShop(account?: AccountSummary): HTMLDialogElement {
         confirmation.close();
       }
       emotes.close();
+      pets.close();
       viewer?.dispose();
       visible.disconnect();
       thumbs.clear();

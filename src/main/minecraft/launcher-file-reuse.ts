@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFile, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { readBoundedRegularFile } from '../files/atomic-file';
+import { readBoundedRegularFile, writeFileAtomically } from '../files/atomic-file';
 
 export interface CachedVersionHandler {
   options: {
@@ -58,9 +58,9 @@ interface Handler {
   options: {
     root: string;
     version: { custom?: string; number: string };
-    overrides: { assetRoot?: string; url: { resource: string } };
+    overrides: { assetRoot?: string; assetIndex?: string; url: { resource: string } };
   };
-  version: { assetIndex: { url: string; id?: string } };
+  version: { assetIndex: { url: string; id?: string; sha1?: string } };
   client: { emit(event: string, data: unknown): void };
   isLegacy(): boolean;
   downloadAsync(
@@ -92,40 +92,71 @@ export async function reusableMojangObject(url: string, file: string): Promise<b
   }
 }
 
+type AssetObjects = Record<string, { hash: string; size: number }>;
+const indexId = /^[a-zA-Z0-9][a-zA-Z0-9._+ -]{0,127}$/;
+
+async function modernAssetIndex(handler: Handler, directory: string): Promise<AssetObjects> {
+  const { overrides, version } = handler.options;
+  const metadata = handler.version.assetIndex;
+  const id = overrides.assetIndex || metadata.id || version.custom || version.number;
+  if (
+    typeof id !== 'string' ||
+    !indexId.test(id) ||
+    (metadata.sha1 && !/^[a-f0-9]{40}$/i.test(metadata.sha1))
+  ) {
+    throw new Error('Invalid Minecraft asset index');
+  }
+  // MCLC expands --assetIndex after getAssets. It must name the file we checked,
+  // including when the client profile and the vanilla release have different IDs.
+  overrides.assetIndex = id;
+  const name = `${id}.json`;
+  const target = join(directory, name);
+  const expected = metadata.sha1?.toLowerCase();
+  const read = async (path: string) => {
+    const bytes = await readBoundedRegularFile(path, 16 * 1024 ** 2);
+    if (expected && createHash('sha1').update(bytes).digest('hex') !== expected) {
+      throw new Error('Minecraft asset index verification failed');
+    }
+    const { objects } = JSON.parse(bytes.toString('utf8')) as { objects: AssetObjects };
+    if (!objects || typeof objects !== 'object' || Array.isArray(objects)) {
+      throw new Error('Invalid Minecraft asset index');
+    }
+    return { bytes, objects };
+  };
+  const cached = await read(target).catch(() => null);
+  if (cached) {
+    return cached.objects;
+  }
+  // Older Battly and LabyMod installs saved the same index under the profile or game ID.
+  if (expected) {
+    for (const alias of new Set([metadata.id, version.custom, version.number])) {
+      if (!alias || alias === id || !indexId.test(alias)) {
+        continue;
+      }
+      const previous = await read(join(directory, `${alias}.json`)).catch(() => null);
+      if (previous) {
+        await writeFileAtomically(target, previous.bytes);
+        return previous.objects;
+      }
+    }
+  }
+  await mkdir(directory, { recursive: true });
+  const stage = await mkdtemp(join(directory, '.asset-index-'));
+  try {
+    await handler.downloadAsync(metadata.url, stage, name, true, 'asset-json');
+    const pending = join(stage, name);
+    const index = await read(pending);
+    await rename(pending, target);
+    return index.objects;
+  } finally {
+    await rm(stage, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined);
+  }
+}
+
 /** One index pass, bounded filesystem work, and progress only at visible intervals. */
 export async function checkModernAssets(this: Handler): Promise<void> {
   const root = resolve(this.options.overrides.assetRoot || join(this.options.root, 'assets'));
-  const id = this.options.version.custom || this.options.version.number;
-  const canonicalId = this.version.assetIndex.id;
-  const canonicalPath =
-    canonicalId && /^[a-zA-Z0-9._+-]{1,128}$/.test(canonicalId)
-      ? join(root, 'indexes', `${canonicalId}.json`)
-      : null;
-  let indexPath = join(root, 'indexes', `${id}.json`);
-  if (
-    canonicalPath &&
-    (await stat(canonicalPath).then(
-      (info) => info.isFile(),
-      () => false,
-    ))
-  ) {
-    indexPath = canonicalPath;
-  }
-  try {
-    await stat(indexPath);
-  } catch {
-    await this.downloadAsync(
-      this.version.assetIndex.url,
-      join(root, 'indexes'),
-      `${id}.json`,
-      true,
-      'asset-json',
-    );
-  }
-  const index = JSON.parse(await readFile(indexPath, 'utf8')) as {
-    objects: Record<string, { hash: string; size: number }>;
-  };
-  const entries = Object.values(index.objects);
+  const entries = Object.values(await modernAssetIndex(this, join(root, 'indexes')));
   let cursor = 0,
     completed = 0,
     last = 0;

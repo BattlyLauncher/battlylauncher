@@ -17,6 +17,7 @@ import {
 import type { InstanceDraft, InstanceSummary } from '../../shared/minecraft/instance';
 import type { ModpackInstallProgressSink } from '../../shared/mods/modpack-install-contract';
 import { pathExists, readBoundedRegularFile, writeExclusiveAndSync } from '../files/atomic-file';
+import { withTransferDeadline } from '../mods/modpack-transfer';
 import { VerifiedDownloader } from '../mods/verified-download';
 import type { InstanceStore } from './instance-store';
 import { readIconDataUrl } from './instance-store';
@@ -547,10 +548,19 @@ export class BypackService {
           try {
             for (let attempt = 0; ; attempt++) {
               try {
-                await downloader.download(
-                  { url: remote.url, expectedSize: file.size, expectedSha512: file.sha512 },
-                  join(root, file.path),
-                  AbortSignal.timeout(120_000),
+                let received = 0;
+                await withTransferDeadline(undefined, 120_000, (signal, advance) =>
+                  downloader.download(
+                    { url: remote.url, expectedSize: file.size, expectedSha512: file.sha512 },
+                    join(root, file.path),
+                    signal,
+                    (bytes) => {
+                      if (bytes > received) {
+                        received = bytes;
+                        advance();
+                      }
+                    },
+                  ),
                 );
                 break;
               } catch (error) {

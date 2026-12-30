@@ -1,8 +1,13 @@
-import { mountWorldsFriendPicker } from './worlds-friend-picker';
+import { openWorldsFriendPicker } from './worlds-friend-picker';
+import { attempt, closeChoices } from '../overlay/ui';
+import { closeWorldsModal, confirmLeaveWorld, worldsModalOpen } from '../overlay/worlds-modal';
 import { hostStatus } from './worlds-host-status';
+import { mountFileWarning } from './worlds-file-warning';
+import { translateUiText } from '../i18n/dialog-text';
 import { directConnectHelp, mountWorldsAddress } from './worlds-direct-connect';
 import { decorateWorldsButtons } from './worlds-icons';
 import { parseWorldsVersion } from '../../shared/social/worlds-version';
+import { defaultWorldsShortcuts } from '../../shared/social/worlds-shortcuts';
 import type { WorldsOverlayApi } from '../../shared/social/worlds-overlay-api';
 import type { WorldsSnapshot } from '../../shared/social/battly-worlds-contract';
 import { mountWorldsControls } from './worlds-controls';
@@ -11,6 +16,8 @@ import logo from '../assets/icon.png?url';
 import './battly-worlds.css';
 import './worlds-overlay.css';
 import '../styles/emoji.css';
+import { mountPlayOverlay } from '../overlay';
+import { mountOverlayHints } from '../overlay/hints';
 import { startWindowLanguage } from '../i18n/window-language';
 declare global {
   interface Window {
@@ -18,6 +25,7 @@ declare global {
   }
 }
 const api = window.worldsOverlay;
+const hideHint = mountOverlayHints();
 startWindowLanguage(
   () => api.language(),
   (text) =>
@@ -45,19 +53,27 @@ const note = (message: string): void => {
   el('.hud-toast').hidden = !message;
 };
 const hud = mountWorldsHud(api, note);
+const fileWarning = mountFileWarning(el('[data-help]'));
 const showAddress = mountWorldsAddress(
   el('[data-address]'),
   (text) => api.writeClipboardText(text),
   note,
 );
 let lanPrompt = false;
+let shortcuts = defaultWorldsShortcuts;
+api.onShortcuts?.((keys) => {
+  shortcuts = keys;
+});
 let summaryRoom = '';
 let summaryUntil = 0;
 let summaryTimer: ReturnType<typeof setTimeout> | undefined;
 function updateRoomSummary(value: WorldsSnapshot): void {
-  const room = value.hostContent === 'failed'
-    ? 'failed'
-    : ['hosting', 'joined'].includes(value.state) ? value.code : '';
+  const room =
+    value.hostContent === 'failed'
+      ? 'failed'
+      : ['hosting', 'joined'].includes(value.state)
+        ? value.code
+        : '';
   if (room === summaryRoom) {
     return;
   }
@@ -80,8 +96,15 @@ function showCompactRoom(): void {
     (!!summaryRoom && Date.now() >= summaryUntil);
   el('[data-compact-state]').textContent = el('[data-status]').textContent;
   el('[data-compact-code]').textContent = snapshot?.code || '';
-  el('[data-compact-error]').hidden = !failed;
-  el('[data-compact-error]').textContent = failed ? (snapshot?.message ?? '') : '';
+  const omitted = snapshot?.omittedFileCount;
+  el('[data-compact-error]').hidden = !failed && !omitted;
+  el('[data-compact-error]').textContent = failed
+    ? [translateUiText(snapshot?.message ?? ''), snapshot?.diagnosticReference]
+        .filter(Boolean)
+        .join(' · ')
+    : omitted
+      ? translateUiText('Archivos sin compartir') + ' · ' + omitted
+      : '';
 }
 api.onLanPrompt((visible) => {
   lanPrompt = visible;
@@ -97,17 +120,40 @@ const respondLan = (accept: boolean): void => {
 el('[data-lan-accept]').onclick = () => respondLan(true);
 el('[data-lan-ignore]').onclick = () => respondLan(false);
 document.addEventListener('keydown', (event) => {
-  if (!lanPrompt || event.repeat || event.ctrlKey || event.altKey || event.metaKey) {
+  if (
+    !lanPrompt ||
+    worldsModalOpen() ||
+    event.repeat ||
+    event.isComposing ||
+    (event.target instanceof Element &&
+      event.target.closest('input, textarea, select, [contenteditable=true]'))
+  ) {
     return;
   }
-  const key = event.key.toLowerCase();
-  if (key !== 'y' && key !== 'n') {
+  const key = [
+    (event.ctrlKey || event.metaKey) && 'CommandOrControl',
+    event.altKey && 'Alt',
+    event.shiftKey && 'Shift',
+    event.key.toUpperCase(),
+  ]
+    .filter(Boolean)
+    .join('+');
+  if (key !== shortcuts.acceptLan && key !== shortcuts.dismissLan) {
     return;
   }
   event.preventDefault();
-  respondLan(key === 'y');
+  respondLan(key === shortcuts.acceptLan);
 });
 function render(value: WorldsSnapshot): void {
+  if (
+    snapshot &&
+    (snapshot.username !== value.username ||
+      snapshot.code !== value.code ||
+      snapshot.state !== value.state)
+  ) {
+    closeWorldsModal(false);
+    closeChoices();
+  }
   if (snapshot?.hostContent === 'failed' && !value.message) {
     note('');
   }
@@ -116,6 +162,7 @@ function render(value: WorldsSnapshot): void {
   extras.update(value);
   const active = !['idle', 'error'].includes(value.state);
   const sharing = hostStatus(value.hostContent);
+  fileWarning(value);
   el('[data-status]').textContent = {
     idle: 'Tu mundo con amigos',
     starting: 'Preparando la sala…',
@@ -136,6 +183,17 @@ function render(value: WorldsSnapshot): void {
       : '',
   );
   el('[data-public-help]').hidden = value.state === 'hosting';
+  if (api.studio) {
+    const visibility = el('[data-room-visibility]');
+    visibility.hidden = !['hosting', 'joined'].includes(value.state);
+    visibility.dataset.listed = String(value.isPublic);
+    visibility.textContent = value.isPublic ? 'Pública' : 'Privada';
+    el('[data-public-help]').textContent =
+      value.state === 'joined'
+        ? 'Solo el anfitrión puede hacerlo.'
+        : 'Crea una sala y abre tu mundo en LAN para publicarlo.';
+    el('.hud-actions').hidden = !active;
+  }
   el('[data-help]').hidden = value.hostContent === 'failed';
   el('[data-help]').textContent =
     sharing?.help ??
@@ -157,7 +215,7 @@ function render(value: WorldsSnapshot): void {
     ? `En la sala: ${value.members.join(', ')}`
     : '';
   if (value.message) {
-    note(value.message);
+    note([translateUiText(value.message), value.diagnosticReference].filter(Boolean).join(' · '));
   }
   const key = JSON.stringify([value.invites, active, busy]);
   if (key === inviteKey) {
@@ -197,7 +255,13 @@ async function act(action: Parameters<WorldsOverlayApi['worldsAction']>[0]): Pro
   note('Un momento…');
   try {
     const result = await api.worldsAction(action);
-    note(result.message || (action.type === 'invite' ? 'Invitación enviada.' : ''));
+    note(
+      result.message
+        ? [translateUiText(result.message), result.diagnosticReference].filter(Boolean).join(' · ')
+        : action.type === 'invite'
+          ? 'Invitación enviada.'
+          : '',
+    );
     render(result);
   } catch (error) {
     note(
@@ -222,6 +286,12 @@ el('[data-toggle]').onclick = () => {
   el('[data-toggle]').setAttribute('aria-expanded', String(expanded));
 };
 api.onExpanded((value) => {
+  hideHint();
+  if (!value) {
+    closeWorldsModal(false);
+    closeChoices();
+    clearCodeError();
+  }
   if (expanded !== value) {
     animateOverlay();
   }
@@ -244,19 +314,22 @@ api.onWorldsEvent((event) => {
     note(event.message);
   }
   if (event.type === 'closed') {
+    closeWorldsModal(false);
+    closeChoices();
     note(event.message);
   }
   if (event.type === 'presence') {
     hud.presence(event.username, event.joined);
   }
 });
-for (const button of document.querySelectorAll<HTMLButtonElement>('[data-page]')) {
+for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-page]')) {
   button.onclick = () => {
+    el('.hud-body').scrollTop = 0;
     document.querySelectorAll<HTMLElement>('[data-view]').forEach((view) => {
       view.hidden = view.dataset.view !== button.dataset.page;
     });
     document
-      .querySelectorAll<HTMLElement>('[data-page]')
+      .querySelectorAll<HTMLElement>('button[data-page]')
       .forEach((tab) => tab.setAttribute('aria-pressed', String(tab === button)));
   };
 }
@@ -268,14 +341,29 @@ el('[data-host]').onclick = () => {
   void act({ type: 'host', version });
 };
 el('[data-leave]').onclick = () => {
+  if (snapshot?.state === 'hosting' || snapshot?.state === 'joined') {
+    confirmLeaveWorld(snapshot.state === 'hosting', () => act({ type: 'leave' }));
+    return;
+  }
   void act({ type: 'leave' });
 };
+const codeInput = el<HTMLInputElement>('[data-join] input');
+const codeError = el('#worlds-code-error');
+const clearCodeError = () => {
+  codeInput.removeAttribute('aria-invalid');
+  codeError.textContent = '';
+};
+codeInput.oninput = clearCodeError;
 el<HTMLFormElement>('[data-join]').onsubmit = (event) => {
   event.preventDefault();
-  void act({
-    type: 'join',
-    code: el<HTMLInputElement>('[data-join] input').value.trim().toUpperCase(),
-  });
+  if (!codeInput.validity.valid) {
+    codeInput.setAttribute('aria-invalid', 'true');
+    codeError.textContent = translateUiText('Introduce el código de sala de seis caracteres');
+    codeInput.focus();
+    return;
+  }
+  clearCodeError();
+  void act({ type: 'join', code: codeInput.value.toUpperCase() });
 };
 el('[data-copy]').onclick = async () => {
   const code = snapshot?.code;
@@ -295,23 +383,33 @@ el('[data-copy]').onclick = async () => {
     button.disabled = !snapshot?.code;
   }
 };
-void api
-  .getWorldsSnapshot()
-  .then(render)
-  .catch(() => note('Selecciona una cuenta de Battly en el launcher.'));
-const picker = mountWorldsFriendPicker(api, () => snapshot, note);
-el('[data-open-invite]').onclick = () => {
-  void picker.open();
-};
-api.onExpanded((value) => {
-  if (!value) {
-    picker.close();
+// Both views use the same room. A newer event can arrive while the initial
+// request is in flight, especially when returning from a full-screen switch.
+async function initialRoom(signedIn = true): Promise<WorldsSnapshot | undefined> {
+  if (!snapshot && signedIn) {
+    const initial = await api.getWorldsSnapshot().catch(() => undefined);
+    if (initial && !snapshot) {
+      render(initial);
+    }
   }
-});
+  if (!snapshot) {
+    note('Selecciona una cuenta de Battly en el launcher.');
+  }
+  return snapshot;
+}
+el('[data-open-invite]').onclick = () => {
+  openWorldsFriendPicker(api, () => snapshot, note);
+};
 
-decorateWorldsButtons(document.body);
+// Studio icons are bound to actions, independently of the selected language.
+if (!api.studio) {
+  decorateWorldsButtons(document.body);
+}
 
 function animateOverlay(): void {
+  if (api.studio) {
+    return;
+  }
   if (
     document.body.dataset.animations === 'false' ||
     matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -331,4 +429,39 @@ function animateOverlay(): void {
   );
 }
 api.onReveal(animateOverlay);
+const dismissStudioLayer = mountPlayOverlay(api, initialRoom);
+// The Minecraft bridge sends a key pair without the char event Chromium uses
+// for Enter. Keep browser text editing and handlers on individual fields intact.
+document.addEventListener('keydown', (event) => {
+  if (!expanded || event.defaultPrevented || event.isComposing) {
+    return;
+  }
+  const target = event.target;
+  if ((event.key === 'Enter' || event.key === ' ') && target instanceof HTMLButtonElement) {
+    event.preventDefault();
+    if (!event.repeat) {
+      target.click();
+    }
+  } else if (event.key === 'Enter' && target instanceof HTMLInputElement && target.form) {
+    event.preventDefault();
+    if (!event.repeat) {
+      target.form.requestSubmit();
+    }
+  }
+});
+document.addEventListener(
+  'keydown',
+  (event) => {
+    if (event.key !== 'Escape' || event.isComposing || !expanded) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.repeat || closeChoices(true) || closeWorldsModal() || dismissStudioLayer?.()) {
+      return;
+    }
+    attempt(() => api.expand(false));
+  },
+  true,
+);
 import '../styles/scrollbars.css';

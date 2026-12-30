@@ -1,57 +1,54 @@
+import { openWorldsModal } from '../overlay/worlds-modal';
 import { setOverlayAvatar } from './worlds-avatar';
 import type { SocialFriend } from '../../shared/social/social-contract';
 import type { WorldsSnapshot } from '../../shared/social/battly-worlds-contract';
 import type { WorldsOverlayApi } from '../../shared/social/worlds-overlay-api';
 import { worldsIcon } from './worlds-icons';
-import logo from '../assets/icon.png?url';
 
-export function mountWorldsFriendPicker(
+export function openWorldsFriendPicker(
   api: WorldsOverlayApi,
   snapshot: () => WorldsSnapshot | undefined,
   notice: (text: string) => void,
 ) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'hud-friend-dialog';
-  dialog.setAttribute('aria-labelledby', 'hud-friend-title');
-  dialog.innerHTML = /* HTML */ `<header>
-      <div>
-        <h2 id="hud-friend-title">Invitar a la aventura</h2>
-        <p>Elige con quién compartir tu mundo.</p>
-      </div>
-      <button
-        type="button"
-        data-close
-        aria-label="Cerrar lista de amigos"
-      >
-        ✕
-      </button>
-    </header>
-    <form>
-      <label
-        >Buscar nombre de usuario<input
+  const current = snapshot();
+  if (!current?.code || !['hosting', 'joined'].includes(current.state)) {
+    notice('Conecta tu sala para invitar a tus amigos.');
+    return;
+  }
+  const modal = openWorldsModal('Invitar a la aventura', 'invite', 'friends');
+  if (!modal) {
+    return;
+  }
+  const { dialog, close } = modal;
+  dialog.insertAdjacentHTML(
+    'beforeend',
+    /* HTML */ ` <form novalidate>
+        <input
           type="search"
+          aria-label="Buscar nombre de usuario"
           maxlength="64"
           placeholder="Escribe un nombre…"
-          autocomplete="off" /></label
-      ><button
-        class="bw-secondary"
-        type="submit"
+          autocomplete="off"
+        />
+        <button
+          class="primary"
+          type="submit"
+        >
+          ${worldsIcon('globe')} Buscar en Battly
+        </button>
+      </form>
+      <p
+        role="status"
+        data-message
+      ></p>
+      <div class="hud-friend-list"></div>
+      <button
+        type="button"
+        data-refresh
       >
-        ${worldsIcon('globe')} Buscar en Battly
-      </button>
-    </form>
-    <p
-      role="status"
-      data-message
-    ></p>
-    <div class="hud-friend-list"></div>
-    <button
-      class="bw-secondary"
-      data-refresh
-    >
-      ${worldsIcon('refresh')} Actualizar amigos
-    </button>`;
-  document.body.append(dialog);
+        ${worldsIcon('refresh')} Actualizar amigos
+      </button>`,
+  );
   const search = dialog.querySelector('input')!;
   const list = dialog.querySelector<HTMLElement>('.hud-friend-list')!;
   const message = dialog.querySelector<HTMLElement>('[data-message]')!;
@@ -60,13 +57,14 @@ export function mountWorldsFriendPicker(
   let friends: readonly SocialFriend[] = [],
     results: readonly string[] | null = null,
     revision = 0,
-    friendRevision = 0,
     busy = false,
-    room = '',
-    owner = '';
+    loading = false,
+    searching = false;
+  const { code: room, username: owner } = current;
   const validRoom = () => {
     const current = snapshot();
     return (
+      dialog.isConnected &&
       current?.username === owner &&
       current.code === room &&
       ['hosting', 'joined'].includes(current.state)
@@ -101,14 +99,19 @@ export function mountWorldsFriendPicker(
       row.className = 'hud-friend-row';
       row.disabled = busy || !validRoom();
       row.setAttribute('aria-label', `Invitar a ${username}`);
+      const avatar = document.createElement('span');
+      avatar.className = 'friend-avatar';
+      avatar.setAttribute('aria-hidden', 'true');
+      avatar.translate = false;
+      avatar.textContent = username.slice(0, 2).toUpperCase();
       const face = document.createElement('img');
       face.alt = '';
       face.loading = 'lazy';
       setOverlayAvatar(face, username, api);
       face.onerror = () => {
-        face.onerror = null;
-        face.src = logo;
+        face.hidden = true;
       };
+      avatar.append(face);
       const info = document.createElement('span');
       const name = document.createElement('strong');
       name.setAttribute('translate', 'no');
@@ -121,7 +124,7 @@ export function mountWorldsFriendPicker(
         : 'Usuario de Battly';
       state.className = friend?.status === 'online' ? 'is-online' : '';
       info.append(name, state);
-      row.append(face, info);
+      row.append(avatar, info);
       row.insertAdjacentHTML('beforeend', worldsIcon('invite'));
       row.onclick = () => {
         void invite(username);
@@ -135,8 +138,9 @@ export function mountWorldsFriendPicker(
         : 'Todavía no hay amigos. Busca un usuario para invitarlo.';
       list.append(empty);
     }
-    refresh.disabled = busy;
-    searchButton.disabled = busy;
+    refresh.disabled = busy || loading;
+    searchButton.disabled = busy || searching;
+    search.disabled = busy;
   }
   async function invite(username: string): Promise<void> {
     if (busy) {
@@ -146,53 +150,63 @@ export function mountWorldsFriendPicker(
       message.textContent = 'La sala ha cambiado. Cierra esta lista y vuelve a abrirla.';
       return;
     }
+    revision++;
     busy = true;
     message.textContent = `Invitando a ${username}…`;
     render();
     try {
       await api.worldsAction({ type: 'invite', username });
-      dialog.close();
+      if (!validRoom()) {
+        return;
+      }
+      close();
       notice(`Invitación enviada a ${username}.`);
     } catch (e) {
       message.textContent = error(e);
     } finally {
-      busy = false;
-      render();
+      if (dialog.isConnected) {
+        busy = false;
+        render();
+      }
     }
   }
   async function load(): Promise<void> {
-    const current = ++friendRevision;
+    const request = ++revision;
     results = null;
     message.textContent = 'Cargando amigos…';
+    loading = true;
     refresh.disabled = true;
     try {
       const loaded = await api.friends();
-      if (current !== friendRevision || !dialog.open) {
+      if (!validRoom()) {
         return;
       }
       friends = loaded;
-      message.textContent = '';
-      render();
+      if (request === revision) {
+        message.textContent = '';
+      }
+      if (!results && !busy) {
+        render();
+      }
     } catch (e) {
-      if (current === friendRevision) {
+      if (request === revision) {
         message.textContent = error(e);
       }
     } finally {
-      if (current === friendRevision) {
-        refresh.disabled = false;
-      }
+      loading = false;
+      refresh.disabled = busy;
     }
   }
   search.oninput = () => {
     revision++;
+    searching = false;
     results = null;
     message.textContent = '';
-    refresh.disabled = busy;
     render();
   };
   dialog.querySelector('form')!.onsubmit = (event) => {
     event.preventDefault();
-    if (busy) {
+    if (busy || searchButton.disabled || !validRoom()) {
       return;
     }
     const query = search.value.trim();
@@ -200,13 +214,14 @@ export function mountWorldsFriendPicker(
       message.textContent = 'Escribe al menos dos caracteres.';
       return;
     }
-    const current = ++revision;
+    const request = ++revision;
+    searching = true;
     searchButton.disabled = true;
     message.textContent = 'Buscando usuarios…';
     void api
       .searchUsers(query)
       .then((users) => {
-        if (current !== revision || !dialog.open) {
+        if (request !== revision || !validRoom()) {
           return;
         }
         results = users;
@@ -214,51 +229,22 @@ export function mountWorldsFriendPicker(
         render();
       })
       .catch((e) => {
-        if (current === revision) {
+        if (request === revision) {
           message.textContent = error(e);
         }
       })
       .finally(() => {
-        if (current === revision) {
+        if (request === revision) {
+          searching = false;
           searchButton.disabled = false;
         }
       });
   };
-  dialog.querySelector<HTMLButtonElement>('[data-close]')!.onclick = () => dialog.close();
   refresh.onclick = () => {
+    searching = false;
+    searchButton.disabled = false;
     void load();
   };
-  dialog.addEventListener('close', () => {
-    revision++;
-    friendRevision++;
-  });
-  api.onWorldsEvent((event) => {
-    if (event.type === 'snapshot' && dialog.open) {
-      if (!validRoom()) {
-        dialog.close();
-      }
-    }
-  });
-  return {
-    close: () => dialog.close(),
-    open: async () => {
-      const current = snapshot();
-      if (!current?.code || !['hosting', 'joined'].includes(current.state)) {
-        notice('Conecta tu sala para invitar a tus amigos.');
-        return;
-      }
-      if (dialog.open || busy) {
-        return;
-      }
-      room = current.code;
-      owner = current.username;
-      friends = [];
-      results = null;
-      search.value = '';
-      list.replaceChildren();
-      dialog.showModal();
-      search.focus();
-      await load();
-    },
-  };
+  search.focus();
+  void load();
 }

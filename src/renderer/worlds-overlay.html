@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://i.ytimg.com https://i.scdn.co https://lh3.googleusercontent.com https://api.battlylauncher.com https://cdn.battlylauncher.com; media-src 'self' blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta
       name="viewport"
@@ -22,7 +22,8 @@
           data-toggle
           aria-expanded="false"
           aria-label="Abrir BattlyWorlds"
-          title="Ctrl + B · Menú. Ctrl + H · Ocultar o mostrar"
+          data-hud-tip
+          aria-description="Ctrl + B · Menú. Ctrl + H · Ocultar o mostrar"
         >
           <span class="hud-wordmark"
             >Battly <b>Worlds</b><small data-mini-status>Juega en compañía</small></span
@@ -38,6 +39,10 @@
           ></span
           ><span class="hud-shortcut">Ctrl B</span>
         </button>
+        <span
+          data-room-visibility
+          hidden
+        ></span>
       </header>
       <section
         class="hud-lan-prompt"
@@ -46,13 +51,16 @@
         hidden
       >
         <strong>¿Iniciar este mundo en Battly Worlds?</strong>
-        <p>Los invitados podrán descargar tus mods y paquetes de recursos desde Modrinth y CurseForge.</p>
+        <p>
+          Los invitados podrán descargar tus mods y paquetes de recursos desde Modrinth y
+          CurseForge.
+        </p>
         <div>
           <button
             class="bw-primary"
             data-lan-accept
           >
-            <kbd>Y</kbd> Iniciar</button
+            <kbd>Y</kbd> Compartir</button
           ><button
             class="bw-secondary"
             data-lan-ignore
@@ -70,7 +78,10 @@
       >
         <span data-compact-state>Preparando la sala…</span>
         <strong data-compact-code></strong>
-        <small data-compact-error hidden></small>
+        <small
+          data-compact-error
+          hidden
+        ></small>
         <small>Ctrl + B para más información</small>
       </section>
       <small class="hud-visibility-hint">Ctrl + H · Ocultar / mostrar overlay</small>
@@ -106,7 +117,10 @@
         <section data-view="room">
           <div class="hud-status">
             <strong data-status>Tu mundo con amigos</strong><small data-version></small>
-            <div data-address hidden></div>
+            <div
+              data-address
+              hidden
+            ></div>
           </div>
           <p data-help>
             Abre un mundo en Minecraft, pulsa Esc → Abrir en LAN y comparte la sala desde aquí.
@@ -117,15 +131,24 @@
           >
             Compartir mundo LAN
           </button>
-          <form data-join>
+          <form
+            data-join
+            novalidate
+          >
             <label
               >Código de sala<input
                 name="code"
                 maxlength="6"
                 pattern="[a-zA-Z0-9]{6}"
+                aria-describedby="worlds-code-error"
                 required
                 placeholder="ABC123" /></label
             ><button class="bw-primary">Unirme</button>
+            <span
+              class="hud-field-error"
+              id="worlds-code-error"
+              role="alert"
+            ></span>
           </form>
           <div class="hud-invites"></div>
           <div class="hud-members"></div>

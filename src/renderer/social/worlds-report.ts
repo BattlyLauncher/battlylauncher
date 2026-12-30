@@ -1,26 +1,28 @@
+import { openWorldsModal } from '../overlay/worlds-modal';
+import { node, err } from '../overlay/ui';
+import { mountInlineSelect } from '../ui/inline-select';
 import type { WorldsControlsApi } from './worlds-controls';
 export function showWorldsReport(
   api: Pick<WorldsControlsApi, 'worldsAction'>,
   roomCode: string,
   target?: { userId: string; username: string },
 ): void {
-  if (document.querySelector('[data-worlds-report-dialog]')) {
+  const modal = openWorldsModal('Reportar en Battly Worlds', 'globe', 'report');
+  if (!modal) {
     return;
   }
-  const dialog = document.createElement('dialog');
+  const { dialog, close } = modal;
   dialog.dataset.worldsReportDialog = '';
-  dialog.className = 'bw-report-dialog';
-  const form = document.createElement('form');
-  const title = document.createElement('h2');
-  title.textContent = 'Reportar en Battly Worlds';
-  title.id = 'bw-report-title';
-  dialog.setAttribute('aria-labelledby', title.id);
-  const context = document.createElement('p');
-  context.textContent = target ? target.username : 'Reportar esta sala';
-  const categoryLabel = document.createElement('label');
-  categoryLabel.textContent = 'Motivo';
-  const category = document.createElement('select');
-  category.required = true;
+  const form = node('form');
+  form.noValidate = true;
+  const fields = node('div', 'report-fields');
+  const context = node('p', 'report-target', target ? target.username : 'Reportar esta sala');
+  if (target) {
+    context.translate = false;
+  }
+  const categoryLabel = node('div', 'report-category', node('span', '', 'Motivo'));
+  const category = node('select');
+  category.setAttribute('aria-label', 'Motivo');
   for (const [value, label] of [
     ['harassment', 'Acoso'],
     ['hate', 'Odio o discriminación'],
@@ -35,79 +37,101 @@ export function showWorldsReport(
     category.append(option);
   }
   categoryLabel.append(category);
-  const descriptionLabel = document.createElement('label');
-  descriptionLabel.textContent = 'Describe lo ocurrido';
-  const description = document.createElement('textarea');
+  mountInlineSelect(category);
+  const description = node('textarea');
   description.required = true;
   description.minLength = 10;
   description.maxLength = 2000;
-  description.rows = 5;
-  descriptionLabel.append(description);
-  const privacy = document.createElement('p');
-  privacy.className = 'bw-hint';
-  privacy.textContent =
-    'El equipo de Battly revisará el reporte. No incluyas contraseñas ni datos privados.';
-  const status = document.createElement('p');
+  description.rows = 4;
+  const count = node('span', 'report-count');
+  count.ariaHidden = 'true';
+  const descriptionLabel = node(
+    'label',
+    'report-description',
+    node('span', '', 'Describe lo ocurrido', count),
+    description,
+  );
+  const privacy = node(
+    'p',
+    'report-privacy',
+    'El equipo de Battly revisará el reporte. No incluyas contraseñas ni datos privados.',
+  );
+  privacy.id = 'report-privacy';
+  const status = node('p', '');
+  status.id = 'report-status';
+  description.setAttribute('aria-describedby', `${status.id} ${privacy.id}`);
   status.setAttribute('role', 'status');
-  const footer = document.createElement('footer'),
-    cancel = document.createElement('button'),
-    send = document.createElement('button');
+  const cancel = node('button', '', 'Cancelar');
+  const send = node('button', 'primary', 'Enviar reporte');
   cancel.type = 'button';
-  cancel.className = 'bw-secondary';
-  cancel.textContent = 'Cancelar';
   send.type = 'submit';
-  send.className = 'bw-primary';
-  send.textContent = 'Enviar reporte';
-  cancel.onclick = () => dialog.close();
-  footer.append(cancel, send);
-  form.append(title, context, categoryLabel, descriptionLabel, privacy, status, footer);
+  cancel.onclick = close;
+  fields.append(context, categoryLabel, descriptionLabel, privacy);
+  form.append(fields, status, node('div', 'worlds-modal-actions', cancel, send));
   dialog.append(form);
-  document.body.append(dialog);
   let sending = false;
-  dialog.addEventListener('cancel', (event) => {
-    if (sending) {
-      event.preventDefault();
+  const updateCount = () => {
+    count.textContent = description.value.length + ' / ' + description.maxLength;
+    if (
+      description.getAttribute('aria-invalid') &&
+      description.value.trim().length >= description.minLength
+    ) {
+      description.removeAttribute('aria-invalid');
+      status.textContent = '';
     }
-  });
-  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  };
+  description.oninput = updateCount;
+  updateCount();
   form.onsubmit = (event) => {
     event.preventDefault();
-    if (sending || !form.reportValidity()) {
+    if (sending || send.hidden || !dialog.isConnected) {
+      return;
+    }
+    const trimmed = description.value.trim();
+    if (trimmed.length < description.minLength) {
+      description.setAttribute('aria-invalid', 'true');
+      status.dataset.error = 'true';
+      status.textContent = 'Mínimo 10 caracteres';
+      description.focus();
       return;
     }
     sending = true;
+    fields.inert = true;
     send.disabled = true;
-    cancel.disabled = true;
+    cancel.textContent = 'Cerrar';
+    status.dataset.error = 'false';
     status.textContent = 'Enviando reporte…';
     void api
       .worldsAction({
         type: 'report',
         roomCode,
         category: category.value,
-        description: description.value.trim(),
+        description: trimmed,
         ...(target ? { targetUserId: target.userId } : {}),
       })
       .then((result) => {
-        form.querySelectorAll('label').forEach((label) => {
-          label.hidden = true;
-        });
-        privacy.hidden = true;
+        if (!dialog.isConnected) {
+          return;
+        }
+        fields.hidden = true;
         send.hidden = true;
-        status.textContent = result.message;
-        cancel.textContent = 'Cerrar';
+        status.textContent =
+          result.message || 'Reporte enviado correctamente. ¡Gracias por tu ayuda!';
+        cancel.focus();
       })
       .catch((error) => {
-        status.textContent =
-          error instanceof Error
-            ? error.message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '')
-            : 'No se pudo enviar el reporte';
+        if (!dialog.isConnected) {
+          return;
+        }
+        status.dataset.error = 'true';
+        status.textContent = error instanceof Error ? err(error) : 'No se pudo enviar el reporte';
+        cancel.textContent = 'Cancelar';
       })
       .finally(() => {
         sending = false;
+        fields.inert = false;
         send.disabled = false;
-        cancel.disabled = false;
       });
   };
-  dialog.showModal();
-  description.focus();
+  description.focus({ preventScroll: true });
 }

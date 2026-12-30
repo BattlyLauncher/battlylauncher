@@ -46,7 +46,7 @@ test('Java launches get the Worlds LAN adapter before joining a room', async (t)
   const lease = new WorldsLanRoomLease(path.join(directory, 'rooms'));
   t.after(async () => {
     lease.update();
-    await fs.rm(directory, { recursive: true, force: true });
+    await fs.rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   });
 
   const launch = buildInstanceLaunchOptions({
@@ -88,7 +88,7 @@ test('Java launches get the Worlds LAN adapter before joining a room', async (t)
 
   lease.update({ state: 'joined', code: 'QA', address: '127.0.0.1:58488' });
   assert.match(await fs.readFile(lease.path, 'utf8'), /^127\.0\.0\.1:58488\n\d+\n$/);
-  await fs.rm(path.dirname(lease.path), { recursive: true, force: true });
+  await fs.rm(path.dirname(lease.path), { recursive: true, force: true, maxRetries: 3 });
   lease.update({ state: 'joined', code: 'SECOND', address: '127.0.0.1:58489' });
   assert.match(await fs.readFile(lease.path, 'utf8'), /^127\.0\.0\.1:58489\n\d+\n$/);
   lease.update();

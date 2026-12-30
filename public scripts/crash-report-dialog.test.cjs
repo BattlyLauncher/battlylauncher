@@ -30,7 +30,7 @@ window.battly={
   applyCrashRepair:async (id,repair)=>{
     actions.push(['apply',id,repair]);
     progress({reportId:id,repairId:repair,phase:'installing',mod:'Sodium'});
-    return new Promise(resolve=>window.finish=(ok)=>resolve({ok,message:ok?'Solución aplicada':'No se pudo aplicar la solución de forma segura.',repairId:ok?'saved':null}));
+    return new Promise(resolve=>window.finish=(ok,saved='saved')=>resolve({ok,message:ok?'Solución aplicada':'No se pudo aplicar la solución de forma segura.',repairId:ok?saved:null}));
   },
   rollbackCrashRepair:async id=>{actions.push(['undo',id]);return {ok:true,message:'Reparación deshecha.',repairId:null}},
   uploadMinecraftLog:async text=>{actions.push(['upload',text]);return 'https://mclo.gs/example'},
@@ -45,7 +45,7 @@ window.battly={
 };
 window.show=(data={})=>openCrashReport({
  id:'qa',issues:[],sources:[{name:'latest.log'}],exitCode:null,instanceId:null,rawLog:'Improperly specified VM option',...data
-},{instanceId:null,profile:{version:'1.21.11',loader:'fabric',loaderVersion:'0.20.1'},start:bypass=>actions.push(['play',bypass])},page=>actions.push(['settings',page]));
+},{instanceId:null,profile:data.launchRequest ?? {version:'1.21.11',loader:'fabric',loaderVersion:'0.20.1'},start:bypass=>actions.push(['play',bypass])},page=>actions.push(['settings',page]));
 window.historyPanel=openCrashHistory;
 window.dialog=document.querySelector('dialog');
 window.clickLabel=(label)=>{
@@ -312,14 +312,6 @@ window.clickLabel=(label)=>{
     assert.deepEqual(await action(), ['play', false]);
     await js('historyPanel()');
     assert.match(await text(), /Historial de reparaciones/);
-    const { languages } = require('../resources/locales/interface-translations.json');
-    for (const lang of [...languages.filter((code) => code !== 'es'), 'es']) {
-      const cat = fs.readFileSync('src/renderer/i18n/locales/' + lang + '.json', 'utf8');
-      await js('setLang("' + lang + '",' + cat + ')');
-      await show(report);
-      await snap('sodium-' + lang);
-    }
-
     // Verify an actual local analysis, reversible quarantine and history after a restart.
     // Only the Electron boundary is simulated. The fixture never launches Minecraft.
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'battly-report-ui-'));
@@ -403,6 +395,128 @@ window.clickLabel=(label)=>{
       );
       assert.equal(await js('dialog.querySelectorAll("a").length'), 3);
       await snap('vulkan');
+      // The guard must target just the failing injector, even when three mods
+      // try to redirect the same call. The other mods remain untouched.
+      const forgeMods = [
+        {
+          id: 'opposing_force',
+          name: 'Opposing Force',
+          version: '2.0.3',
+          file: 'Opposing-Force-1.20.1-2.0.3.jar',
+        },
+        {
+          id: 'godwand',
+          name: 'God Wand',
+          version: '1.12.0',
+          file: 'godwand-forge-1.20.1-1.12.0.jar',
+        },
+        { id: 'spawn', name: 'Spawn', version: '4.0.8', file: 'spawn-4.0.8-1.20.1.jar' },
+      ];
+      for (const { id, name, version, file } of forgeMods) {
+        const archive = new AdmZip();
+        const config = id + '.mixins.json';
+        archive.addFile(
+          'META-INF/mods.toml',
+          Buffer.from(
+            '[[mods]]\nmodId="' + id + '"\nversion="' + version + '"\ndisplayName="' + name + '"\n',
+          ),
+        );
+        archive.addFile(
+          'META-INF/MANIFEST.MF',
+          Buffer.from('Manifest-Version: 1.0\nMixinConfigs: ' + config + '\n\n'),
+        );
+        archive.addFile(
+          config,
+          Buffer.from(
+            JSON.stringify({
+              package: 'qa.' + id,
+              mixins: [id === 'godwand' ? 'IceTimeArrowMixin' : 'AbstractArrowMixin'],
+            }),
+          ),
+        );
+        archive.writeZip(join(folder, file));
+      }
+      const forgeLog =
+        process.env.BATTLY_QA_MIXIN_LOG || join(__dirname, 'fixtures', 'mixin-arrow-redirect.txt');
+      const forgeReport = await analyze(fs.readFileSync(forgeLog, 'utf8'));
+      const [mixin] = forgeReport.issues;
+      assert.equal(mixin.id, 'mixin-conflict');
+      const [fix] = mixin.repairs;
+      const showMixin = (props = {}) =>
+        show({
+          ...forgeReport,
+          launchRequest: { version: '1.20.1', loader: 'forge', loaderVersion: '47.4.32' },
+          issues: [{ ...mixin, ...props }],
+        });
+      await showMixin();
+      await snap('mixin');
+      assert.equal(await js('dialog.querySelectorAll(".cr-mod").length'), 3);
+      assert.equal(await js('dialog.querySelectorAll("[data-crash-repair]").length'), 1);
+      assert.equal(await js('dialog.scrollHeight === dialog.clientHeight'), true);
+      assert.match(
+        await js(
+          'document.getElementById(dialog.querySelector("[data-crash-repair]").getAttribute("aria-describedby")).innerText',
+        ),
+        /deshacer el cambio/,
+      );
+      for (const mod of mixin.mods) assert.ok((await text()).includes(mod.file));
+      const actionCount = await js('actions.length');
+      await click('Desactivar Opposing Force');
+      assert.deepEqual(await action(), ['apply', forgeReport.id, fix.id]);
+      assert.equal(await js('actions.length'), actionCount + 1);
+
+      const [, selectedReport, selectedRepair] = await action();
+      const applied = await engine.apply(selectedReport, selectedRepair);
+      assert.ok(applied.ok && applied.repairId);
+      for (const mod of forgeMods)
+        assert.equal(fs.existsSync(join(folder, mod.file)), mod.id !== 'opposing_force');
+      await js('finish(true,' + JSON.stringify(applied.repairId) + ')');
+      await click('Deshacer');
+      assert.deepEqual(await action(), ['undo', applied.repairId]);
+      assert.ok((await engine.rollback((await action())[1])).ok);
+      for (const mod of forgeMods) assert.ok(fs.existsSync(join(folder, mod.file)));
+      const [owner, companion, other] = mixin.mods;
+      for (const variant of [
+        { confidence: 'medium' },
+        { mods: [owner, companion] },
+        { mods: [owner, companion, { ...other, repairId: fix.id }] },
+        { mods: [owner, companion, { ...other, id: 'godwand' }] },
+        { mods: [owner, companion, { ...other, file: owner.file }] },
+        { repairs: [mixin.repairs[0], disabled] },
+        { repairs: [{ ...mixin.repairs[0], requiresFileSelection: true }] },
+        { mixinConflict: { ...mixin.mixinConflict, disable: ['godwand'] } },
+        { mixinConflict: { ...mixin.mixinConflict, disable: [] }, repairs: [] },
+      ]) {
+        await showMixin(variant);
+        assert.equal(await js('dialog.querySelectorAll("[data-crash-repair]").length'), 0);
+        assert.match(await text(), /no sabe con certeza/);
+      }
+      await snap('mixin-review');
+      const { languages } = require('../resources/locales/interface-translations.json');
+      for (const lang of [...languages.filter((code) => code !== 'es'), 'es']) {
+        const cat = fs.readFileSync('src/renderer/i18n/locales/' + lang + '.json', 'utf8');
+        await js('setLang("' + lang + '",' + cat + ')');
+        await show(report);
+        await snap('sodium-' + lang);
+        await showMixin();
+        const { crashPanel } = JSON.parse(cat);
+        const contents = await text();
+        assert.ok(contents.includes(crashPanel.mixinTitle), lang);
+        assert.ok(
+          contents.includes(crashPanel.mixinFailure.replace('{0}', 'Opposing Force')),
+          lang,
+        );
+        assert.equal(await js('dialog.scrollWidth === dialog.clientWidth'), true, lang);
+        if (lang === 'en' || lang === 'ar') await snap('mixin-' + lang);
+      }
+      w.setContentSize(1280, 720);
+      await showMixin();
+      await snap('mixin-wide');
+      w.setContentSize(600, 540);
+      await showMixin();
+      await snap('mixin-compact');
+      w.setContentSize(980, 552);
+
       w.setContentSize(1280, 720);
       await show(report);
       await snap('informe');

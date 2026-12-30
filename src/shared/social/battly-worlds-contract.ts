@@ -1,3 +1,10 @@
+/** Binary sizes, matching the room inventory validated by the Worlds API. */
+export const worldsContentLimits = {
+  files: 1_000,
+  fileBytes: 512 * 1024 ** 2,
+  totalBytes: 5 * 1024 ** 3,
+} as const;
+
 export interface WorldsInvite {
   readonly createdAt?: number;
   readonly expiresAt?: number;
@@ -16,10 +23,16 @@ export interface WorldsFilePreview {
 }
 
 export interface WorldsSnapshot {
+  readonly diagnosticReference?: string;
+  readonly diagnosticDelivery?: 'local' | 'sending' | 'sent';
+  readonly retry?: { readonly attempt: number; readonly delayMs: number };
   readonly serviceReady?: boolean;
   readonly deviceFailed?: boolean;
   readonly sharedContentId?: string;
-  readonly hostContent?: 'scanning' | 'resolving' | 'shared' | 'failed';
+  readonly hostContent?: 'scanning' | 'resolving' | 'shared' | 'partial' | 'unshared' | 'failed';
+  readonly omittedFileCount?: number;
+  /** Local host UI only. Never sent to the room, guests or remote support. */
+  readonly omittedFileNames?: readonly string[];
   readonly maxGuests?: number;
   readonly state: 'idle' | 'starting' | 'scanning' | 'connecting' | 'hosting' | 'joined' | 'error';
   readonly username: string;
@@ -136,6 +149,14 @@ export interface WorldsIceServer {
   credential?: string;
 }
 export interface WorldsVoiceStatus {
+  /** Only the renderer can distinguish playback failures from ordinary progress hints. */
+  readonly voiceFailed?: boolean;
+  volumes?: readonly { userId: string; volume: number }[];
+  outputs?: readonly { deviceId: string; label: string }[];
+  outputDeviceId?: string;
+  echo?: boolean;
+  suppression?: boolean;
+  transmitting?: boolean;
   devices?: readonly { deviceId: string; label: string }[];
   inputDeviceId?: string;
   connected: boolean;
@@ -146,7 +167,8 @@ export interface WorldsVoiceStatus {
 export type WorldsVoiceCommand =
   | { type: 'connect' | 'disconnect' }
   | { type: 'mute' | 'deafen'; value: boolean }
-  | { type: 'input'; deviceId: string }
+  | { type: 'input' | 'output'; deviceId: string }
+  | { type: 'echo' | 'suppression'; value: boolean }
   | { type: 'volume'; userId: string; volume: number };
 export type WorldsVoiceEvent =
   | { type: 'activity'; speakers: readonly { userId: string; level: number }[] }
@@ -193,7 +215,14 @@ export function normalizeVoiceCommand(value: unknown): WorldsVoiceCommand {
   if ((v.type === 'mute' || v.type === 'deafen') && typeof v.value === 'boolean') {
     return { type: v.type, value: v.value };
   }
-  if (v.type === 'input' && typeof v.deviceId === 'string' && v.deviceId.length <= 512) {
+  if ((v.type === 'echo' || v.type === 'suppression') && typeof v.value === 'boolean') {
+    return { type: v.type, value: v.value };
+  }
+  if (
+    (v.type === 'input' || v.type === 'output') &&
+    typeof v.deviceId === 'string' &&
+    v.deviceId.length <= 512
+  ) {
     return { type: v.type, deviceId: v.deviceId };
   }
   if (

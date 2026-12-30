@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 224 32">
+  <defs>
+    <path id="cube" d="M1 7.5 16 0l15 7.5v17L16 32 1 24.5z"/>
+    <path id="face" d="M0 0h15v17H0z"/>
+    <g id="grain" shape-rendering="crispEdges">
+      <path fill="#fff" opacity=".19" d="M0 1h3v2H0zm9 1h4v2H9zM3 5h4v2H3zm9 3h3v2h-3zM0 10h3v3H0zm7 2h3v2H7zm5 3h2v2h-2z"/>
+      <path fill="#140f24" opacity=".24" d="M4 1h3v1H4zM0 5h2v3H0zm8 1h3v3H8zM4 9h2v3H4zm7 2h2v2h-2zM1 14h4v2H1zm6 1h2v2H7zM13 3h2v3h-2z"/>
+    </g>
+    <g id="surface">
+      <use href="#grain" transform="matrix(1 .5 0 1 1 7.5)"/>
+      <use href="#grain" transform="matrix(-1 .5 0 1 31 7.5)"/>
+      <use href="#grain" transform="matrix(1 .5 -.88 .44 16 0)"/>
+      <path fill="#fff" opacity=".21" d="M1 7.5 16 0l15 7.5L16 15z"/>
+      <path fill="#070d28" opacity=".3" d="M16 15 31 7.5v17L16 32z"/>
+    </g>
+    <path id="grass" d="M1 7.5 16 0l15 7.5v5L28 14v2l-3 1.5v-3L22 16v3l-3 1.5v-2L16 20l-3-1.5v-2L10 15v4l-3-1.5v-4L4 12v2l-3-1.5z"/>
+    <path id="gems" d="M2 3h4v3H2zM8 1h2v2H8zm2 6h4v3h-4zM5 8h2v2H5zm-4 4h3v2H1zm6 1h4v3H7z"/>
+  </defs>
+  <g>
+    <use href="#cube" fill="#88522f"/><use href="#grass" fill="#78be3d"/><use href="#surface"/>
+  </g>
+  <g transform="translate(32)">
+    <use href="#cube" fill="#795847"/><use href="#grass" fill="#c4e7fc"/><use href="#surface"/>
+  </g>
+  <g transform="translate(64)">
+    <use href="#cube" fill="#38a08a"/>
+    <path d="M1 16l15 7.5L31 16M8.5 11.25v17m15-17v17M8.5 3.75l15 7.5m-15 0 15-7.5" stroke="#1b665f" stroke-width="1.5"/>
+    <path fill="#d39164" d="m2 14 3 1.5v3L2 17zm4-2 2 1v2l-2-1zm13 11 4-2v3l-4 2z"/>
+    <use href="#surface"/>
+  </g>
+  <g transform="translate(96)">
+    <use href="#cube" fill="#f496b7"/><use href="#surface"/>
+    <path fill="#ffe2e3" d="M8 6h4v2H8zm8-3h3v2h-3zm2 6h4v2h-4zM4 12h2v3H4zm5 6h3v2H9zm-4 4h3v2H5z"/>
+  </g>
+  <g transform="translate(128)">
+    <use href="#cube" fill="#b53f38"/>
+    <path stroke="#ff9e38" fill="none" stroke-width="1.7" d="m2 9 6 3v6l7 3 5-2v-5l7-3v5l3-1m-15 6v9M2 21l6-3m12 1 6 4v3m-7-13-6-3V6l8-3M8 12l5-2"/>
+    <use href="#surface"/>
+  </g>
+  <g transform="translate(160)">
+    <use href="#cube" fill="#8561b5"/>
+    <path d="m1 12 15 7.5L31 12M1 20l15 7.5L31 20" fill="none" stroke="#bfa1e6" stroke-width="2.5"/>
+    <use href="#surface"/>
+  </g>
+  <g transform="translate(192)">
+    <use href="#cube" fill="#78818a"/>
+    <g fill="#53fcf9">
+      <use href="#gems" transform="matrix(1 .5 0 1 1 7.5)"/>
+      <use href="#gems" transform="matrix(-1 .5 0 1 31 7.5)"/>
+      <use href="#gems" transform="matrix(1 .5 -.88 .44 16 0)"/>
+    </g>
+    <use href="#surface"/>
+  </g>
+</svg>

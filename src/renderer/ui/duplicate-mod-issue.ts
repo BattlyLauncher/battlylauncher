@@ -3,7 +3,7 @@ import type {
   MinecraftCrashMod,
   MinecraftCrashRepair,
 } from '../../shared/minecraft/crash-report-contract';
-import { button, el, icon, literal } from './crash-components';
+import { button, el, icon, literal, paragraph } from './crash-components';
 import { translateUiText } from '../i18n/dialog-text';
 
 function modRow(
@@ -11,6 +11,7 @@ function modRow(
   repair: MinecraftCrashRepair | undefined,
   duplicate: boolean,
   select: (repair: MinecraftCrashRepair) => void,
+  mixin?: { target?: string; primary: boolean },
 ) {
   const row = el('div', 'cr-row cr-mod');
   const copy = el('div');
@@ -33,7 +34,9 @@ function modRow(
   if (mod.missing) {
     detail.append(el('span', '', 'Falta este mod'));
   }
-  const note = [mod.file, game ? 'Minecraft ' + game : ''].filter(Boolean).join(' · ');
+  const note = [mod.file, mixin?.target ?? (game ? 'Minecraft ' + game : '')]
+    .filter(Boolean)
+    .join(' · ');
   if (note) {
     detail.append(literal(note));
   }
@@ -42,13 +45,83 @@ function modRow(
     copy.append(detail);
   }
   row.append(copy);
-  if (repair) {
+  if (mixin && repair) {
+    const action = button(
+      `Desactivar ${mod.name || mod.id}`,
+      () => select(repair),
+      mixin.primary ? 'cr-btn cr-primary' : 'cr-btn',
+    );
+    action.dataset.crashRepair = repair.id;
+    const backup = paragraph('Battly guardará una copia para que puedas deshacer el cambio.');
+    backup.id = 'cr-mixin-' + repair.id;
+    action.setAttribute('aria-describedby', backup.id);
+    copy.append(backup);
+    row.append(action);
+  } else if (repair) {
     const action = button(duplicate ? 'Desactivar esta copia' : 'Desactivar', () => select(repair));
     action.setAttribute('aria-label', translateUiText(repair.label));
     action.dataset.crashRepair = repair.id;
     row.append(action);
   }
   return row;
+}
+
+// Only the failed injection can have a one-click action. Other participants may
+// have changed the same code without causing the crash.
+export function mixinOptions(
+  issue: MinecraftCrashIssue,
+  conflict: NonNullable<MinecraftCrashIssue['mixinConflict']>,
+  apply: (repair: MinecraftCrashRepair) => void,
+  primary: boolean,
+) {
+  const options = el('div', 'cr-options cr-mixin');
+  const advice = el('div', 'cr-advice');
+  const list = el('div', 'cr-mods');
+  const { failed, participants, disable, target } = conflict;
+  const mods = issue.mods ?? [];
+  const owner = mods.find((mod) => mod.id === failed);
+  const [repair] = issue.repairs;
+  const verified =
+    issue.confidence === 'high' &&
+    issue.repairs.length === 1 &&
+    !repair.requiresFileSelection &&
+    (repair.kind === 'disable-mod' || repair.kind === 'resolve-mod-conflict') &&
+    disable.length === 1 &&
+    disable[0] === failed &&
+    !!owner?.repairId &&
+    owner.repairId === repair.id &&
+    participants.includes(failed) &&
+    participants.length === mods.length &&
+    new Set(mods.map((mod) => mod.id)).size === mods.length &&
+    new Set(mods.map((mod) => mod.file?.toLowerCase())).size === mods.length &&
+    mods.every(
+      (mod) =>
+        participants.includes(mod.id) &&
+        mod.file &&
+        !mod.missing &&
+        (mod === owner || !mod.repairId),
+    );
+  const name = owner?.name || failed;
+  const summary = el('p');
+  if (participants.length > 1) {
+    summary.append(el('span', '', 'Varios mods intentan modificar el mismo código.'), ' ');
+  }
+  summary.append(el('span', '', `Minecraft no pudo aplicar el cambio de ${name}.`));
+  if (!verified) {
+    summary.append(' ', el('span', '', 'Battly no sabe con certeza qué archivo desactivar.'));
+  }
+  advice.append(summary);
+  options.append(advice, list);
+
+  if (owner) {
+    list.append(modRow(owner, verified ? repair : undefined, false, apply, { target, primary }));
+  }
+  for (const mod of mods) {
+    if (mod !== owner) {
+      list.append(modRow(mod, undefined, false, apply));
+    }
+  }
+  return options;
 }
 
 export function affectedMods(

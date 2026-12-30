@@ -4,9 +4,21 @@ const {
   findWorldsPlayVersion,
   matchesWorldsVersion,
   parseWorldsVersion,
+  runningWorldsVersionMatches,
   worldsPlayRequest,
   worldsVersionId,
 } = require('../dist/shared/social/worlds-version');
+
+test('overlay previews and direct joins use the same running game, room and loader rules', () => {
+  const game = 'fabric-loader-0.18.6-1.21.11';
+  assert.equal(runningWorldsVersionMatches(game, '1.21.11'), true);
+  assert.equal(runningWorldsVersionMatches(game, '1.21.10'), false);
+  assert.equal(runningWorldsVersionMatches('battly-client-26.4', '26.4'), true);
+  assert.equal(runningWorldsVersionMatches('1.21.11', game), false);
+  assert.equal(runningWorldsVersionMatches(game, game), true);
+  assert.equal(runningWorldsVersionMatches(game, 'fabric-loader-0.18.7-1.21.11'), false);
+  assert.equal(runningWorldsVersionMatches('custom!', 'custom!'), false);
+});
 
 test('PC and Mobile resolve the same NeoForge release, including older PC room IDs', () => {
   for (const [version, build] of [

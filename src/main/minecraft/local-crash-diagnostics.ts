@@ -131,7 +131,7 @@ const rules: readonly Rule[] = [
   {
     id: 'dns-failure',
     title: 'No se pudo resolver la dirección del servicio',
-    pattern: /UnknownHostException|ENOTFOUND|EAI_AGAIN/i,
+    pattern: /UnknownHostException|\bENOTFOUND\b|\bEAI_AGAIN\b/i,
     advice:
       'Comprueba la conexión y la resolución DNS del dominio indicado. Reinstalar mods no soluciona un fallo de DNS.',
   },
@@ -142,6 +142,13 @@ const rules: readonly Rule[] = [
       /Invalid session|InvalidCredentialsException|Failed to verify username|AuthenticationException:.*(?:invalid|expired)/i,
     advice:
       'Vuelve a iniciar sesión con la cuenta seleccionada. No compartas los tokens del registro.',
+  },
+  {
+    id: 'friendsandfoes-crown',
+    title: 'Falta la corona del Wildfire en Friends&Foes',
+    pattern: /NullPointerException: Registry Object not present: friendsandfoes:wildfire_crown\b/i,
+    advice:
+      'Comprueba que Friends&Foes tenga la misma versión y configuración en tu equipo y en el servidor. Si juegas en local, haz una copia del mundo antes de probar otra versión del mod.',
   },
   {
     id: 'stack-overflow',
@@ -188,6 +195,44 @@ export function normalizeDiagnosticText(content: string): string {
       })
       .join('\n'),
   );
+}
+
+// The last INFO message suggests a comparison run. It cannot identify the cause.
+export function optiFineStartupExit(
+  source: DiagnosticSource | undefined,
+  code: number | null,
+  platform: NodeJS.Platform = process.platform,
+): MinecraftCrashIssue | null {
+  if (platform !== 'win32' || code !== 126 || !source) {
+    return null;
+  }
+  // Normalization leaves the launcher's JSONL exit and state events intact.
+  const output = source.content
+    .split(/\r?\n/)
+    .filter((line) => line.trim() && !/^\s*\{|\[CHAT\]/i.test(line));
+  const last = output.at(-1);
+  if (!last || !/\[main\/INFO\].*\bOptiFineTransformationService\.initialize\s*$/.test(last)) {
+    return null;
+  }
+  const java = output
+    .reverse()
+    .find((line) => /\[main\/INFO\].*\bModLauncher \S+ starting: java version /.test(line))
+    ?.match(/\bjava version (\d{1,3}(?:[._]\d{1,4}){0,4})\b/);
+  if (!java) {
+    return null;
+  }
+  return {
+    id: 'optifine-windows-exit-126',
+    title: 'Minecraft se cerró con el código 126 en Windows',
+    description: `El juego usó Java ${java[1]}. El registro termina al iniciar OptiFine y no indica la causa. Prueba la misma versión sin OptiFine. Si vuelve a fallar, revisa la ruta de Java en Battly y comparte el informe técnico de ese intento.`,
+    severity: 'warning',
+    confidence: 'medium',
+    evidence: [
+      { file: source.name, line: java[0] },
+      { file: source.name, line: 'OptiFineTransformationService.initialize' },
+    ],
+    repairs: [],
+  };
 }
 
 export function additionalDiagnostics(sources: readonly DiagnosticSource[]): MinecraftCrashIssue[] {

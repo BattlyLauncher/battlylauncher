@@ -29,7 +29,7 @@ test('ordinary LAN games carry an empty v1 inventory without creating files', as
   assert.deepEqual(await fs.readdir(game), []);
 });
 
-test('desktop mirrors Mobile file selection and pack order without sending local names', async (t) => {
+test('only active packs are shared, in Minecraft order and without local names', async (t) => {
   const { put, scan } = await fixture(t);
   const bytes = Buffer.from('A B\tCD\nEF\rG');
   await put('mods/private.jar', bytes);
@@ -43,14 +43,14 @@ test('desktop mirrors Mobile file selection and pack order without sending local
   await put('resourcepacks/off.zip', 'off');
   await put('options.txt', 'fullscreen:true\r\nresourcePacks:["vanilla","file/z.zip","a.zip"]\r\n');
   const { sharedContent, names } = await scan();
-  assert.deepEqual(names, ['Z.JAR', 'private.jar', 'off.zip', 'z.zip', 'a.zip']);
+  assert.deepEqual(names, ['Z.JAR', 'private.jar', 'z.zip', 'a.zip']);
   assert.deepEqual(
     sharedContent.files.map((file) => file.enabled),
-    [false, false, false, true, true],
+    [false, false, true, true],
   );
   assert.deepEqual(
     sharedContent.files.map((file) => file.kind),
-    ['mod', 'mod', 'pack', 'pack', 'pack'],
+    ['mod', 'mod', 'pack', 'pack'],
   );
   const digest = (algorithm) => createHash(algorithm).update(bytes).digest('hex');
   assert.deepEqual(sharedContent.files[1], {
@@ -111,24 +111,48 @@ test('the inventory never follows a linked directory or artifact', async (t) => 
   await assert.rejects(scan(), /link.jar/);
 });
 
-test('the count and size caps fail before any archive is read', async (t) => {
+test('inactive ZIPs are skipped before size checks, even without options.txt', async (t) => {
+  const { put, scan } = await fixture(t);
+  const unused = await put('resourcepacks/unused.zip', '');
+  const stat = fs.lstat;
+  t.mock.method(fs, 'lstat', (path, ...args) => {
+    assert.notEqual(path, unused);
+    return stat(path, ...args);
+  });
+  assert.deepEqual((await scan()).names, []);
+  await put('options.txt', 'resourcePacks:["vanilla"]');
+  assert.deepEqual((await scan()).names, []);
+});
+
+test('file and total caps report the exact cause before reading archive contents', async (t) => {
   const { put, scan } = await fixture(t);
   const paths = new Set();
   const stat = fs.lstat;
-  let bytes = 256 * 1024 ** 2 + 1;
+  let bytes = 512 * 1024 ** 2 + 1;
   t.mock.method(fs, 'lstat', async (path, ...args) => {
     const info = await stat(path, ...args);
     if (paths.has(path)) info.size = bytes;
     return info;
   });
   paths.add(await put('mods/0.jar', '0'));
-  await assert.rejects(scan(), /256 MB/);
+  await assert.rejects(scan(), /«0\.jar».*512 MB/);
   bytes--;
-  for (let i = 1; i < 5; i++) paths.add(await put('mods/' + i + '.jar', String(i)));
-  await assert.rejects(scan(), /1 GB/);
-  bytes = 1;
-  for (let i = 5; i <= 240; i++) await put('mods/' + i + '.jar', String(i));
-  await assert.rejects(scan(), /240 archivos/);
+  for (let i = 1; i < 10; i++) paths.add(await put('mods/' + i + '.jar', String(i)));
+  await put('mods/last.jar', 'x');
+  await assert.rejects(scan(), /5 GB en total/);
+});
+
+test('1000 files pass, an inactive ZIP is ignored and enabling it trips only the count cap', async (t) => {
+  const { put, scan } = await fixture(t);
+  for (let i = 0; i < 1000; i += 25) {
+    await Promise.all(
+      Array.from({ length: 25 }, (_, n) => put('mods/' + (i + n) + '.jar', String(i + n))),
+    );
+  }
+  await put('resourcepacks/last.zip', 'textures');
+  assert.equal((await scan()).names.length, 1000);
+  await put('options.txt', 'resourcePacks:["vanilla","file/last.zip"]');
+  await assert.rejects(scan(), /más de 1000 archivos/);
 });
 
 function observeStreams(t, observe) {

@@ -5,9 +5,14 @@ import { emoteCopy } from './locales/emotes';
 import { cosmeticName } from './locales/names';
 import { walletCopy } from './locales/wallet';
 import { button, coin, el, icon, thumbnail } from './parts';
+import { petCopy } from './locales/pets';
+import { petKinds } from '../../shared/skins/cosmetics';
+import { petArt } from './pets';
 
 const symbols: Record<CoinEntry['kind'], string> = {
   cosmetic: 'shirt',
+  gift: 'gift',
+  pet: 'paw',
   emote: 'person-running',
   plus: 'gift',
   credit: 'circle-plus',
@@ -40,19 +45,24 @@ export function coinHistory({ dialog, locale, catalog, onBalance }: Options) {
     const row = el('li', 'cos-transaction');
     row.dataset.kind = kind;
     const art = el('span', 'cos-entry-art');
-    const item = kind === 'cosmetic' && catalog?.items.find((entry) => entry.id === id);
+    const item =
+      (kind === 'cosmetic' || kind === 'gift') && catalog?.items.find((entry) => entry.id === id);
+    const pet = kind === 'pet' && petKinds.find((key) => key === id);
     let name: string | undefined;
     if (item) {
       name = cosmeticName(item.id, item.name, locale);
       art.append(thumbnail(item));
+    } else if (pet) {
+      name = petCopy(locale)[pet];
+      art.append(petArt(pet));
     } else {
       art.append(icon(symbols[kind]));
       if (id && kind === 'emote') {
         name = emoteName({ id, name: id }, emoteCopy(locale));
       } else if (id && (kind === 'purchase' || kind === 'refund')) {
         name = catalog?.packs.find((pack) => pack.id === id)?.name ?? id;
-      } else if (kind === 'cosmetic') {
-        name = id;
+      } else if (id && (kind === 'cosmetic' || kind === 'gift')) {
+        name = cosmeticName(id, id, locale);
       }
     }
     const description = el('div', 'cos-entry-label');

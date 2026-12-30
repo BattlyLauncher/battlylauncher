@@ -21,13 +21,23 @@ export function mountWorldsControls(
   api: WorldsControlsApi,
   inlineDevicePicker = false,
 ): { update: (snapshot: WorldsSnapshot) => void; loadRooms: () => Promise<void> } {
-  visibility.innerHTML = /* HTML */ `<form class="bw-visibility">
+  visibility.innerHTML = /* HTML */ `<form
+    class="bw-visibility"
+    novalidate
+  >
     <label
       >Nombre de tu sala<input
         maxlength="80"
         placeholder="Una aventura con amigos"
+        aria-describedby="worlds-title-error"
+        pattern="[^&lt;&gt;]+"
         required
     /></label>
+    <span
+      class="hud-field-error"
+      id="worlds-title-error"
+      role="alert"
+    ></span>
     <p class="bw-hint">Las salas públicas aparecen en Battly para Windows y Android.</p>
     <button
       class="bw-secondary"
@@ -313,6 +323,13 @@ export function mountWorldsControls(
   const form = visibility.querySelector('form')!;
   const publicButton = form.querySelector('button')!;
   const title = form.querySelector('input')!;
+  const titleError = form.querySelector('#worlds-title-error')!;
+  const publicStatus = form.querySelector('[role=status]')!;
+  let visibilityRevision = 0;
+  const clearTitleError = () => {
+    title.removeAttribute('aria-invalid');
+    titleError.textContent = '';
+  };
   let generatedRoomTitle: string | undefined;
   const refreshDefaultRoomTitle = (): void => {
     if (!snapshot || generatedRoomTitle === undefined || title.value !== generatedRoomTitle) {
@@ -323,6 +340,8 @@ export function mountWorldsControls(
   };
   title.addEventListener('input', () => {
     generatedRoomTitle = undefined;
+    clearTitleError();
+    publicStatus.textContent = '';
   });
   // Input values deliberately bypass automatic translation to protect user data.
   const languageChanges = new MutationObserver(refreshDefaultRoomTitle);
@@ -330,35 +349,63 @@ export function mountWorldsControls(
     attributes: true,
     attributeFilter: ['lang'],
   });
-  const publicStatus = form.querySelector('[role=status]')!;
   form.onsubmit = (event) => {
     event.preventDefault();
-    if (!snapshot || snapshot.state !== 'hosting') {
+    if (!snapshot || snapshot.state !== 'hosting' || publicButton.disabled) {
       return;
     }
+    const name = title.value.trim();
+    publicStatus.textContent = '';
+    if (!name || name.length > title.maxLength || !title.validity.valid) {
+      title.setAttribute('aria-invalid', 'true');
+      if (!name) {
+        titleError.textContent = translateUiText('Escribe un nombre…').replace(
+          /(?:…|\.\.\.)$/u,
+          '',
+        );
+      } else if (title.validity.patternMismatch) {
+        const symbols = ['<', '>'].filter((symbol) => name.includes(symbol)).join(' ');
+        titleError.textContent = `${translateUiText('Quitar')} ${symbols}`;
+      } else {
+        titleError.textContent = translateUiText('Datos de sala no válidos');
+      }
+      title.focus();
+      return;
+    }
+    clearTitleError();
     publicButton.disabled = true;
+    const revision = ++visibilityRevision;
     void api
-      .worldsAction({ type: 'visibility', isPublic: !snapshot.isPublic, title: title.value.trim() })
+      .worldsAction({ type: 'visibility', isPublic: !snapshot.isPublic, title: name })
       .then((next) => {
+        if (revision !== visibilityRevision) {
+          return;
+        }
         update(next);
         publicStatus.textContent = next.isPublic
           ? 'Tu sala ya aparece en la comunidad.'
           : 'La sala vuelve a ser privada.';
       })
       .catch((e) => {
-        publicStatus.textContent = error(e);
+        if (revision === visibilityRevision) {
+          publicStatus.textContent = error(e);
+        }
       })
       .finally(() => {
-        publicButton.disabled = false;
+        if (revision === visibilityRevision) {
+          publicButton.disabled = false;
+        }
       });
   };
   function update(next: WorldsSnapshot): void {
-    if (snapshot && snapshot.username !== next.username) {
+    if (snapshot?.code !== next.code || snapshot?.username !== next.username) {
+      visibilityRevision++;
+      publicButton.disabled = false;
       memberKey = '';
       title.value = '';
       generatedRoomTitle = undefined;
-    }
-    if (snapshot?.code !== next.code || snapshot?.username !== next.username) {
+      clearTitleError();
+      publicStatus.textContent = '';
       speaking.clear();
     }
     snapshot = next;
@@ -369,7 +416,7 @@ export function mountWorldsControls(
     }
     visibility.hidden = next.state !== 'hosting';
     publicButton.textContent = next.isPublic ? 'Hacer privada' : 'Publicar sala';
-    if (document.activeElement !== title) {
+    if (document.activeElement !== title && !title.hasAttribute('aria-invalid')) {
       if (next.roomTitle) {
         title.value = next.roomTitle;
         generatedRoomTitle = undefined;

@@ -203,6 +203,9 @@ export function analyzeDependencyFacts(raw: string): readonly DependencyFact[] {
     );
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
+    if (/\[(?:(?:system )?chat|not secure)\]/i.test(line)) {
+      continue;
+    }
     const forge =
       /Mod ID:\s*'([^']+)',\s*Requested by:\s*'([^']+)',\s*Expected range:\s*'([^']+)',\s*Actual version:\s*'([^']+)'/i.exec(
         line,
@@ -396,6 +399,9 @@ export function analyzeDependencyFacts(raw: string): readonly DependencyFact[] {
       });
     }
     for (const rule of structuralRules) {
+      if (rule.id === 'mixin-target' && /\b(?:WARN(?:ING)?|INFO|DEBUG|TRACE)\b/i.test(line)) {
+        continue;
+      }
       if (
         rule.kind !== 'wrong-loader' &&
         /\bWARN(?:ING)?\b/i.test(line) &&

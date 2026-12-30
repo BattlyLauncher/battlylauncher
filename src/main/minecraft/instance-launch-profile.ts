@@ -101,7 +101,7 @@ function numberValue(value: unknown, fallback: number): number {
 
 function accountAuthorization(
   account: Readonly<Record<string, JsonValue>>,
-): Record<string, unknown> {
+): MinecraftLaunchOptions['authorization'] {
   const uuid = string(own(account, 'uuid'));
   const type = own(account, 'type');
   if (type !== 'battly' && type !== 'microsoft' && type !== 'offline') {
@@ -149,13 +149,15 @@ export function buildInstanceLaunchOptions(
   const versionKey = draft.version.toLowerCase();
   const byVersion = object(input.profileValues['jvm-args-by-version']) ?? {};
   const versionArguments = own(byVersion, versionKey) ?? own(byVersion, versionKey.split('-')[0]);
+  const authorization = accountAuthorization(input.account);
   const javaArguments = unique([
     ...injectorArguments,
     ...parseJvmArguments(legacyJavaArguments ? own(legacyJavaArguments, 'args') : undefined),
     ...parseJvmArguments(input.profileValues['jvm-args-instance']),
     ...parseJvmArguments(versionArguments),
     ...parseJvmArguments(own(launchProfile, 'jvmArgs') ?? own(metadata, 'jvmArgs')),
-  ]);
+  ]).filter((arg) => !/^-Dbattly\.accountType(?:=|$)/.test(arg));
+  javaArguments.push(`-Dbattly.accountType=${authorization.type}`);
 
   const configuredJavaPath =
     string(own(launchProfile, 'javaVersion')) === 'custom-path'
@@ -177,7 +179,7 @@ export function buildInstanceLaunchOptions(
   );
 
   return normalizeMinecraftLaunchOptions({
-    authorization: accountAuthorization(input.account),
+    authorization,
     engine: 'minecraft-java-core',
     root: input.instanceDirectory,
     gameDirectory: input.instanceDirectory,

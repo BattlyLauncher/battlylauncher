@@ -1,3 +1,5 @@
+import type { PlayOverlayApi } from './play-overlay';
+import type { WorldsShortcuts } from './worlds-shortcuts';
 import type { SocialFriend } from './social-contract';
 import type { WorldsOverlayPreferences } from './worlds-overlay-preferences';
 import type { BattlyDesktopApi } from '../desktop-api';
@@ -11,9 +13,11 @@ export interface WorldsOverlayApi extends Pick<
   | 'worldsVoiceParty'
   | 'onWorldsEvent'
 > {
+  readonly studio?: PlayOverlayApi;
+  onShortcuts?(listener: (value: WorldsShortcuts) => void): () => void;
   respondLan(accept: boolean): Promise<void>;
   language(): Promise<string>;
-  onLanPrompt(listener: (visible: boolean) => void): void;
+  onLanPrompt(listener: (visible: boolean, preparing: boolean) => void): void;
   preferences(): Promise<WorldsOverlayPreferences>;
   configure(value: WorldsOverlayPreferences): Promise<void>;
   compactHeight(value: number): Promise<void>;

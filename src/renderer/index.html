@@ -66,7 +66,7 @@
         data-app-info
         data-state="loading"
       >
-        Battly Launcher 3.1.0
+        Battly Launcher
         <span
           class="header-edition"
           data-header-edition
@@ -1409,6 +1409,13 @@
                     type="checkbox"
                     data-setting="presenceShareServer"
                 /></label>
+                <label>
+                  <span>
+                    <strong data-string-id="settings.shareDiagnostics">Enviar informes de errores automáticamente</strong>
+                    <small data-string-id="settings.shareDiagnosticsHelp">Para todas las cuentas de este equipo. Si algo falla, Battly guardará durante 30 días la cuenta afectada, datos del sistema, versiones, mods, packs, shaders, ajustes de juego y un extracto del registro para investigar el error y poder avisarte.</small>
+                  </span>
+                  <input type="checkbox" data-setting="diagnosticReportsEnabled" />
+                </label>
               </div>
             </section>
             <section
@@ -3937,29 +3944,31 @@
                 </button>
               </header>
               <div class="battly-client-filters">
-                <label
-                  >Canal
-                  <select
-                    class="input is-small"
-                    data-download-battly-client-channel
-                  >
-                    <option value="stable">Estable</option>
-                    <option value="beta">Beta</option>
-                  </select>
-                </label>
-                <label
-                  >Buscar versión
+                <label class="client-search">
+                  <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                   <input
                     type="search"
-                    class="input is-small classed-home-download-input"
                     placeholder="Buscar versión..."
                     aria-label="Buscar versión"
                     data-download-battly-client-search
                   />
                 </label>
+                <fieldset aria-label="Canal" data-download-battly-client-channel>
+                  <label>
+                    <input type="radio" name="client-channel" value="stable" checked />
+                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                    <span>Estable</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="client-channel" value="beta" />
+                    <i class="fa-solid fa-flask" aria-hidden="true"></i>
+                    <span>Beta</span>
+                  </label>
+                </fieldset>
               </div>
               <div
-                class="radio-input"
+                role="radiogroup"
+                aria-label="Versión de Minecraft"
                 data-download-battly-client-versions
               ></div>
               <div
@@ -3978,8 +3987,10 @@
                 data-download-back
                 style="display: none"
               >
-                Atrás</button
-              ><button
+                Atrás
+              </button>
+              <span data-client-selection aria-live="polite" translate="no" hidden></span>
+              <button
                 class="button is-info"
                 type="button"
                 id="download-panel-download-button"

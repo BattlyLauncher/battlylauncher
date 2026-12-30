@@ -1,7 +1,24 @@
 import { readBoundedResponse } from '../network/read-bounded-response';
+import { setTimeout as sleep } from 'node:timers/promises';
+import type {
+  MinecraftLaunchEvent,
+  MinecraftDirectConnectServer,
+} from '../../shared/minecraft/launch-contract';
+import {
+  WorldsFailure,
+  WorldsReporter,
+  WorldsTrace,
+  apiFailureReason,
+  failureReason,
+  roomMessages,
+  type WorldsReason,
+  type WorldsSharing,
+  type WorldsStage,
+} from './worlds-diagnostics';
 import {
   matchesWorldsVersion,
   parseWorldsVersion,
+  runningWorldsVersionMatches,
   worldsVersionId,
 } from '../../shared/social/worlds-version';
 import { instanceIdPattern, type InstanceSummary } from '../../shared/minecraft/instance';
@@ -9,6 +26,7 @@ import type { InstanceStore } from '../minecraft/instance-store';
 import type { CurseForgeModpackInstaller } from '../mods/curseforge-modpack-installer';
 import {
   identifyWorldsFile,
+  compareWorldsContent,
   isWorldsContentId,
   parseWorldsContent,
   populateWorldsContent,
@@ -28,6 +46,7 @@ import { readBoundedRegularFile, writeFileAtomically } from '../files/atomic-fil
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { WorldsRoomChannel } from './worlds-room-channel';
+import { worldsContentLimits } from '../../shared/social/battly-worlds-contract';
 import type { WorldsEvent, WorldsPublicRoom } from '../../shared/social/battly-worlds-contract';
 import { io, type Socket } from 'socket.io-client';
 import type {
@@ -37,7 +56,7 @@ import type {
   WorldsSnapshot,
 } from '../../shared/social/battly-worlds-contract';
 import type { TerracottaRuntime } from './terracotta-runtime';
-import { InventoryError, scanWorldsContent } from './worlds-host-content';
+import { InventoryError, inventoryLimitError, scanWorldsContent } from './worlds-host-content';
 import {
   installedWorldsFiles,
   ManualWorldsDownload,
@@ -60,6 +79,52 @@ interface Identity {
   readonly username: string;
 }
 const API = 'https://api.battlylauncher.com';
+const contentQuery = '?content=1&manual=1&large=1';
+
+function guestOmissions(room: Record<string, unknown>, shared: number) {
+  const count = room.omittedFileCount;
+  if (count === undefined || count === 0) {
+    return {};
+  }
+  if (
+    typeof count !== 'number' ||
+    !Number.isInteger(count) ||
+    count < 0 ||
+    count + shared > worldsContentLimits.files
+  ) {
+    throw new Error('BattlyWorlds no ha devuelto una respuesta válida');
+  }
+  return { omittedFileCount: count };
+}
+
+function registeredContent(
+  result: Record<string, unknown>,
+  names: readonly string[],
+): Pick<WorldsSnapshot, 'hostContent' | 'omittedFileNames' | 'omittedFileCount'> {
+  const indices = result.omittedFileIndices === undefined ? [] : result.omittedFileIndices;
+  // An empty manifest is only expected when every file was explicitly excluded.
+  if (
+    !Array.isArray(indices) ||
+    indices.length > names.length ||
+    indices.some((i) => !Number.isInteger(i) || i < 0 || i >= names.length) ||
+    new Set(indices).size !== indices.length ||
+    (names.length > indices.length
+      ? !isWorldsContentId(result.contentId)
+      : result.contentId != null)
+  ) {
+    throw new Error('El servidor no ha guardado la lista de archivos. Vuelve a crear la sala.');
+  }
+  if (!indices.length) {
+    return { hostContent: names.length ? 'shared' : undefined };
+  }
+  const omitted = new Set<number>(indices);
+  return {
+    hostContent: omitted.size === names.length ? 'unshared' : 'partial',
+    omittedFileCount: omitted.size,
+    omittedFileNames: names.filter((_, i) => omitted.has(i)),
+  };
+}
+
 const inviteHistoryLimit = 1000;
 const initial = (): WorldsSnapshot => ({
   state: 'idle',
@@ -92,6 +157,18 @@ const errors = [
 ];
 
 export class BattlyWorldsService {
+  #reports = new WorldsReporter(API + '/api/v2/battlyworlds/diagnostics', (reference) => {
+    if (this.#snapshot.diagnosticReference === reference) {
+      this.#snapshot = { ...this.#snapshot, diagnosticDelivery: this.#reports.delivery(reference) };
+      this.publish({ type: 'snapshot', snapshot: this.#snapshot });
+    }
+  });
+  #trace?: WorldsTrace;
+  #lookupController?: AbortController;
+  #socketLoss?: ReturnType<typeof setTimeout>;
+  #socketLossReported = false;
+  #voiceError = false;
+  #heartbeatError = false;
   #snapshot = initial();
   #identity: Identity | undefined;
   #queue: Promise<unknown> = Promise.resolve();
@@ -130,6 +207,10 @@ export class BattlyWorldsService {
       `Estado de sala: ${this.#snapshot.state}`,
       `Nodo disponible: ${node ?? 'No disponible'}`,
     ];
+    const incident = this.#reports.summary(this.#snapshot.diagnosticReference);
+    if (incident) {
+      lines.push(incident);
+    }
     if (test && node) {
       const url = new URL(node),
         started = Date.now();
@@ -172,6 +253,7 @@ export class BattlyWorldsService {
       downloads: string;
       contentRoot?: () => string;
       curseForge?: () => Pick<CurseForgeModpackInstaller, 'installVerifiedFile'>;
+      diagnostics?: WorldsSharing;
     },
   ) {}
 
@@ -188,6 +270,63 @@ export class BattlyWorldsService {
     return this.#snapshot;
   }
 
+  #incident(stage: WorldsStage, reason: WorldsReason) {
+    const diagnosticReference = this.#trace?.report(stage, reason);
+    if (diagnosticReference) {
+      this.#snapshot = {
+        ...this.#snapshot,
+        diagnosticReference,
+        diagnosticDelivery: this.#reports.delivery(diagnosticReference),
+      };
+      this.publish({ type: 'snapshot', snapshot: this.#snapshot });
+    }
+    return diagnosticReference;
+  }
+
+  voiceHealth(error: boolean, connected: boolean) {
+    if (!this.#room) {
+      return;
+    }
+    if (error && !this.#voiceError) {
+      this.#incident('voice', 'VOICE_FAILED');
+    }
+    if (!error && connected && this.#voiceError) {
+      this.#trace?.step('voice', 'VOICE_CONNECTED');
+    }
+    this.#voiceError = error;
+  }
+
+  /** Track only a launch targeting this room's loopback tunnel. */
+  observeLaunch(target?: MinecraftDirectConnectServer | null) {
+    const trace = this.#trace;
+    if (
+      !trace ||
+      !target ||
+      this.#snapshot.state !== 'joined' ||
+      target.host !== '127.0.0.1' ||
+      this.#snapshot.address !== target.host + ':' + target.port
+    ) {
+      return;
+    }
+    trace.step('minecraft', 'MINECRAFT_START');
+    let done = false;
+    return (event: MinecraftLaunchEvent) => {
+      if (done || trace !== this.#trace) {
+        return;
+      }
+      if (event.type === 'client-ready') {
+        trace.step('minecraft', 'MINECRAFT_READY');
+      }
+      if (
+        (event.type === 'state' && event.state === 'failed') ||
+        (event.type === 'exit' && event.code != null && event.code !== 0)
+      ) {
+        done = true;
+        this.#incident('minecraft', 'MINECRAFT_FAILED');
+      }
+    };
+  }
+
   #guestContent(identity: Identity, id: unknown): WorldsContent {
     if (
       this.#snapshot.state !== 'joined' ||
@@ -201,6 +340,87 @@ export class BattlyWorldsService {
     return this.#content;
   }
 
+  /** Resolve the launcher-owned tunnel, never a renderer-supplied host or port. */
+  async localGuestPort(
+    identity: Identity,
+    code: string,
+    version: string,
+    directory: string,
+    signal: AbortSignal,
+  ) {
+    const { address, sharedContentId, version: roomVersion } = this.#snapshot;
+    const port = Number(/^127\.0\.0\.1:(\d{1,5})$/.exec(address)?.[1]);
+    const current = () => {
+      signal.throwIfAborted();
+      if (
+        this.#identity?.token !== identity.token ||
+        this.#identity.username !== identity.username ||
+        this.#snapshot.state !== 'joined' ||
+        !code ||
+        code !== this.#snapshot.code ||
+        address !== this.#snapshot.address ||
+        !(port > 0 && port <= 65535) ||
+        roomVersion !== this.#snapshot.version ||
+        sharedContentId !== this.#snapshot.sharedContentId
+      ) {
+        throw new Error('La sala cambió. Vuelve a entrar antes de iniciar Minecraft.');
+      }
+    };
+    current();
+    if (!runningWorldsVersionMatches(version, roomVersion)) {
+      this.#incident('minecraft', 'VERSION_MISMATCH');
+      throw new Error('La versión de la sala no coincide con tu partida.');
+    }
+    if (sharedContentId) {
+      const active = this.#trace;
+      try {
+        await verifyWorldsContent(this.#guestContent(identity, sharedContentId), directory, signal);
+      } catch (error) {
+        if (!signal.aborted && active === this.#trace) {
+          this.#incident('content', 'CONTENT_FAILED');
+        }
+        throw error;
+      }
+      current();
+    }
+    return port;
+  }
+
+  async previewInvitation(
+    identity: Identity,
+    inviteId: unknown,
+    directory: string,
+    signal: AbortSignal,
+  ) {
+    const invite = this.#snapshot.invites.find((i) => i.inviteId === inviteId);
+    if (
+      !invite ||
+      !this.#identity ||
+      identity.token !== this.#identity.token ||
+      !/^[A-Z0-9]{6}$/.test(invite.code)
+    ) {
+      throw new Error('Invitación no disponible.');
+    }
+    const trace = new WorldsTrace(this.#reports, identity.token, 'guest', this.local?.diagnostics);
+    trace.room(invite.code);
+    const room = await this.#lookup(invite.code, trace, signal, false).catch((error) => {
+      if (!signal.aborted && this.#identity?.token === identity.token) {
+        const id = trace.report('invite', failureReason(error, 'INVITE_FAILED'));
+        throw new Error(this.#message(error) + ' · ' + id);
+      }
+      throw error;
+    });
+    signal.throwIfAborted();
+    const content = parseWorldsContent(room.sharedContent);
+    return {
+      version: string(room.version, 96),
+      total: content?.files.length ?? 0,
+      ...guestOmissions(room, content?.files.length ?? 0),
+      ...(content
+        ? await compareWorldsContent(content, directory, signal)
+        : { missing: [], extra: 0 }),
+    };
+  }
   guestFiles(identity: Identity, id: unknown): WorldsFilePreview[] {
     return this.#guestContent(identity, id).files.map(({ name, size, kind, provider, manual }) => ({
       name,
@@ -296,6 +516,8 @@ export class BattlyWorldsService {
     const controller = new AbortController();
     this.#preparation = controller;
     const active = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
+    const trace = this.#trace;
+    trace?.step('content', 'CONTENT_SCAN');
     const check = () => {
       active.throwIfAborted();
       if (this.#guestContent(identity, id) !== content) {
@@ -304,10 +526,13 @@ export class BattlyWorldsService {
     };
     const confirmRoom = async () => {
       check();
-      const current = await this.#api(`/rooms/${code}?content=1&manual=1`);
+      const current = await this.#lookup(code, trace, active, false);
       check();
       if (current.version !== version || object(current.sharedContent).id !== content.id) {
-        throw new Error('El anfitrión ha cambiado los archivos de la sala. Vuelve a unirte.');
+        throw new WorldsFailure(
+          'CONTENT_CHANGED',
+          'El anfitrión ha cambiado los archivos de la sala. Vuelve a unirte.',
+        );
       }
     };
     let scratch: string | undefined;
@@ -333,13 +558,15 @@ export class BattlyWorldsService {
         }
         const instance = (await store.list()).find((entry) => entry.id === instanceId);
         if (!instance || !matchesWorldsVersion(instance, target)) {
-          throw new Error(
+          throw new WorldsFailure(
+            'VERSION_MISMATCH',
             'La instancia seleccionada no usa la versión de Minecraft y el cargador de esta sala.',
           );
         }
         check();
         await verifyWorldsContent(content, await store.directoryPathInternal(instance.id), active);
         await confirmRoom();
+        trace?.step('content', 'CONTENT_READY');
         return instance;
       }
       const progress = (completed: number) => {
@@ -378,7 +605,13 @@ export class BattlyWorldsService {
         },
       );
       check();
+      trace?.step('content', 'CONTENT_READY');
       return created;
+    } catch (error) {
+      if (trace === this.#trace && !active.aborted) {
+        this.#incident('content', failureReason(error, 'CONTENT_FAILED'));
+      }
+      throw error;
     } finally {
       if (this.#preparation === controller) {
         this.#preparation = undefined;
@@ -411,7 +644,15 @@ export class BattlyWorldsService {
     if (!this.#room) {
       throw new Error('No hay una sala activa');
     }
-    await this.#room.party(action, value);
+    const room = this.#room;
+    try {
+      await room.party(action, value);
+    } catch (error) {
+      if (room === this.#room) {
+        this.#incident('voice', 'VOICE_FAILED');
+      }
+      throw error;
+    }
   }
   publicRooms(identity: Identity, page: number): Promise<WorldsPublicRoom[]> {
     return this.#serial(async () => {
@@ -453,7 +694,7 @@ export class BattlyWorldsService {
 
   snapshot(identity: Identity): Promise<WorldsSnapshot> {
     if (
-      this.#registration &&
+      (this.#registration || this.#lookupController) &&
       this.#identity?.token === identity.token &&
       this.#identity.username === identity.username
     ) {
@@ -493,6 +734,7 @@ export class BattlyWorldsService {
 
   act(identity: Identity, action: WorldsAction): Promise<WorldsSnapshot> {
     if (action.type === 'leave' && this.#identity?.token === identity.token) {
+      this.#lookupController?.abort();
       this.#registration?.abort();
     }
     // Bind to the actual launch before any queued requests can switch games.
@@ -512,14 +754,6 @@ export class BattlyWorldsService {
           message: 'Reporte enviado. Referencia: ' + string(result.id, 128),
         };
         return this.#snapshot;
-      }
-      if (action.type === 'discord-join') {
-        const resolved = await this.#api(`/discord/join/${action.secret}`);
-        const code = string(resolved.code);
-        if (!/^[A-Z0-9]{6}$/.test(code)) {
-          throw new Error('La sala ya no existe o su código ha caducado');
-        }
-        action = { type: 'join', code };
       }
       if (action.type === 'visibility') {
         if (action.isPublic && !this.#preferences.allowPublicListing) {
@@ -561,11 +795,19 @@ export class BattlyWorldsService {
             'Espera a que la sala esté conectada. Si eres anfitrión, abre primero el mundo en LAN',
           );
         }
-        await this.#api('/invite', {
-          friendUsername: action.username,
-          code: this.#snapshot.code,
-          version: worldsVersionId(this.#snapshot.version),
-          hostPlayer: identity.username,
+        await this.#api(
+          '/invite',
+          {
+            friendUsername: action.username,
+            code: this.#snapshot.code,
+            version: worldsVersionId(this.#snapshot.version),
+            hostPlayer: identity.username,
+          },
+          undefined,
+          { trace: this.#trace, stage: 'invite' },
+        ).catch((error) => {
+          this.#incident('invite', failureReason(error, 'INVITE_FAILED'));
+          throw error;
         });
         return this.#snapshot;
       }
@@ -579,12 +821,45 @@ export class BattlyWorldsService {
         version: action.type === 'host' ? worldsVersionId(action.version) : '',
       };
       this.#started = Date.now();
+      const hosting = action.type === 'host';
+      const trace = (this.#trace = new WorldsTrace(
+        this.#reports,
+        identity.token,
+        hosting ? 'host' : 'guest',
+        this.local?.diagnostics,
+      ));
+      const controller = hosting ? undefined : new AbortController();
+      this.#lookupController = controller;
+      let stage: WorldsStage =
+        action.type === 'discord-join' ? 'invite' : hosting ? 'host' : 'room';
       try {
-        const nodes = await this.#getNodes();
+        if (action.type === 'discord-join') {
+          const resolved = await this.#api(`/discord/join/${action.secret}`, undefined, undefined, {
+            trace,
+            stage,
+            signal: controller?.signal,
+          });
+          const code = string(resolved.code);
+          if (!/^[A-Z0-9]{6}$/.test(code)) {
+            throw new WorldsFailure(
+              'INVITE_FAILED',
+              'La invitación de Discord ya no es válida. Pide otra al anfitrión.',
+            );
+          }
+          action = { type: 'join', code };
+          stage = 'room';
+        }
+        const nodes = await this.#getNodes(controller?.signal);
+        controller?.signal.throwIfAborted();
+        trace.node(nodes[0]);
+        trace.step('tunnel', 'NODES_READY');
         if (action.type === 'host') {
+          trace.room('', this.#snapshot.version);
           this.#hostGame = game;
+          stage = 'lan';
           this.#checkHostGame();
-          const response = await this.#api('/entitlements');
+          stage = 'host';
+          const response = await this.#api('/entitlements', undefined, undefined, { trace, stage });
           const entitlements = object(response.entitlements);
           const hours = Number(entitlements.roomDurationHours);
           this.#durationHours = Math.min(
@@ -594,29 +869,45 @@ export class BattlyWorldsService {
           this.#host = true;
           this.#snapshot = { ...this.#snapshot, serviceReady: true };
           this.publish({ type: 'snapshot', snapshot: this.#snapshot });
+          stage = 'tunnel';
+          trace.step(stage, 'TUNNEL_START');
           await this.runtime.connect('host', identity.username, nodes);
+          trace.step('lan', 'LAN_WAITING');
           this.#snapshot = { ...this.#snapshot, state: 'scanning' };
         } else {
-          const room = await this.#api(
-            `/rooms/${action.code}?content=1&manual=1`,
-            undefined,
-            undefined,
-            5,
-          );
+          trace.room(action.code);
+          const room = await this.#lookup(action.code, trace, controller!.signal, true);
+          controller!.signal.throwIfAborted();
           const fullCode = string(room.fullCode, 4096);
           if (!fullCode || fullCode.length < 8) {
-            throw new Error('La sala ha caducado o su código no es válido');
+            throw new WorldsFailure(
+              'INVALID_RESPONSE',
+              'La sala ha caducado o su código no es válido',
+            );
           }
           const version = string(room.version, 96);
+          stage = 'content';
           const content = parseWorldsContent(room.sharedContent);
+          trace.room(action.code, version, content?.files ?? []);
           if (content && (!parseWorldsVersion(version) || room.version !== version)) {
-            throw new Error(
+            throw new WorldsFailure(
+              'VERSION_MISMATCH',
               'No se reconoce la versión de Minecraft de esta sala con contenido compartido.',
             );
           }
-          this.#snapshot = { ...this.#snapshot, serviceReady: true, version };
+          this.#snapshot = {
+            ...this.#snapshot,
+            serviceReady: true,
+            retry: undefined,
+            message: '',
+            version,
+            ...guestOmissions(room, content?.files.length ?? 0),
+          };
           this.publish({ type: 'snapshot', snapshot: this.#snapshot });
+          stage = 'tunnel';
+          trace.step(stage, 'TUNNEL_START');
           await this.runtime.connect('guest', identity.username, nodes, fullCode);
+          controller!.signal.throwIfAborted();
           this.#content = content;
           this.#snapshot = {
             ...this.#snapshot,
@@ -628,25 +919,53 @@ export class BattlyWorldsService {
         this.#schedule();
         return this.#snapshot;
       } catch (error) {
+        if (controller?.signal.aborted) {
+          await this.#leave();
+          return this.#snapshot;
+        }
+        const reason = failureReason(
+          error,
+          stage === 'tunnel'
+            ? 'TUNNEL_FAILED'
+            : stage === 'content'
+              ? 'CONTENT_FAILED'
+              : stage === 'invite'
+                ? 'INVITE_FAILED'
+                : hosting
+                  ? 'HOST_FAILED'
+                  : 'JOIN_FAILED',
+        );
+        const diagnosticReference = trace.report(stage, reason);
         await this.runtime.stop();
         this.#snapshot = {
           ...this.#snapshot,
           state: 'error',
+          serviceReady:
+            this.#snapshot.serviceReady ||
+            reason === 'HOST_OFFLINE' ||
+            reason === 'HEARTBEAT_STALE',
+          retry: undefined,
+          diagnosticReference,
+          diagnosticDelivery: this.#reports.delivery(diagnosticReference),
           hostContent: action.type === 'host' ? 'failed' : undefined,
           deviceFailed: object(error).code === 'BATTLY_WORLDS_START_FAILED',
           message: this.#message(error),
         };
         return this.#snapshot;
+      } finally {
+        this.#lookupController = undefined;
       }
     });
   }
 
   leaveRoom(): Promise<void> {
+    this.#lookupController?.abort();
     this.#registration?.abort();
     return this.#serial(() => this.#leave());
   }
 
   stop(): Promise<void> {
+    this.#lookupController?.abort();
     this.#registration?.abort();
     return this.#serial(async () => {
       await this.#leave();
@@ -660,6 +979,7 @@ export class BattlyWorldsService {
       this.#inviteHistory.clear();
       this.#invitesInitialized = false;
       this.#identity = undefined;
+      this.#reports.clear();
       this.#snapshot = initial();
       this.#lastInvites = 0;
       this.#lastHeartbeat = 0;
@@ -680,6 +1000,7 @@ export class BattlyWorldsService {
       this.#inviteHistory.clear();
       this.#invitesInitialized = false;
       this.#snapshot = { ...initial(), username: identity.username };
+      this.#reports.clear();
       this.#identity = identity;
       this.#receipts.clear();
       await this.#restoreInvites();
@@ -710,6 +1031,12 @@ export class BattlyWorldsService {
   }
 
   async #leave(): Promise<void> {
+    clearTimeout(this.#socketLoss);
+    this.#socketLoss = undefined;
+    this.#socketLossReported = false;
+    this.#trace = undefined;
+    this.#voiceError = false;
+    this.#heartbeatError = false;
     this.#registration?.abort();
     this.#hostGame = undefined;
     this.#preparation?.abort();
@@ -739,10 +1066,15 @@ export class BattlyWorldsService {
     this.#snapshot = {
       ...this.#snapshot,
       state: 'idle',
+      diagnosticReference: undefined,
+      diagnosticDelivery: undefined,
+      retry: undefined,
       serviceReady: false,
       deviceFailed: false,
       sharedContentId: undefined,
       hostContent: undefined,
+      omittedFileCount: undefined,
+      omittedFileNames: undefined,
       code: '',
       address: '',
       version: '',
@@ -787,12 +1119,17 @@ export class BattlyWorldsService {
     this.#registration = controller;
     try {
       this.#snapshot = { ...this.#snapshot, state: 'connecting', hostContent: 'scanning' };
+      this.#trace?.step('lan', 'LAN_READY');
+      this.#trace?.step('content', 'CONTENT_SCAN');
       this.publish({ type: 'snapshot', snapshot: this.#snapshot });
       const { sharedContent, names } = await scanWorldsContent(directory, controller.signal);
+      this.#trace?.room('', this.#snapshot.version, sharedContent.files);
+      this.#trace?.step('content', 'CONTENT_READY');
       this.#checkHostGame();
       controller.signal.throwIfAborted();
       if (names.length && !parseWorldsVersion(this.#snapshot.version)) {
-        throw new Error(
+        throw new WorldsFailure(
+          'VERSION_MISMATCH',
           'No se reconoce la versión de Minecraft de esta sala con contenido compartido.',
         );
       }
@@ -806,24 +1143,27 @@ export class BattlyWorldsService {
           hostPlayer: this.#identity?.username,
           persistent: true,
           durationHours: this.#durationHours,
-          sharedContent: names.length ? { ...sharedContent, manualDownloads: true } : sharedContent,
+          sharedContent: names.length
+            ? { ...sharedContent, manualDownloads: true, allowPartial: true }
+            : sharedContent,
         },
         undefined,
-        0,
+        { trace: this.#trace, stage: 'host' },
         { signal: controller.signal, names },
       );
       const code = string(result.shortCode).toUpperCase();
       if (!/^[A-Z0-9]{6}$/.test(code)) {
-        throw new Error('Battly no ha devuelto un código de sala válido');
+        throw new WorldsFailure(
+          'INVALID_RESPONSE',
+          'Battly no ha devuelto un código de sala válido',
+        );
       }
+      this.#trace?.room(code);
+      let registration;
       try {
         controller.signal.throwIfAborted();
         this.#checkHostGame();
-        if (names.length && !isWorldsContentId(result.contentId)) {
-          throw new Error(
-            'El servidor no ha guardado la lista de archivos. Vuelve a crear la sala.',
-          );
-        }
+        registration = registeredContent(result, names);
       } catch (error) {
         // Never invite guests to a room whose inventory was silently dropped.
         await this.#api(`/rooms/${code}/close`, {}).catch(() => undefined);
@@ -833,7 +1173,7 @@ export class BattlyWorldsService {
         ...this.#snapshot,
         state: 'hosting',
         code,
-        hostContent: names.length ? 'shared' : undefined,
+        ...registration,
         maxGuests: Number(result.maxGuests) || 3,
       };
       return true;
@@ -853,6 +1193,7 @@ export class BattlyWorldsService {
       return;
     }
     let closedCode = '';
+    let stage: WorldsStage = 'tunnel';
     try {
       if (Date.now() - this.#moderationCheckedAt > 15000) {
         this.#moderationCheckedAt = Date.now();
@@ -875,7 +1216,21 @@ export class BattlyWorldsService {
           closedCode = this.#snapshot.code;
         }
         const fallback = errors[type] || 'Se ha perdido la conexión con la sala';
-        throw new Error(await this.runtime.connectionFailure(type, fallback).catch(() => fallback));
+        if (type === 4) {
+          stage = 'lan';
+        }
+        const causes: WorldsReason[] = [
+          'HOST_UNREACHABLE',
+          'ROOM_CLOSED',
+          'TUNNEL_FAILED',
+          'TUNNEL_FAILED',
+          'LAN_CLOSED',
+          'PROTOCOL_ERROR',
+        ];
+        throw new WorldsFailure(
+          causes[type] ?? 'TUNNEL_FAILED',
+          await this.runtime.connectionFailure(type, fallback).catch(() => fallback),
+        );
       }
       if (status.state === 'waiting') {
         if (!this.#host) {
@@ -887,6 +1242,8 @@ export class BattlyWorldsService {
         throw new Error('La conexión de BattlyWorlds se ha cerrado');
       }
       if (status.state === 'host-ok' && !this.#snapshot.code) {
+        this.#trace?.step('tunnel', 'TUNNEL_READY');
+        stage = 'host';
         const fullCode = string(status.room, 4096);
         if (!fullCode) {
           throw new Error('Terracotta no ha generado un código de sala');
@@ -911,6 +1268,7 @@ export class BattlyWorldsService {
         }
         this.#snapshot = { ...this.#snapshot, state: 'joined', address };
         if (!this.#room) {
+          this.#trace?.step('tunnel', 'TUNNEL_READY');
           this.#snapshot = {
             ...this.#snapshot,
             invites: this.#snapshot.invites.filter((invite) => invite.code !== this.#snapshot.code),
@@ -928,7 +1286,8 @@ export class BattlyWorldsService {
         ['connecting', 'starting'].includes(this.#snapshot.state) &&
         Date.now() - this.#started > 120000
       ) {
-        throw new Error(
+        throw new WorldsFailure(
+          'TIMEOUT',
           'No se pudo conectar en dos minutos. Comprueba la conexión y que el anfitrión mantiene el mundo abierto en LAN.',
         );
       }
@@ -939,18 +1298,44 @@ export class BattlyWorldsService {
         Date.now() - this.#publicHeartbeat > 15000
       ) {
         this.#publicHeartbeat = Date.now();
-        await this.#api(`/rooms/${this.#snapshot.code}/heartbeat`, {}).catch(() => {
-          this.#snapshot = {
-            ...this.#snapshot,
-            message: 'No se pudo mantener la sala en el listado público. Reintentando…',
-          };
-        });
+        await this.#api(`/rooms/${this.#snapshot.code}/heartbeat`, {})
+          .then(() => {
+            if (this.#heartbeatError) {
+              this.#heartbeatError = false;
+              this.#snapshot = { ...this.#snapshot, message: '' };
+            }
+          })
+          .catch(() => {
+            if (!this.#heartbeatError) {
+              this.#incident('host', 'HEARTBEAT_FAILED');
+            }
+            this.#heartbeatError = true;
+            this.#snapshot = {
+              ...this.#snapshot,
+              message: 'No se pudo mantener la sala en el listado público. Reintentando…',
+            };
+          });
       }
       this.#schedule();
     } catch (error) {
       const message = this.#message(error);
       const { version } = this.#snapshot;
       const sharing = this.#host && !this.#snapshot.code;
+      if (error instanceof InventoryError) {
+        stage = 'content';
+      }
+      const diagnosticReference = this.#trace?.report(
+        stage,
+        failureReason(
+          error,
+          stage === 'content'
+            ? 'CONTENT_FAILED'
+            : stage === 'host'
+              ? 'HOST_FAILED'
+              : 'TUNNEL_FAILED',
+        ),
+      );
+      const serviceReady = this.#snapshot.serviceReady;
       await this.#leave();
       if (closedCode) {
         this.publish({
@@ -962,6 +1347,9 @@ export class BattlyWorldsService {
       this.#snapshot = {
         ...this.#snapshot,
         state: 'error',
+        diagnosticReference,
+        diagnosticDelivery: this.#reports.delivery(diagnosticReference),
+        serviceReady,
         hostContent: sharing ? 'failed' : undefined,
         version,
         message,
@@ -1000,6 +1388,7 @@ export class BattlyWorldsService {
       return;
     }
     const code = this.#snapshot.code;
+    const trace = this.#trace;
     this.#room = new WorldsRoomChannel(
       this.#identity,
       this.#snapshot.code,
@@ -1030,6 +1419,37 @@ export class BattlyWorldsService {
       },
       (value) => {
         void this.#serial(() => this.#applyRestriction(value));
+      },
+      (reason) => {
+        if (!trace || trace !== this.#trace) {
+          return;
+        }
+        if (reason === 'SOCKET_CONNECTED') {
+          trace.step('socket', reason);
+          if (this.#socketLoss) {
+            clearTimeout(this.#socketLoss);
+            this.#socketLoss = undefined;
+            if (!this.#socketLossReported) {
+              trace.report('socket', 'SOCKET_LOST', 'recovered');
+            }
+            this.#socketLossReported = false;
+            this.#publicHeartbeat = 0;
+          }
+        } else if (reason === 'SOCKET_AUTH_FAILED') {
+          clearTimeout(this.#socketLoss);
+          this.#socketLoss = undefined;
+          this.#socketLossReported = false;
+          this.#incident('socket', reason);
+        } else if (!this.#socketLoss) {
+          trace.step('socket', reason);
+          this.#socketLoss = setTimeout(() => {
+            if (trace === this.#trace) {
+              this.#socketLossReported = true;
+              this.#incident('socket', reason);
+            }
+          }, 11000);
+          this.#socketLoss.unref();
+        }
       },
     );
   }
@@ -1218,58 +1638,161 @@ export class BattlyWorldsService {
     }
   }
 
+  /** A host gets ten seconds to resume its socket. Leave time for the final registration. */
+  async #lookup(code: string, trace: WorldsTrace | undefined, signal: AbortSignal, show: boolean) {
+    const waits = [1000, 1500, 2000, 2500, 2500, 2500];
+    const end = performance.now() + 24000;
+    let recovered: WorldsReason | undefined;
+    for (let attempt = 0; ; attempt++) {
+      signal.throwIfAborted();
+      try {
+        const room = await this.#api('/rooms/' + code + contentQuery, undefined, undefined, {
+          trace,
+          stage: 'room',
+          signal,
+          timeout: Math.max(1, Math.min(12000, Math.round(end - performance.now()))),
+        });
+        signal.throwIfAborted();
+        if (recovered && string(room.fullCode).length >= 8) {
+          const files = object(room.sharedContent).files;
+          trace?.room(
+            code,
+            string(room.version, 96),
+            Array.isArray(files)
+              ? files
+                  .slice(0, worldsContentLimits.files)
+                  .map((file) => ({ kind: string(object(file).kind) }))
+              : [],
+          );
+          trace?.report('room', recovered, 'recovered');
+        }
+        return room;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (
+          !(error instanceof WorldsFailure) ||
+          !error.retryable ||
+          attempt >= waits.length ||
+          performance.now() + waits[attempt] >= end
+        ) {
+          throw error;
+        }
+        recovered ??= error.reason;
+        trace?.step('room', 'RETRY');
+        if (show) {
+          this.#snapshot = {
+            ...this.#snapshot,
+            serviceReady: error.reason === 'HOST_OFFLINE' || error.reason === 'HEARTBEAT_STALE',
+            retry: { attempt: attempt + 1, delayMs: waits[attempt] },
+            message:
+              error.reason === 'HOST_OFFLINE'
+                ? 'Esperando a que se conecte el anfitrión…'
+                : error.reason === 'HEARTBEAT_STALE'
+                  ? 'Esperando una señal de la sala pública…'
+                  : 'Volviendo a consultar la sala…',
+          };
+          this.publish({ type: 'snapshot', snapshot: this.#snapshot });
+        }
+        await sleep(waits[attempt], undefined, { signal });
+      }
+    }
+  }
+
   async #api(
     path: string,
     body?: Record<string, unknown>,
     method?: 'PATCH',
-    registrationRetries = 0,
+    context?: { trace?: WorldsTrace; stage: WorldsStage; signal?: AbortSignal; timeout?: number },
     registration?: Registration,
   ): Promise<Record<string, unknown>> {
     if (!this.#identity) {
       throw new Error('Selecciona una cuenta de Battly para jugar con amigos');
     }
+    const started = performance.now();
+    const record = (reason: WorldsReason, status?: number) =>
+      context?.trace?.step(context.stage, reason, status, Math.round(performance.now() - started));
+    const timeout = AbortSignal.timeout(
+      registration?.names.length ? 135000 : (context?.timeout ?? 12000),
+    );
+    const cancel = registration?.signal ?? context?.signal;
     let response: Response;
+    let text: string;
     try {
       response = await fetch(`${API}/api/v2/battlyworlds${path}`, {
         method: method || (body ? 'POST' : 'GET'),
         headers: {
           Authorization: `Bearer ${this.#identity.token}`,
           'Content-Type': 'application/json',
+          ...context?.trace?.headers,
         },
         ...(body ? { body: JSON.stringify(body) } : {}),
         redirect: 'error',
-        // Five batches may query both catalogues plus the restricted projects.
-        signal: registration
-          ? AbortSignal.any([
-              registration.signal,
-              AbortSignal.timeout(registration.names.length ? 135000 : 12000),
-            ])
-          : AbortSignal.timeout(12000),
+        // Registering a large inventory may require several batches in both catalogues.
+        signal: cancel ? AbortSignal.any([cancel, timeout]) : timeout,
       });
+      text = await readBoundedResponse(
+        response,
+        path.endsWith(contentQuery) ? 4 * 1024 ** 2 : 1024 ** 2,
+        'La respuesta de BattlyWorlds es demasiado grande',
+      );
     } catch {
-      throw new Error(
+      cancel?.throwIfAborted();
+      const reason = timeout.aborted ? 'TIMEOUT' : 'API_UNAVAILABLE';
+      record(reason);
+      throw new WorldsFailure(
+        reason,
         'No se pudo contactar con BattlyWorlds. Comprueba tu conexión y vuelve a intentarlo',
+        true,
       );
     }
-    const text = await readBoundedResponse(
-      response,
-      1048576,
-      'La respuesta de BattlyWorlds es demasiado grande',
-    );
     let data: Record<string, unknown>;
     try {
       data = object(JSON.parse(text));
     } catch {
-      throw new Error('BattlyWorlds no ha devuelto una respuesta válida');
+      if (response.ok) {
+        record('INVALID_RESPONSE', response.status);
+        throw new WorldsFailure(
+          'INVALID_RESPONSE',
+          'BattlyWorlds no ha devuelto una respuesta válida',
+        );
+      }
+      data = {};
     }
-    const status = Number(data.status || response.status);
+    const status = !response.ok ? response.status : Number(data.status || response.status);
     if (!response.ok || status >= 400) {
+      const reason = apiFailureReason(
+        status,
+        data.message,
+        !!registration,
+        !!registration?.names.length,
+      );
+      if (status !== 404) {
+        record(reason, status);
+      }
       if (response.status === 401 || status === 401) {
-        throw new Error('Tu sesión de Battly ha caducado. Inicia sesión de nuevo');
+        throw new WorldsFailure(reason, 'Tu sesión de Battly ha caducado. Inicia sesión de nuevo');
+      }
+      if (reason === 'UPDATE_REQUIRED') {
+        throw new WorldsFailure(reason, 'Actualiza Battly para entrar en este mundo con mods.');
+      }
+      if (reason === 'RATE_LIMIT') {
+        throw new WorldsFailure(
+          reason,
+          'Has hecho demasiados intentos. Espera un minuto antes de volver a entrar.',
+        );
+      }
+      if (registration && data.code === 'WORLDS_FILE_COUNT_LIMIT') {
+        throw inventoryLimitError.count();
+      }
+      if (registration && data.code === 'WORLDS_TOTAL_SIZE_LIMIT') {
+        throw inventoryLimitError.total();
       }
       if (registration && typeof data.fileIndex === 'number' && Number.isInteger(data.fileIndex)) {
         const name = registration.names[data.fileIndex];
         if (name) {
+          if (data.code === 'WORLDS_FILE_SIZE_LIMIT') {
+            throw inventoryLimitError.file(name);
+          }
           if (status === 503) {
             throw new InventoryError(
               `No se pudo consultar el catálogo para «${name}». Vuelve a intentarlo en unos minutos.`,
@@ -1297,26 +1820,50 @@ export class BattlyWorldsService {
         throw new Error('Has alcanzado el límite de invitaciones de tu cuenta para esta sala');
       }
       if (data.message === 'Worlds inventory expired') {
-        throw new Error(
+        record('CONTENT_CHANGED', status);
+        throw new WorldsFailure(
+          'CONTENT_CHANGED',
           'La lista de archivos de la sala ha caducado. Pide al anfitrión que vuelva a abrirla.',
         );
       }
       if (response.status === 404 || status === 404) {
-        // The host's socket registration can arrive after the room-creation response.
-        if (registrationRetries > 0 && !body && !method) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-          return this.#api(path, body, method, registrationRetries - 1);
+        if (context?.stage === 'invite') {
+          record('INVITE_FAILED', 404);
+          throw new WorldsFailure(
+            'INVITE_FAILED',
+            'La invitación ya no está disponible. Pide otra al anfitrión.',
+          );
         }
-        throw new Error('La sala ya no existe o su código ha caducado');
+        const key = string(data.code);
+        const legacy = !Object.hasOwn(roomMessages, key);
+        const cause = legacy ? 'ROOM_NOT_FOUND' : (key as keyof typeof roomMessages);
+        record(cause, 404);
+        throw new WorldsFailure(
+          cause,
+          legacy
+            ? 'No se pudo localizar la sala. Comprueba el código y si el anfitrión sigue conectado.'
+            : roomMessages[cause],
+          legacy || cause === 'HOST_OFFLINE' || cause === 'HEARTBEAT_STALE',
+        );
       }
-      throw new Error(
+      throw new WorldsFailure(
+        reason,
         string(data.message, 240) || 'Battly no ha podido completar la operación de sala',
+        status >= 500,
       );
     }
+    record(
+      context?.stage === 'room'
+        ? 'ROOM_LOOKUP'
+        : context?.stage === 'host' && registration
+          ? 'ROOM_READY'
+          : 'STARTED',
+      status,
+    );
     return data;
   }
 
-  async #getNodes(): Promise<string[]> {
+  async #getNodes(signal?: AbortSignal): Promise<string[]> {
     if (this.#nodes && this.#nodes.expires > Date.now()) {
       return this.#nodes.values;
     }
@@ -1325,7 +1872,9 @@ export class BattlyWorldsService {
         `${API}/battlylauncher/battlyworlds/nodes?platform=${process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : process.platform}`,
         {
           redirect: 'error',
-          signal: AbortSignal.timeout(10000),
+          signal: signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(10000)])
+            : AbortSignal.timeout(10000),
         },
       );
       if (!response.ok) {
@@ -1373,7 +1922,7 @@ export class BattlyWorldsService {
     }
     if (
       error instanceof Error &&
-      /fetch failed|ECONN|ENOTFOUND|abort|timeout/i.test(error.message)
+      /fetch failed|ECONN|\bENOTFOUND\b|abort|timeout/i.test(error.message)
     ) {
       return 'Se ha interrumpido la conexión de BattlyWorlds. Comprueba tu red y vuelve a intentarlo.';
     }

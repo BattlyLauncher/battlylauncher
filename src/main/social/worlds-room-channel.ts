@@ -27,6 +27,7 @@ export class WorldsRoomChannel {
   #socket: Socket;
   #members = new Map<string, WorldsMember>();
   #authenticated = false;
+  #authPending = false;
   #attempt = 0;
   #authRetry: ReturnType<typeof setTimeout> | undefined;
   #ready: Extract<WorldsVoiceEvent, { type: 'ready' }> | undefined;
@@ -37,10 +38,13 @@ export class WorldsRoomChannel {
     private readonly changed: (members: WorldsMember[]) => void,
     private readonly closed: () => void = () => {},
     private readonly restricted: (value: Record<string, unknown>) => void = () => {},
+    private readonly health: (
+      reason: 'SOCKET_CONNECTED' | 'SOCKET_LOST' | 'SOCKET_AUTH_FAILED',
+    ) => void = () => {},
   ) {
     const socket = (this.#socket = io('https://api.battlylauncher.com/battlyworlds', {
       autoConnect: false,
-      reconnectionDelayMax: 10000,
+      reconnectionDelayMax: 3000,
       // The public gateway currently times out WebSocket handshakes. Keep the
       // working polling connection instead of attempting an upgrade mid-call.
       transports: ['polling', 'websocket'],
@@ -53,6 +57,7 @@ export class WorldsRoomChannel {
       clearTimeout(this.#authRetry);
       const attempt = ++this.#attempt;
       this.#authenticated = false;
+      this.#authPending = true;
       socket
         .timeout(10000)
         .emit(
@@ -62,9 +67,13 @@ export class WorldsRoomChannel {
             if (!socket.connected || attempt !== this.#attempt) {
               return;
             }
+            this.#authPending = false;
             const data = record(raw),
               userId = text(data.userId);
             if (error || data.ok !== true || !userId) {
+              this.health(
+                error || data.error === 'internal_error' ? 'SOCKET_LOST' : 'SOCKET_AUTH_FAILED',
+              );
               // A closed room may have expired while this socket was offline.
               if (!error && data.error === 'unauthorized') {
                 this.stop();
@@ -93,6 +102,7 @@ export class WorldsRoomChannel {
               return;
             }
             this.#authenticated = true;
+            this.health('SOCKET_CONNECTED');
             const iceServers: WorldsIceServer[] = [];
             if (Array.isArray(data.iceServers)) {
               for (const rawServer of data.iceServers.slice(0, 16)) {
@@ -213,7 +223,9 @@ export class WorldsRoomChannel {
     });
     for (const event of ['disconnect', 'connect_error']) {
       socket.on(event, () => {
+        this.health('SOCKET_LOST');
         this.#authenticated = false;
+        this.#authPending = false;
         this.#attempt++;
         clearTimeout(this.#authRetry);
         // Do not publish an empty roster on transient transport loss: that
@@ -233,10 +245,9 @@ export class WorldsRoomChannel {
     if (this.#authenticated && this.#ready) {
       this.publish({ type: 'voice', event: this.#ready });
       this.#update();
-    } else {
-      if (this.#socket.connected) {
-        return;
-      } // Authentication already in progress.
+    } else if (!this.#authPending) {
+      // Rejected authentication can leave the transport connected. Reopen
+      // it on explicit retry so that authenticate_room is sent again.
       this.#socket.disconnect();
       this.#socket.connect();
     }
@@ -327,7 +338,7 @@ export class WorldsRoomChannel {
   }
 }
 
-function normalizeWorldsSignal(value: unknown): Record<string, unknown> | null {
+export function normalizeWorldsSignal(value: unknown): Record<string, unknown> | null {
   const v = record(value);
   if (
     (v.type === 'offer' || v.type === 'answer') &&

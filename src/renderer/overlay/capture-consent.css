@@ -1,0 +1,43 @@
+@import './worlds-modal.css';
+@font-face {
+  font-family: Poppins;
+  src: url('../assets/fonts/Poppins-Regular.woff2');
+}
+@font-face {
+  font-family: Poppins;
+  font-weight: 700;
+  src: url('../assets/fonts/Poppins-Bold.woff2');
+}
+body {
+  margin: 0;
+  background: #0e1929;
+  user-select: none;
+}
+.worlds-modal {
+  width: auto;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+header {
+  -webkit-app-region: drag;
+}
+section {
+  padding: 18px var(--edge);
+}
+h1 {
+  margin: 0 0 10px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+button {
+  cursor: pointer;
+  font: inherit;
+}
+button:focus-visible {
+  outline: 2px solid #74d1ff;
+  outline-offset: 3px;
+}
+button:hover {
+  filter: brightness(1.15);
+}

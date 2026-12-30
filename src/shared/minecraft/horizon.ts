@@ -1,5 +1,7 @@
-export const horizonMinecraftVersion = '26.3';
-export const horizonPlayVersionId = `horizon-${horizonMinecraftVersion}`;
+// The signed nightly's research-lock.json pins the Minecraft files used by horizon-prepare.
+export const horizonMinecraftVersion = '26.4.1';
+// The nightly moves forward, but previously installed versions remain playable.
+export const horizonVersions: readonly string[] = [horizonMinecraftVersion, '26.3'];
 
 export function horizonArchive(platform: string, arch: string): string | undefined {
   if (platform === 'linux' && arch === 'x64') {

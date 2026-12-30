@@ -659,6 +659,27 @@ dialog.crash-report-modal {
   .cr-mods .cr-row {
     grid-template-columns: 30px minmax(0, 1fr) 185px;
   }
+  @media (min-width: 741px) {
+    .cr-mixin .cr-mods .cr-row {
+      grid-template-columns: 30px minmax(0, 1fr) 222px;
+    }
+  }
+  @media (max-height: 610px) {
+    .cr-mixin .cr-advice {
+      padding-block: 11px;
+    }
+    .cr-mixin .cr-row.cr-mod {
+      padding-block: 9px;
+    }
+  }
+  @media (max-width: 740px) and (max-height: 610px) {
+    &:has(.cr-mixin) .cr-hero {
+      padding-block: 14px;
+    }
+    &:has(.cr-mixin) .cr-hero h1 {
+      margin-block: 9px 5px;
+    }
+  }
   .cr-links {
     display: flex;
     align-items: center;

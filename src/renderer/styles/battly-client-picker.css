@@ -1,0 +1,469 @@
+/* Keep the title, channel and actions in place while filtering versions. */
+[data-download-dialog][data-download-page='battlyClient'] {
+  --client-pad: clamp(14px, 2.2vw, 24px);
+  --client-gap: clamp(8px, 1.4dvh, 12px);
+  --client-accent: color-mix(in srgb, var(--theme-color, #3e8ed0) 58%, #b4e8ff);
+  --client-line: #2c3b50;
+  --client-row: clamp(60px, 9.2dvh, 72px);
+  --client-height: calc(100dvh - 60px);
+
+  .download-modal-panel {
+    width: min(760px, calc(100vw - 32px)) !important;
+    max-height: var(--client-height);
+    overflow: hidden;
+    border: 1px solid #354560;
+    border-radius: 18px;
+    background: #101725;
+    box-shadow: 0 24px 80px #0207119c;
+    color: #f3f7ff;
+    color-scheme: dark;
+  }
+  .download-panel {
+    display: block;
+    padding: 0;
+    height: auto !important;
+    width: 100%;
+    box-shadow: none;
+    transition: none;
+  }
+  .download-panel-left,
+  > .modal-close,
+  [hidden] {
+    display: none !important;
+  }
+  .download-panel-right {
+    width: 100%;
+    max-width: none;
+    padding: 0;
+    max-height: calc(var(--client-height) - 2px);
+    overflow-y: auto;
+  }
+  [data-download-battly-client-panel] {
+    container: client-picker / inline-size;
+    max-height: none;
+    min-height: 0;
+    margin: 0;
+    gap: 0;
+    animation: none;
+    transform: none !important;
+    overflow: visible;
+  }
+  .battly-client-heading {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: clamp(88px, 15dvh, 125px);
+    background:
+      linear-gradient(90deg, #0d192d 4%, #101f36f7 34%, #132443b8 48%, transparent 71%),
+      url('../assets/client-valley.svg') right center / cover no-repeat;
+    border-bottom: 1px solid #b9d1ff20;
+    padding: 14px var(--client-pad);
+    position: relative;
+    isolation: isolate;
+  }
+  .battly-client-heading > img {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    object-fit: contain;
+  }
+  .battly-client-heading > div {
+    max-width: 54%;
+    text-shadow: 0 1px 5px #07152a;
+  }
+  .battly-client-heading h1 {
+    margin: 0;
+    font:
+      700 26px/1.25 Poppins,
+      sans-serif;
+    letter-spacing: -0.035em;
+  }
+  .battly-client-heading p {
+    margin: 4px 0 0;
+    color: #c5d4eb;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.4;
+  }
+  .battly-client-close {
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    background: #0c1527cb;
+    color: #fff;
+    border: 1px solid #eef5ff38;
+    border-radius: 9px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .battly-client-close:hover {
+    background: #263d5a;
+  }
+  .battly-client-filters {
+    flex: none;
+    display: flex;
+    gap: 14px;
+    margin: clamp(12px, 2.7dvh, 21px) var(--client-pad) clamp(10px, 2dvh, 16px);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+  .client-search,
+  [data-download-battly-client-channel] {
+    display: flex;
+    align-items: center;
+    background: #0a111e;
+    border: 1px solid var(--client-line);
+    border-radius: 11px;
+    min-width: 0;
+    height: 42px;
+    margin: 0;
+    padding: 3px;
+    gap: 2px;
+    box-sizing: border-box;
+  }
+  .client-search {
+    flex: 1;
+    gap: 10px;
+    padding: 0 13px;
+    color: #9eb4d1;
+  }
+  .client-search:focus-within {
+    border-color: var(--client-accent);
+    color: var(--client-accent);
+  }
+  .client-search input {
+    padding: 0;
+    min-width: 0;
+    width: 100%;
+    height: 100%;
+    font: inherit;
+    color: #f3f8ff;
+    background: transparent;
+    box-shadow: none;
+    border: 0;
+    outline: none;
+  }
+  .client-search input::placeholder {
+    color: #a4b5cb;
+  }
+  [data-download-battly-client-channel] label {
+    display: flex;
+    position: relative;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0 15px;
+    cursor: pointer;
+    border-radius: 7px;
+    height: 100%;
+    color: #b6c7df;
+  }
+  [data-download-battly-client-channel] label:hover {
+    color: white;
+  }
+  [data-download-battly-client-channel] label:has(:checked) {
+    color: white;
+    background: #223550;
+    box-shadow: inset 0 0 0 1px #b4d7ff21;
+  }
+  [data-download-battly-client-channel] label:has(:checked) i {
+    color: var(--client-accent);
+  }
+  input[type='radio'] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+  }
+  label:has(input[type='radio']:focus-visible),
+  button:focus-visible {
+    outline: 2px solid var(--client-accent);
+    outline-offset: 2px;
+  }
+  [data-download-battly-client-versions],
+  .battly-client-state {
+    height: calc(var(--client-row) * 4 + 3 * var(--client-gap) + 8px);
+    margin: 0 calc(var(--client-pad) - 4px);
+    min-height: 84px;
+    padding: 4px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #506887 transparent;
+  }
+  [data-download-battly-client-versions] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(var(--client-row), auto);
+    gap: var(--client-gap);
+    align-content: start;
+  }
+  @container client-picker (min-width: 536px) {
+    [data-download-battly-client-versions]:not(:has(> :nth-child(5))):not(:empty) {
+      height: calc(var(--client-row) * 2 + var(--client-gap) + 8px);
+    }
+  }
+  [data-download-battly-client-versions]:not(:has(label:not([hidden]))) {
+    display: none;
+  }
+  .client-odd .client-version:nth-child(1 of :not([hidden])) {
+    grid-column: 1 / -1;
+  }
+  .client-version {
+    display: flex;
+    align-items: center;
+    position: relative;
+    gap: 14px;
+    margin: 0;
+    min-width: 0;
+    padding: 8px 16px;
+    border: 1px solid var(--client-line);
+    border-radius: 11px;
+    cursor: pointer;
+    color: #f3f7ff;
+    background: #172235;
+    line-height: 1.35;
+  }
+  .client-version:hover {
+    background: #1e2e45;
+    border-color: #496381;
+  }
+  .client-version:has(:checked) {
+    background: color-mix(in srgb, var(--theme-color, #3e8ed0) 18%, #131f32);
+    border-color: var(--client-accent);
+  }
+  .client-version > .fa-check {
+    margin-left: auto;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    border: 1.5px solid #536984;
+    border-radius: 50%;
+    color: transparent;
+    font-size: 11px;
+  }
+  .client-version:has(:checked) > .fa-check {
+    background: var(--client-accent);
+    border-color: transparent;
+    color: #081728;
+  }
+  .client-description {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+    overflow-wrap: anywhere;
+  }
+  .client-description .texto {
+    color: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .client-description small {
+    color: #b3c5dc;
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .client-latest {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-weight: 500;
+    font-size: 11px;
+    background: #4aebae18;
+    color: #88ebce;
+    border-radius: 6px;
+    padding: 4px 9px;
+  }
+  [data-download-battly-client-versions]:not(.client-odd) .client-latest {
+    max-width: 34%;
+  }
+  .client-block {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    background: url('../assets/client-blocks.svg') left center / 700% 100% no-repeat;
+    filter: drop-shadow(0 3px 3px #03070e55);
+  }
+  [data-game='26.3'] .client-block {
+    background-position: 16.6667% 0;
+  }
+  [data-game='1.21.11'] .client-block {
+    background-position: 33.3333% 0;
+  }
+  [data-game='1.20.1'] .client-block {
+    background-position: 50% 0;
+  }
+  [data-game='1.16.5'] .client-block {
+    background-position: 66.6667% 0;
+  }
+  [data-game='1.12.2'] .client-block {
+    background-position: 83.3333% 0;
+  }
+  [data-game='1.8.9'] .client-block {
+    background-position: 100% 0;
+  }
+  .battly-client-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: #101725;
+    text-align: center;
+  }
+  .battly-client-state > i {
+    font-size: 26px;
+    color: var(--client-accent);
+  }
+  .battly-client-state[data-state='error'] > i {
+    color: #ffafbb;
+  }
+  .battly-client-state p {
+    margin: 0;
+    color: #dae6f6;
+    font-size: 14px;
+    font-weight: 400;
+  }
+  .download-panel-control-options {
+    flex: none;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    margin-top: clamp(10px, 2dvh, 16px);
+    padding: clamp(12px, 2.5dvh, 20px) var(--client-pad);
+    border-top: 1px solid var(--client-line);
+    background: #0e1624;
+  }
+  [data-client-selection] {
+    color: #b3c5dc;
+    font-size: 12px;
+    font-weight: 400;
+    margin-left: auto;
+    overflow-wrap: anywhere;
+    text-align: end;
+  }
+  .download-panel-control-options .button {
+    gap: 9px;
+    border-radius: 10px;
+    padding: 0 18px;
+    min-height: 42px;
+    font:
+      600 14px/1.35 Poppins,
+      sans-serif !important;
+  }
+  [data-download-back]::before,
+  [data-download-create]::before {
+    font: var(--fa-font-solid);
+    content: '\f060';
+  }
+  [data-download-create]::before {
+    content: '\f019';
+  }
+  [data-download-back] {
+    background: transparent !important;
+    border-color: transparent !important;
+    color: #c1d0e6 !important;
+    padding-inline: 8px !important;
+  }
+  [data-download-back]:hover {
+    background: #203047 !important;
+    border-color: transparent !important;
+  }
+  [data-download-create]:disabled {
+    opacity: 0.46;
+    cursor: not-allowed;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .client-version,
+    .battly-client-filters label,
+    .client-block {
+      transition:
+        background-color 0.15s,
+        border-color 0.15s,
+        transform 0.15s;
+    }
+    .client-version:hover .client-block {
+      transform: translateY(-2px);
+    }
+  }
+  @media (max-height: 650px) {
+    --client-height: calc(100dvh - 32px);
+    --client-row: 58px;
+    .battly-client-heading {
+      min-height: 82px;
+    }
+    .client-version {
+      padding-block: 6px;
+    }
+  }
+  @media (max-height: 520px) {
+    .battly-client-heading {
+      min-height: 64px;
+      padding-block: 8px;
+    }
+    .battly-client-heading p {
+      display: none;
+    }
+    .client-block {
+      width: 30px;
+      height: 30px;
+    }
+  }
+  @container client-picker (max-width: 650px) {
+    .client-version {
+      gap: 10px;
+      padding-inline: 12px;
+    }
+    .battly-client-heading > div {
+      max-width: 62%;
+    }
+    .battly-client-heading h1 {
+      font-size: 22px;
+    }
+    .battly-client-heading p {
+      font-size: 12px;
+    }
+    .client-latest {
+      display: none;
+    }
+    [data-download-battly-client-channel] label {
+      padding-inline: 10px;
+    }
+  }
+  @container client-picker (max-width: 535px) {
+    [data-download-battly-client-versions] {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .battly-client-heading > img {
+      width: 36px;
+      height: 36px;
+    }
+    .battly-client-heading p {
+      display: none;
+    }
+    .battly-client-filters {
+      gap: 8px;
+    }
+    [data-download-battly-client-channel] i {
+      display: none;
+    }
+    [data-download-battly-client-channel] label {
+      padding-inline: 8px;
+    }
+  }
+  @media (max-width: 600px) {
+    [data-client-selection] {
+      display: none;
+    }
+  }
+}

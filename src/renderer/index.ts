@@ -69,6 +69,8 @@ import { mountSettingsSubsections } from './ui/settings-subsections';
 import { mountSettingsLogReader } from './ui/settings-log-reader';
 import { MarketplaceMedia } from './ui/marketplace-media';
 import { fitDownloadVersionLabels } from './ui/download-version-labels';
+import { clientBuildCard, latestClientBuilds } from './ui/battly-client-picker';
+import type { BattlyClientBuild } from '../shared/minecraft/battly-client-contract';
 import { mountUpdates } from './ui/updates';
 import { formatCount } from '../shared/format-count';
 import { createSongMenu, toggleMusicSelection } from './music/song-menu';
@@ -140,6 +142,7 @@ const testerFaces = import.meta.glob<string>('./assets/news/testers/*.png', {
 });
 import './styles/panels/news.css';
 import './styles/responsive.css';
+import './styles/battly-client-picker.css';
 
 import legacySpanishStrings from './legacy/assets/langs/strings.es.json';
 import bundledEnglishStrings from './i18n/locales/en.json';
@@ -242,7 +245,7 @@ function showToast(
   if (
     status === 'error' &&
     (!navigator.onLine || !launcherNetworkOnline) &&
-    /BATTLY_OFFLINE(?!_)|ENETUNREACH|ENOTFOUND|ECONN|fetch failed|conexión|conectar|connection|network/i.test(
+    /BATTLY_OFFLINE(?!_)|ENETUNREACH|\bENOTFOUND\b|ECONN|fetch failed|conexión|conectar|connection|network/i.test(
       text,
     )
   ) {
@@ -1024,6 +1027,7 @@ function mountLegacySettingsPanel(): void {
     ['#auto-sync-enabled', 'data-setting', 'autoSyncEnabled'],
     ['#privacy-presence-status-enabled', 'data-setting', 'presenceShareStatus'],
     ['#privacy-presence-server-enabled', 'data-setting', 'presenceShareServer'],
+    ['#privacy-diagnostic-reports', 'data-setting', 'diagnosticReportsEnabled'],
     ['#privacy-discord-status-enabled', 'data-setting', 'discordShareStatus'],
     ['#privacy-discord-server-enabled', 'data-setting', 'discordShareServer'],
     ['#battly-path-display', 'data-battly-data-root'],
@@ -1990,6 +1994,7 @@ function renderSettings(snapshot: SettingsSnapshot): void {
   setValue('language', snapshot.visual.language);
   setChecked('presenceShareStatus', snapshot.privacy.presenceShareStatus);
   setChecked('presenceShareServer', snapshot.privacy.presenceShareServer);
+  setChecked('diagnosticReportsEnabled', snapshot.privacy.diagnosticReportsEnabled === true);
   setChecked('discordShareStatus', snapshot.privacy.discordShareStatus);
   setChecked('discordShareServer', snapshot.privacy.discordShareServer);
   setChecked('autoSyncEnabled', snapshot.autoSyncEnabled);
@@ -2115,6 +2120,7 @@ function settingsDraft() {
     privacy: {
       telemetryEnabled: true,
       analyticsLogsEnabled: true,
+      diagnosticReportsEnabled: checked('diagnosticReportsEnabled'),
       presenceShareStatus: checked('presenceShareStatus'),
       presenceShareServer: checked('presenceShareServer'),
       discordShareStatus: checked('discordShareStatus'),
@@ -8452,9 +8458,10 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
   const battlyClientSearch = document.querySelector<HTMLInputElement>(
     '[data-download-battly-client-search]',
   );
-  const battlyClientChannel = document.querySelector<HTMLSelectElement>(
+  const battlyClientChannel = document.querySelector<HTMLFieldSetElement>(
     '[data-download-battly-client-channel]',
   );
+  const clientSelection = dialog?.querySelector<HTMLElement>('[data-client-selection]');
   const versions = document.querySelector<HTMLElement>('[data-download-versions]');
   const loaderVersions = document.querySelector<HTMLElement>('[data-download-loader-versions]');
   const labyModVersions = document.querySelector<HTMLElement>('[data-download-labymod-versions]');
@@ -8493,6 +8500,36 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     '[data-download-battly-client-status]',
   );
   let battlyClientLoading = false;
+  let clientCatalog: readonly BattlyClientBuild[] | undefined;
+  const chooseClientBuild = (item?: BattlyClientBuild, caption = ''): void => {
+    selectedVersion = item?.id ?? '';
+    selectedRequiredJava = item ? String(item.javaVersion) : '';
+    if (clientSelection) {
+      clientSelection.hidden = !item;
+      clientSelection.textContent = caption;
+    }
+    if (create) {
+      create.style.visibility = 'visible';
+      create.disabled = !item;
+    }
+  };
+  const resetClientStep = (): void => {
+    ++battlyBuildsRevision;
+    clientCatalog = undefined;
+    battlyClientLoading = false;
+    if (create && activePage === 'battlyClient') {
+      create.disabled = false;
+    }
+    if (clientSelection) {
+      clientSelection.hidden = true;
+    }
+    if (battlyClientSearch) {
+      battlyClientSearch.value = '';
+    }
+    if (battlyClientStatus) {
+      battlyClientStatus.hidden = true;
+    }
+  };
   const showBattlyClientState = (
     state: 'loading' | 'empty' | 'search' | 'error',
     message: string,
@@ -8518,7 +8555,7 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     }
     const rows = [...(battlyClientVersions?.querySelectorAll<HTMLElement>('label') || [])];
     for (const row of rows) {
-      row.hidden = !matchesSearch(row.textContent || '', battlyClientSearch);
+      row.hidden = !matchesSearch(row.dataset.search ?? '', battlyClientSearch);
     }
     const hiddenSelection = rows.find(
       (row) => row.hidden && row.querySelector<HTMLInputElement>('input')?.checked,
@@ -8528,14 +8565,14 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
       if (input) {
         input.checked = false;
       }
-      selectedVersion = '';
-      selectedRequiredJava = '';
-      if (create) {
-        create.style.visibility = 'hidden';
-      }
+      chooseClientBuild();
     }
-
-    if (rows.length && !rows.some((row) => !row.hidden)) {
+    const shown = rows.filter((row) => !row.hidden);
+    if (battlyClientVersions) {
+      battlyClientVersions.classList.toggle('client-odd', shown.length % 2 === 1);
+      battlyClientVersions.scrollTop = 0;
+    }
+    if (rows.length && !shown.length) {
       showBattlyClientState('search', 'No hay versiones que coincidan con tu búsqueda.');
     } else if (rows.length && battlyClientStatus) {
       battlyClientStatus.hidden = true;
@@ -8544,61 +8581,43 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
 
   const renderBattlyClientBuilds = async (): Promise<void> => {
     const revision = ++battlyBuildsRevision;
-    selectedVersion = '';
-    if (create) {
-      create.style.visibility = 'hidden';
-    }
+    chooseClientBuild();
     battlyClientLoading = true;
-    battlyClientVersions?.replaceChildren();
-    showBattlyClientState('loading', 'Cargando versiones...');
+    if (!clientCatalog) {
+      battlyClientVersions?.replaceChildren();
+      showBattlyClientState('loading', 'Cargando versiones...');
+    }
     battlyClientVersions?.setAttribute('aria-busy', 'true');
     try {
-      const available = await window.battly.getBattlyClientBuilds();
+      const [available, architecture] = await Promise.all([
+        clientCatalog ?? window.battly.getBattlyClientBuilds(),
+        downloadArchitecture,
+      ]);
       if (revision !== battlyBuildsRevision || activePage !== 'battlyClient') {
         return;
       }
-      battlyClientVersions?.replaceChildren();
+      clientCatalog = available;
+      is32BitDownload = is32BitArchitecture(architecture);
+      const channel = battlyClientChannel?.querySelector<HTMLInputElement>('input:checked');
+      const latest = latestClientBuilds(available, channel?.value === 'beta' ? 'beta' : 'stable');
+      const options = document.createDocumentFragment();
       if (battlyClientStatus) {
         battlyClientStatus.hidden = true;
       }
-      const latest = new Set<string>();
-      for (const item of [...available].sort(
-        (a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || b.build - a.build,
-      )) {
-        if (
-          item.channel !== (battlyClientChannel?.value || 'stable') ||
-          latest.has(item.minecraftVersion)
-        ) {
-          continue;
-        }
-        latest.add(item.minecraftVersion);
-        const label = document.createElement('label');
-        label.className = 'label';
-        const input = document.createElement('input');
-        input.type = 'radio';
-        input.name = 'download-battly-client-build';
-        input.value = item.id;
-        const text = document.createElement('p');
-        text.className = 'texto';
-        const betaNumber = /(?:^|[.-])beta[.-]?(\d+)(?:$|[.+-])/i.exec(item.clientVersion)?.[1];
-        const channelName =
-          battlyClientChannel?.selectedOptions[0]?.textContent?.trim() || item.channel;
-        text.textContent = `${item.minecraftVersion} · ${channelName}${betaNumber ? ` ${betaNumber}` : ''}`;
-        label.title = `Minecraft ${item.minecraftVersion} · ${item.clientVersion} · Build ${item.build}`;
-        label.hidden = !matchesSearch(text.textContent, battlyClientSearch);
-        input.addEventListener('change', () => {
-          selectedVersion = item.id;
-          selectedRequiredJava = String(item.javaVersion);
-          if (create) {
-            create.style.visibility = 'visible';
-          }
-        });
-        label.append(input, text);
+      for (const item of latest) {
+        const { label, input } = clientBuildCard(item, item === latest[0]);
+        label.dataset.search = `${item.minecraftVersion} ${channel?.parentElement?.textContent?.trim() ?? item.channel}`;
+        input.addEventListener('change', () => chooseClientBuild(item, label.title));
         markIncompatible(input, label, item.minecraftVersion, String(item.javaVersion));
-        battlyClientVersions?.append(label);
+        if (!selectedVersion && !input.disabled && !battlyClientSearch?.value.trim()) {
+          input.checked = true;
+          chooseClientBuild(item, label.title);
+        }
+        options.append(label);
       }
+      battlyClientVersions?.replaceChildren(options);
       battlyClientLoading = false;
-      if (!latest.size) {
+      if (!latest.length) {
         showBattlyClientState('empty', 'No hay versiones disponibles para este canal y equipo.');
       } else {
         filterBattlyClientBuilds();
@@ -8765,10 +8784,11 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
       );
     }
     if (next === 'battlyClient') {
-      battlyClientChannel?.focus({ preventScroll: true });
+      battlyClientSearch?.focus({ preventScroll: true });
     }
   };
   const showTypes = (): void => {
+    resetClientStep();
     ++versionsRevision;
     ++buildsRevision;
     panelTransition.reset();
@@ -8802,7 +8822,6 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     selectedLoaderVersion = null;
     selectedRequiredJava = '';
     selectedLabyMod = false;
-    ++battlyBuildsRevision;
     if (search) {
       search.value = '';
     }
@@ -8812,13 +8831,6 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     if (labyModSearch) {
       labyModSearch.value = '';
     }
-    if (battlyClientSearch) {
-      battlyClientSearch.value = '';
-    }
-    if (battlyClientStatus) {
-      battlyClientStatus.hidden = true;
-    }
-    battlyClientLoading = false;
     if (optiForge) {
       optiForge.checked = false;
     }
@@ -9193,6 +9205,9 @@ function bindLegacyDownloadPanel(loaderCatalog: LoaderCatalogCache): void {
     }
     if (previous === 'loaders' || previous === 'vanilla') {
       ++versionsRevision;
+    }
+    if (activePage === 'battlyClient') {
+      resetClientStep();
     }
     showPage(previous, false);
     selectedVersion = '';
@@ -15132,11 +15147,30 @@ function musicAudio(): HTMLAudioElement | null {
 
 let systemMusicControls: ReturnType<typeof bindSystemMediaControls> | undefined;
 
+let overlayDucking = false;
 function applyMusicVolume(volume = musicAudioSettings.volume): void {
   const normalized = Math.max(0, Math.min(100, volume));
   document
     .querySelectorAll<HTMLAudioElement>('[data-music-audio]')
-    .forEach((audio) => (audio.volume = normalized / 100));
+    .forEach((audio) => (audio.volume = (normalized / 100) * (overlayDucking ? 0.28 : 1)));
+}
+
+function playOverlayMetadata(song: MusicSong) {
+  return {
+    trackId: song.id,
+    overlay: {
+      accent: getComputedStyle(document.body).getPropertyValue('--theme-color').trim(),
+      volume: musicAudioSettings.volume,
+      queueIndex: musicQueueIndex,
+      queue: musicQueue
+        .slice(Math.max(0, musicQueueIndex - 5), Math.max(0, musicQueueIndex - 5) + 50)
+        .map((track, offset) => ({
+          index: Math.max(0, musicQueueIndex - 5) + offset,
+          title: track.title.slice(0, 300),
+          artist: track.artist.slice(0, 200),
+        })),
+    },
+  };
 }
 
 function musicTime(seconds: number): string {
@@ -15317,22 +15351,7 @@ function renderMusicProgress(): void {
       playing: !audio.paused,
       thumbnailUrl: song.thumbnailUrl,
       title: song.title,
-      ...(musicOverlayEnabled
-        ? {
-            overlay: {
-              accent: getComputedStyle(document.body).getPropertyValue('--theme-color').trim(),
-              volume: musicAudioSettings.volume,
-              queueIndex: musicQueueIndex,
-              queue: musicQueue
-                .slice(Math.max(0, musicQueueIndex - 5), Math.max(0, musicQueueIndex - 5) + 50)
-                .map((song, offset) => ({
-                  index: Math.max(0, musicQueueIndex - 5) + offset,
-                  title: song.title,
-                  artist: song.artist,
-                })),
-            },
-          }
-        : {}),
+      ...playOverlayMetadata(song),
     });
   }
 }
@@ -15565,6 +15584,7 @@ function notifyMusicState(song: MusicSong, playing: boolean): void {
   }
   const audio = musicAudio();
   void window.battly.setMusicPlaybackState({
+    ...playOverlayMetadata(song),
     playing,
     title: song.title,
     artist: song.artist,
@@ -17182,25 +17202,64 @@ function bindMusic(): void {
       () => void window.battly.musicOverlayCommand({ type: 'open' }),
     );
     document.querySelector('.music-workspace-toolbar')?.append(overlayButton);
-    window.battly.onMusicOverlayControl((command) => {
-      const audio = musicAudio();
-      if (command.type === 'seek' && audio && Number.isFinite(audio.duration)) {
-        audio.currentTime = Math.min(audio.duration, command.value);
-      } else if (command.type === 'volume') {
-        musicAudioSettings = { ...musicAudioSettings, volume: command.value };
-        privateStorage.setItem(musicAudioSettingsKey, JSON.stringify(musicAudioSettings));
-        const input = document.querySelector<HTMLInputElement>('[data-music-volume]');
-        if (input) {
-          input.value = String(command.value);
-        }
-        applyMusicVolume();
-      } else if (command.type === 'queue' && command.index < musicQueue.length) {
-        playMusicAt(command.index);
-      }
-      lastMusicPlaybackSync = 0;
-      renderMusicProgress();
-    });
   }
+  window.battly.onPlayHost?.((event) => {
+    if (event.type === 'duck' || event.type === 'stop') {
+      overlayDucking = event.type === 'duck' && event.active;
+      applyMusicVolume();
+      return;
+    }
+    if (event.type !== 'listen') {
+      return;
+    }
+    const audio = musicAudio();
+    if (!audio) {
+      return;
+    }
+    const song = event.song;
+    // The host can only reference an item already in this listener's own queue.
+    const index = musicQueue.findIndex((item) => item.id === song.id);
+    if (index < 0) {
+      return;
+    }
+    const align = () => {
+      if (musicQueue[musicQueueIndex]?.id !== song.id || !Number.isFinite(audio.duration)) {
+        return;
+      }
+      if (Math.abs(audio.currentTime - song.time) > 0.85) {
+        audio.currentTime = Math.min(audio.duration, song.time);
+      }
+      if (!song.playing) {
+        audio.pause();
+      } else if (audio.paused) {
+        void audio.play().catch(() => {});
+      }
+    };
+    if (musicQueueIndex !== index) {
+      playMusicAt(index);
+      audio.addEventListener('loadedmetadata', align, { once: true });
+    } else {
+      align();
+    }
+  });
+  window.battly.onMusicOverlayControl((command) => {
+    const audio = musicAudio();
+    if (command.type === 'seek' && audio && Number.isFinite(audio.duration)) {
+      audio.currentTime = Math.min(audio.duration, command.value);
+    } else if (command.type === 'volume') {
+      musicAudioSettings = { ...musicAudioSettings, volume: command.value };
+      privateStorage.setItem(musicAudioSettingsKey, JSON.stringify(musicAudioSettings));
+      const input = document.querySelector<HTMLInputElement>('[data-music-volume]');
+      if (input) {
+        input.value = String(command.value);
+      }
+      applyMusicVolume();
+    } else if (command.type === 'queue' && command.index < musicQueue.length) {
+      playMusicAt(command.index);
+    }
+    lastMusicPlaybackSync = 0;
+    renderMusicProgress();
+  });
   renderMusicInviteBadges(0);
   const refreshInvites = (): void => {
     if (document.visibilityState === 'visible' &&
@@ -18052,6 +18111,7 @@ function mountLauncher(): void {
   bindBattlyWorlds(
     (request, label, progress) => startPlayVersion(request, label, false, progress),
     (instance, address) => startInstance(instance, false, address),
+    () => battlyServiceAccount(profileAccounts)?.uuid,
   );
   mountBattlyAds();
   bindMusic();

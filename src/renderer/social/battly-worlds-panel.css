@@ -818,6 +818,39 @@
 .bw-connection-dialog:has([data-diagnostic]:not([hidden])) footer small {
   visibility: hidden;
 }
+.bw-connection-dialog .bw-incident:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bw-connection-dialog .bw-incident [data-reference] {
+  font-size: 11px;
+  color: #b1c8dd;
+}
+.bw-connection-dialog .bw-incident code {
+  display: block;
+  color: #e6f4ff;
+  font:
+    600 14px/1.6 ui-monospace,
+    Consolas,
+    monospace;
+  user-select: text;
+}
+.bw-connection-dialog .bw-incident-actions {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bw-connection-dialog .bw-incident-actions button {
+  flex: 1 1 135px;
+  padding: 10px 8px;
+}
+.bw-connection-dialog .bw-incident-actions [hidden] {
+  display: none;
+}
 .bw-connection-dialog h2 {
   font-size: 25px;
   line-height: 1.2;

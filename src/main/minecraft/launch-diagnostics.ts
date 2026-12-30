@@ -4,6 +4,7 @@ import { isMinecraftClientReadyMessage } from '../../shared/minecraft/launch-con
 import type { DiagnosticSource } from './local-crash-diagnostics';
 import { CoreLaunchFailure } from './core-launch-failure';
 import { downloadTimeout } from './launch-download-retry';
+import { fullscreenStartupFailed } from './legacy-game-options';
 import { findWindowsFileHolders, windowsBlockPolicy } from './windows-file-holders';
 
 type Guidance = NonNullable<MinecraftCrashIssue['guidance']>;
@@ -16,6 +17,7 @@ const fileDenied =
   /\b(?:EPERM|EACCES|EBUSY):[^\r\n]{0,160}\b(?:open|unlink|truncate)\s+['"]([a-z]:[\\/][^\r\n"]{1,4096})['"]\s*$/i;
 const missingVulkan =
   /(?:Failed to (?:locate|load) library:|UnsatisfiedLinkError:[^\r\n]{0,100})\s*['"]?vulkan-1\.dll\b/i;
+const invalidVulkanDevice = /vkGetPhysicalDeviceProperties:\s*Invalid physicalDevice\b/i;
 const memoryOption =
   /Picked up (_JAVA_OPTIONS|JAVA_TOOL_OPTIONS|JDK_JAVA_OPTIONS):[^\r\n]*?-Xm[sx]\d+/i;
 const memoryError =
@@ -45,7 +47,7 @@ export function isVulkanProbe(line: string): boolean {
 // copy may include the later OpenGL fallback. Inspect the order within each.
 export function recoveredVulkan(sources: readonly DiagnosticSource[]): boolean {
   return sources.some(({ content }) => {
-    if (!missingVulkan.test(content)) {
+    if (!missingVulkan.test(content) && !invalidVulkanDevice.test(content)) {
       return false;
     }
     let sawProbe = false;
@@ -53,7 +55,7 @@ export function recoveredVulkan(sources: readonly DiagnosticSource[]): boolean {
       if (/\[CHAT\]/i.test(line)) {
         continue;
       }
-      if (missingVulkan.test(line)) {
+      if (missingVulkan.test(line) || invalidVulkanDevice.test(line)) {
         sawProbe = true;
       } else if (
         sawProbe &&
@@ -103,6 +105,37 @@ export function launchDiagnostics(
         evidence: [{ file: name, line: line.trim().slice(0, 420) }],
         repairs: [],
       });
+    }
+    const fullscreen = find(/Couldn't toggle fullscreen/);
+    if (fullscreen && fullscreenStartupFailed(lines.join('\n'))) {
+      record(
+        'legacy-fullscreen',
+        'Minecraft 1.8.9 no pudo activar la pantalla completa',
+        'En Ajustes, busca «Pantalla de Minecraft», desmarca «Iniciar Minecraft en pantalla completa» y vuelve a jugar.',
+        fullscreen,
+      );
+    }
+    const unavailable = lines.find((line, index) => {
+      if (!line.includes('Caused by: java.io.FileNotFoundException:')) {
+        return false;
+      }
+      for (const frame of lines.slice(index + 1, index + 33)) {
+        if (!/^\s*at /.test(frame)) {
+          break;
+        }
+        if (frame.includes('org.minimallycorrect.libloader.LibLoaderChained$Library.openStream(')) {
+          return true;
+        }
+      }
+      return false;
+    });
+    if (unavailable) {
+      record(
+        'libloader-file-missing',
+        'LibLoader no encontró una de sus librerías',
+        'Prueba a iniciar una copia de la instancia sin LibLoader. Si Forge indica que otro mod lo necesita, busca una versión compatible de ese mod.',
+        unavailable,
+      );
     }
     const denied = find(spawnDenied);
     if (
@@ -164,8 +197,16 @@ export function launchDiagnostics(
         hash,
       );
     }
+    const invalidDevice = find(invalidVulkanDevice);
     const vulkan = find(missingVulkan);
-    if (vulkan && !recovered) {
+    if (invalidDevice && !recovered) {
+      record(
+        'vulkan-device',
+        'Vulkan no pudo consultar la tarjeta gráfica',
+        'Actualiza el controlador de tu gráfica. Para probar con OpenGL, cierra Minecraft, guarda una copia de options.txt de esta instalación y cambia solo la línea preferredGraphicsBackend a preferredGraphicsBackend:"opengl".',
+        invalidDevice,
+      );
+    } else if (vulkan && !recovered) {
       const fatal = /Exception in thread|Caused by:|FATAL/i.test(vulkan);
       record(
         'vulkan-loader',

@@ -1,0 +1,179 @@
+/* The LAN question also works without opening a focusable game menu. */
+body[data-studio] > .hud-lan-prompt {
+  position: fixed;
+  inset: 14px auto auto 14px;
+  width: min(358px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  overflow: auto;
+  padding: 0 15px 13px;
+  border: 1px solid #92caff42;
+  border-radius: 16px;
+  z-index: 620;
+  background: #0c1625f7;
+  box-shadow: 0 10px 24px #02081550;
+  font:
+    12px/1.5 Poppins,
+    sans-serif;
+}
+body[data-studio] > .hud-lan-prompt > strong {
+  display: flex;
+  align-items: center;
+  margin: 0 -15px;
+  min-height: 82px;
+  padding: 13px 37% 13px 16px;
+  font-size: 17px;
+  letter-spacing: -0.035em;
+  line-height: 1.28;
+  color: #fff;
+  text-wrap: balance;
+  background:
+    linear-gradient(90deg, #10243b 1%, #10243bf0 41%, transparent 84%),
+    url('../social/worlds-skyline.svg') right center / auto 100% no-repeat,
+    #10243b;
+}
+body[data-studio] > .hud-lan-prompt p {
+  margin: 12px 0;
+  color: #d3e2f5;
+  font-size: 12px;
+  line-height: 1.5;
+}
+body[data-studio] > .hud-lan-prompt button {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid #354962;
+  border-radius: 9px;
+  background: #1d2d42;
+  color: #edf6ff;
+  font-weight: 600;
+  line-height: 1.35;
+  flex-wrap: wrap;
+  padding: 7px;
+}
+body[data-studio] > .hud-lan-prompt [data-lan-accept] {
+  color: #061928;
+  background: #77d6ff;
+  border-color: transparent;
+}
+body[data-studio] > .hud-lan-prompt kbd {
+  padding: 2px 6px;
+  border: 1px solid #92adce63;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #0002;
+  line-height: 1.2;
+  color: inherit;
+}
+body[data-studio] > .hud-lan-prompt [data-lan-accept] kbd {
+  border-color: #132d4257;
+  background: #ffffff3b;
+}
+body[data-studio] > .hud-lan-prompt > small {
+  font-size: 10px;
+  color: #acbed6;
+}
+body[data-studio][data-expanded='true'] > .hud-lan-prompt {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 100vmax #04091496;
+}
+body[data-studio][data-expanded='true'][data-lan-state='true'] #studio {
+  pointer-events: none;
+}
+#studio .worldBanner,
+#studio #compact #mini-world {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 12px;
+  color: white;
+  background:
+    linear-gradient(90deg, #0b1c31 4%, #10243bed 42%, #10243b21 93%),
+    url('../social/worlds-skyline.svg') right center / auto 100% no-repeat,
+    #10243b;
+}
+#studio #compact #mini-world {
+  min-width: min(230px, calc(100vw - 24px));
+  padding: 10px 12px;
+}
+#studio .worldDetails {
+  min-width: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  text-shadow: 0 1px 3px #051327;
+}
+#studio .worldKey {
+  display: block;
+  margin-top: 2px;
+  color: var(--blue);
+  font:
+    700 21px/1.16 Poppins,
+    sans-serif;
+  letter-spacing: 0.1em;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+#studio .worldStats {
+  display: flex;
+  gap: 4px;
+  flex-direction: column;
+  align-items: flex-end;
+}
+#studio .worldStats kbd {
+  color: #daedff;
+  font:
+    600 10px/1.3 Poppins,
+    sans-serif;
+}
+@media (max-width: 1040px) {
+  #studio nav #show-world .text {
+    display: none;
+  }
+}
+#studio .worldCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: #071323e3;
+}
+#studio .worldCount i {
+  font-size: 12px;
+}
+#studio #mini-world .alert i,
+#studio .worldWarning {
+  color: #ffda92;
+}
+#studio .worldWarning {
+  display: block;
+  font-size: 11px;
+}
+#studio .worldBanner {
+  min-height: 80px;
+  padding: 14px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+#studio .worldBanner small {
+  display: block;
+  color: #d0e3fa;
+}
+#studio #world .worldActions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#studio #world .worldActions .worldCode {
+  justify-content: flex-start;
+  flex: 1;
+  color: var(--blue);
+}
+#studio #world .worldCode [data-i18n-dynamic] {
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  direction: ltr;
+  unicode-bidi: isolate;
+}

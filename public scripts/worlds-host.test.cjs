@@ -76,6 +76,7 @@ test('PC sends only hashes and pack metadata for the active game; no paths or fi
   const inventory = rooms[0].sharedContent;
   assert.equal(inventory.version, 1);
   assert.equal(inventory.manualDownloads, true);
+  assert.equal(inventory.allowPartial, true);
   assert.equal(inventory.files.length, 1);
   assert.deepEqual(Object.keys(inventory.files[0]).sort(), [
     'enabled',
@@ -94,6 +95,57 @@ test('PC sends only hashes and pack metadata for the active game; no paths or fi
   await service.leaveRoom();
   assert.deepEqual(closed, [code]);
 });
+
+test('one registration shares the verified subset and identifies missing mods and packs locally', async (t) => {
+  const { start, poll, game, rooms, service, closed } = await setup(t, () =>
+    Response.json({ shortCode: code, contentId: randomUUID(), omittedFileIndices: [1, 2] }),
+  );
+  await writeFile(join(game.directory, 'mods', 'available.jar'), 'public mod');
+  await mkdir(join(game.directory, 'resourcepacks'));
+  await writeFile(join(game.directory, 'resourcepacks', 'private.zip'), 'custom pack');
+  await writeFile(join(game.directory, 'options.txt'), 'resourcePacks:["file/private.zip"]');
+  await start();
+  const room = await poll();
+  assert.equal(room.state, 'hosting', room.message);
+  assert.equal(room.hostContent, 'partial');
+  assert.equal(room.omittedFileCount, 2);
+  assert.deepEqual(room.omittedFileNames, ['private-name.jar', 'private.zip']);
+  assert.deepEqual((await poll()).omittedFileNames, room.omittedFileNames);
+  assert.equal(rooms.length, 1);
+  assert.equal(rooms[0].sharedContent.files.length, 3);
+  assert.doesNotMatch(JSON.stringify(rooms), /private|available|battly-host-/);
+  assert.deepEqual(closed, []);
+  await service.leaveRoom();
+  assert.equal(service.current().omittedFileNames, undefined);
+  assert.equal(service.current().omittedFileCount, undefined);
+});
+
+test('all unknown files still allow the host to open a room with an explicit warning', async (t) => {
+  const { start, poll, closed } = await setup(t, () =>
+    Response.json({ shortCode: code, contentId: null, omittedFileIndices: [0] }),
+  );
+  await start();
+  const room = await poll();
+  assert.equal(room.state, 'hosting', room.message);
+  assert.equal(room.hostContent, 'unshared');
+  assert.equal(room.code, code);
+  assert.deepEqual(room.omittedFileNames, ['private-name.jar']);
+  assert.deepEqual(closed, []);
+});
+
+for (const indices of [[0, 0], [1], [-1], [0.5], ['0'], null, [], '0']) {
+  test(
+    'a missing content ID is rejected for invalid omission indices ' + JSON.stringify(indices),
+    async (t) => {
+      const { start, poll, closed } = await setup(t, () =>
+        Response.json({ shortCode: code, contentId: null, omittedFileIndices: indices }),
+      );
+      await start();
+      assert.equal((await poll()).state, 'error');
+      assert.deepEqual(closed, [code]);
+    },
+  );
+}
 
 test('a room with no shared files works with no content ID', async (t) => {
   const { start, poll, rooms } = await setup(t, undefined, true);
@@ -115,6 +167,23 @@ test('a server that silently ignores shared files never leaves a joinable room',
     false,
   );
 });
+
+for (const [code, fileIndex, message] of [
+  ['WORLDS_FILE_COUNT_LIMIT', undefined, /más de 1000 archivos/],
+  ['WORLDS_FILE_SIZE_LIMIT', 0, /«private-name\.jar».*512 MB/],
+  ['WORLDS_TOTAL_SIZE_LIMIT', 0, /5 GB en total/],
+]) {
+  test('the host explains ' + code + ' without sending local names', async (t) => {
+    const { start, poll, rooms } = await setup(t, () =>
+      Response.json({ fileIndex, code, message: 'invalid' }, { status: 400 }),
+    );
+    await start();
+    const room = await poll();
+    assert.equal(room.state, 'error');
+    assert.match(room.message, message);
+    assert.doesNotMatch(JSON.stringify(rooms), /private-name/);
+  });
+}
 
 for (const status of [422, 503]) {
   test('a rejected file is identified locally for HTTP ' + status, async (t) => {

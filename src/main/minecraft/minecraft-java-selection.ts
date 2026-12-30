@@ -3,6 +3,7 @@ import { lstat, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { ManagedJavaMajor } from '../../shared/settings/java-runtime-contract';
+import { isNativeClientProfile } from '../../shared/minecraft/battly-client-contract';
 import { networkAvailable } from '../network/connectivity';
 
 const supportedMajors = new Set<ManagedJavaMajor>([8, 16, 17, 21, 25]);
@@ -50,11 +51,7 @@ export function isLabyModVersion(versionId: string): boolean {
 }
 
 function forcedClientJavaMajor(versionId: string): ManagedJavaMajor | null {
-  if (
-    /^battly(?:-client)?[- ](?:26\.3|1\.8\.9|1\.12\.2|1\.16\.5|1\.20\.1|1\.21\.11)$/i.test(
-      versionId,
-    )
-  ) {
+  if (isNativeClientProfile(versionId)) {
     return 25;
   }
   if (!isLabyModVersion(versionId)) {

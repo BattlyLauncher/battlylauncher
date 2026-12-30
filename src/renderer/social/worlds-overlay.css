@@ -28,6 +28,20 @@ body {
   flex-direction: column;
   gap: 0;
 }
+#hud-hint {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(270px, calc(100vw - 12px));
+  padding: 6px 10px;
+  color: #edf6ff;
+  background: #0a1626;
+  border: 1px solid #40617d;
+  border-radius: 8px;
+  font: 12px/1.5 Poppins, sans-serif;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
 [hidden] {
   display: none !important;
 }
@@ -707,59 +721,6 @@ body[data-expanded='true'] .hud-body {
 .hud-body .bw-visibility [role='status'] {
   margin: 0;
 }
-.hud-friend-dialog {
-  width: calc(100% - 22px);
-  max-width: 390px;
-  max-height: calc(100% - 28px);
-  padding: 16px;
-  border: 1px solid #48647a;
-  border-radius: 15px;
-  color: #edf5ff;
-  background: #101e2e;
-  overflow: hidden;
-}
-.hud-friend-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-.hud-friend-dialog::backdrop {
-  background: #020912c9;
-  backdrop-filter: blur(4px);
-}
-.hud-friend-dialog header {
-  display: flex;
-  gap: 8px;
-  align-items: start;
-  justify-content: space-between;
-}
-.hud-friend-dialog h2 {
-  margin: 0;
-  font-size: 16px;
-}
-.hud-friend-dialog header p {
-  margin: 5px 0 0;
-  font-size: 10px;
-}
-.hud-friend-dialog [data-close] {
-  background: #ffffff0b;
-  border: 1px solid #ffffff20;
-  border-radius: 7px;
-  color: #d9edff;
-  width: 30px;
-  height: 30px;
-  flex-shrink: 0;
-}
-.hud-friend-dialog form {
-  margin: 14px 0 8px;
-  gap: 8px;
-}
-.hud-friend-dialog [data-message] {
-  margin: 4px 0 8px;
-  font-size: 10px;
-}
-.hud-friend-dialog [data-message]:empty {
-  display: none;
-}
 .hud-friend-list {
   min-height: 0;
   overflow-y: auto;
@@ -800,15 +761,6 @@ body[data-expanded='true'] .hud-body {
 }
 .hud-friend-row small.is-online {
   color: #69d9bb;
-}
-.hud-friend-dialog > [data-refresh] {
-  margin-top: 12px;
-  flex-shrink: 0;
-}
-
-.hud-friend-dialog [data-close] {
-  display: grid;
-  place-items: center;
 }
 .hud-friend-list {
   scrollbar-color: #486680 transparent;
@@ -1074,16 +1026,25 @@ body[data-lan-state='true'] .hud-shell {
   background: #162c3e;
 }
 .bw-inline-select-options {
-  max-height: 180px;
+  position: fixed;
+  inset: auto;
+  top: calc(anchor(bottom) + 6px);
+  left: anchor(left);
+  position-try-fallbacks: flip-block;
+  box-sizing: border-box;
+  width: anchor-size(width);
+  max-height: min(250px, 50vh - 36px);
+  color: inherit;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #43637a #0e1b29;
-  margin-top: 6px;
+  margin: 0;
   padding: 4px;
   background: #0e1b29;
   border: 1px solid #355168;
   border-radius: 10px;
+  box-shadow: 0 8px 24px #02091280;
 }
 .bw-inline-select-options[hidden] {
   display: none;
