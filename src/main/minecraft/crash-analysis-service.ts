@@ -143,7 +143,9 @@ export type CrashModDependencyInstaller = (
   request: CrashModDependencyInstallRequest,
 ) => Promise<readonly string[]>;
 
-interface LoadedSource extends MinecraftCrashSource {
+interface LoadedSource extends Omit<MinecraftCrashSource, 'modifiedAt'> {
+  // Keep the filesystem's sub-millisecond precision until the report is serialized.
+  readonly modifiedAtMs: number;
   readonly content: string;
 }
 
@@ -322,7 +324,7 @@ async function loadSource(path: string): Promise<LoadedSource | null> {
     return {
       name: basename(path),
       path,
-      modifiedAt: metadata.mtime.toISOString(),
+      modifiedAtMs: metadata.mtimeMs,
       content: await readTail(path),
     };
   } catch {
@@ -1234,7 +1236,7 @@ async function detectIssues(
     try {
       await safeRepairPath(gameDirectory, configPath);
       const info = await lstat(configPath);
-      if (info.isFile() && (!fmlSource || info.mtimeMs <= Date.parse(fmlSource.modifiedAt))) {
+      if (info.isFile() && (!fmlSource || info.mtimeMs <= fmlSource.modifiedAtMs)) {
         fixes.push(
           repair(
             'quarantine-file',
@@ -1590,20 +1592,20 @@ export class CrashAnalysisService {
     const recent = loaded.filter(
       (source) =>
         source.path === input.launchLogPath ||
-        Date.parse(source.modifiedAt) >= input.launchStartedAt - 2_000,
+        source.modifiedAtMs >= input.launchStartedAt - 2_000,
     );
     if (liveDriver) {
       recent.push({
         name: basename(input.launchLogPath),
         path: input.launchLogPath,
-        modifiedAt: new Date().toISOString(),
+        modifiedAtMs: Date.now(),
         content: redact(input.sodiumDriverLog.slice(-maximumCombinedCharacters)),
       });
     } else if (input.launchError) {
       recent.push({
         name: preflight ? 'battly-mod-preflight.txt' : 'battly-launch-error.txt',
         path: 'Battly',
-        modifiedAt: new Date().toISOString(),
+        modifiedAtMs: Date.now(),
         content: redact(preflight ? input.launchError.message : errorText(input.launchError)),
       });
     }
@@ -1769,7 +1771,7 @@ export class CrashAnalysisService {
         .map((source) => ({
           name: source.name,
           path: source.path,
-          modifiedAt: source.modifiedAt,
+          modifiedAt: new Date(source.modifiedAtMs).toISOString(),
         })),
       fingerprint: diagnosticFingerprint(detected.issues),
       engineVersion: dependencyEngineVersion,

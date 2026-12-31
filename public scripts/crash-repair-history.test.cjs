@@ -6,6 +6,7 @@ const {
   mkdir,
   writeFile,
   readFile,
+  utimes,
   rm,
   rename,
   symlink,
@@ -120,6 +121,30 @@ test('NeoForge parser failure offers an opt-in reset of only fml.toml and suppor
   assert.equal(await readFile(f.config, 'utf8'), 'broken config');
   assert.equal((await f.restart().rollback(id)).ok, true);
   assert.equal(await readFile(file, 'utf8'), '[invalid');
+});
+
+test('FML repair distinguishes files written in the same millisecond as the crash log', async (t) => {
+  const f = await fixture(t);
+  const service = f.restart();
+  const config = join(f.root, 'config', 'fml.toml');
+  const log = join(f.root, 'launch.log');
+  await writeFile(config, '[invalid');
+  await writeFile(log, fmlError);
+  const base = Math.floor(Date.now() / 1000) - 1;
+  const logged = base + 0.0005;
+  await utimes(log, logged, logged);
+  for (const [timestamp, expected] of [[logged, 1], [base + 0.0009, 0]]) {
+    await utimes(config, timestamp, timestamp);
+    const report = await service.analyze({
+      exit: { code: 1, signal: null },
+      gameDirectory: f.root,
+      instanceId: 'demo',
+      launchLogPath: log,
+      launchStartedAt: base * 1000,
+    });
+    assert.equal(report.issues[0].id, 'broken-config');
+    assert.equal(report.issues[0].repairs.length, expected);
+  }
 });
 
 test('only a consecutive FML parser stack qualifies, including modular NeoForge 4', async (t) => {

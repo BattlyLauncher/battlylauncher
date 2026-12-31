@@ -56,7 +56,7 @@ function mrVersion(projectId, id, filename, dependencies = []) {
 }
 async function fixture(t, provider) {
   const root = await fs.mkdtemp(join(tmpdir(), 'battly-pack-'));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  t.after(() => fs.rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }));
   const fetched = [],
     loaders = [];
   const state = { root, fetched, loaders, corrupt: false };
